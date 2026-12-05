@@ -29,6 +29,12 @@ flowchart TB
 | `data/` | The desktop entry, AppStream metadata and icons (with a few Adwaita icons as a fallback where a theme lacks them) |
 | `flatpak/` | The Flatpak manifest and the vendored crate list (`scripts/gen-flatpak-sources.sh`) |
 
+## Known limits
+
+- **No tray icon on GNOME**, which has none: Seam lives in its window, and in Background Apps while the window is closed. KDE Plasma shows the tray icon.
+- **Automatic clipboard on GNOME needs the Seam Clipboard extension**, installed by hand until it's on extensions.gnome.org (see [`gnome-extension/`](gnome-extension/README.md)). Without it, Send Clipboard sends with one click, and copies from the phone arrive with a Copy button.
+- **The phone's one-time clipboard setup over USB needs Flatpak 1.15.11 or later.** Older Flatpak, such as Ubuntu 24.04 LTS's 1.14, ignores `--device=usb`, so set it up over wireless debugging there.
+
 ## Building
 
 **Needs:** Rust (rustup reads `rust-toolchain.toml`), `protoc`, and GTK 4.16+ and libadwaita 1.7+ with their development files. On Fedora:
