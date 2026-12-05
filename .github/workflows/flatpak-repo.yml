@@ -3,14 +3,14 @@ name: flatpak-repo
 # Software, Discover and `flatpak update` find them. Nightlies stay as files on their pre-release.
 #
 # Signs only the release's own files, after checking their attestations say release.yml built them
-# from that tag, in the `release` environment (required reviewer, v* tags only). Running it by hand
-# publishes an older release's builds again, for instance after the repo's key changes.
+# from that tag, in the `release` environment (required reviewer, v* tags only). The repo holds only
+# one release, so it must be the newest: Flatpak refuses to "update" to an older build.
+# By hand (to publish the latest release again), run it on that release's tag, which the `release`
+# environment requires:  gh workflow run flatpak-repo.yml --ref vX.Y.Z
 on:
   release:
     types: [published]
   workflow_dispatch:
-    inputs:
-      tag: { description: "Release tag to publish (vX.Y.Z)", required: true }
 
 permissions: {}
 
@@ -30,10 +30,16 @@ jobs:
       contents: read
       attestations: read
     env:
-      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      TAG: ${{ github.event.release.tag_name || github.ref_name }}
     steps:
-      - name: The tag is a release
-        run: '[[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Not a release tag: $TAG" >&2; exit 1; }'
+      - name: The tag is a release, and the latest one
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Not a release tag: $TAG" >&2; exit 1; }
+          # Publishing an older release (a fix for 0.5 after 0.6) would replace the repo with a build
+          # every user's Flatpak refuses as a downgrade, and stop their updates
+          latest="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
+          [ "$TAG" = "$latest" ] || { echo "$TAG isn't the latest release ($latest): the repo must hold the newest" >&2; exit 1; }
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with: { persist-credentials: false, ref: "refs/tags/${{ env.TAG }}", sparse-checkout: "scripts\napps/linux/flatpak" }
       - name: The release's Linux builds, checked they came from the release workflow and this tag
