@@ -43,7 +43,7 @@ Each release is built by `.github/workflows/release.yml` from a tag on `main`, s
 ## How Seam is protected
 
 - End-to-end encryption with the Signal Protocol, through Signal's own libsignal (pinned release): PQXDH post-quantum session setup and the triple ratchet
-- One shared Rust core for both apps: no crypto is implemented twice, and none is home-made
+- One shared Rust core for every app: no crypto is implemented twice, and none is home-made
 - Peer keys pinned at pairing by QR code: never trusted on first use
 - Fixed-size padding and envelopes bound to their ciphertext
 - No server carries your messages: on the same Wi‑Fi the devices talk directly; elsewhere the phone reaches the Mac's private onion service through Tor, which only the paired phone can find, and which hides where both devices are

@@ -14,7 +14,7 @@
   <a href="https://github.com/aveterosystems/seam/releases/latest"><img src="https://img.shields.io/github/v/release/aveterosystems/seam?color=0B7F6F&label=release" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/Android-12%2B-0B7F6F" alt="Android 12+">
   <img src="https://img.shields.io/badge/macOS-14%2B-0B7F6F" alt="macOS 14+">
-  <img src="https://img.shields.io/badge/Linux-planned-lightgrey" alt="Linux: planned">
+  <img src="https://img.shields.io/badge/Linux-GNOME%20%7C%20KDE%20Plasma-0B7F6F" alt="Linux: GNOME and KDE Plasma">
   <img src="https://img.shields.io/badge/Windows-planned-lightgrey" alt="Windows: planned">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-0B7F6F" alt="Licence: AGPL-3.0"></a>
 </p>
@@ -56,7 +56,7 @@ Your phone's charge sits right on your desktop, so you know when it needs a char
 | | Today | Next |
 |---|---|---|
 | **Phone** | Android 12+ | |
-| **Computer** | macOS 14+ | Linux, then Windows |
+| **Computer** | macOS 14+, and Linux with GNOME or KDE Plasma | Windows |
 
 The encryption, pairing and sync all live in one shared core, so each new platform is a new app on top, not a rewrite.
 
@@ -64,7 +64,7 @@ The encryption, pairing and sync all live in one shared core, so each new platfo
 
 | | **Seam** | Bounce Connect | KDE Connect | Phone Link |
 |---|---|---|---|---|
-| **Your computer** | [Mac today; Linux and Windows next](#works-where-you-work) | [Mac](https://bounceconnect.app) | [Linux, Windows, Mac](https://kdeconnect.kde.org/download.html) | [Windows](https://www.microsoft.com/en-us/windows/sync-across-your-devices) |
+| **Your computer** | [Mac and Linux today; Windows next](#works-where-you-work) | [Mac](https://bounceconnect.app) | [Linux, Windows, Mac](https://kdeconnect.kde.org/download.html) | [Windows](https://www.microsoft.com/en-us/windows/sync-across-your-devices) |
 | **Works away from home** | ✅ [Through Tor](#private-by-design) | [Same Wi‑Fi only](https://bounceconnect.app) | [Same network, or through your own VPN](https://userbase.kde.org/KDEConnect) | [Over Wi‑Fi or mobile data](https://www.microsoft.com/en-us/windows/sync-across-your-devices) |
 | **Encryption** | [Signal Protocol, end-to-end, post-quantum](#private-by-design) | [AES-256](https://bounceconnect.app) | [TLS](https://invent.kde.org/network/kdeconnect-kde/-/blob/master/README.md) | [Not published](https://support.microsoft.com/en-us/windows/apps/phonelink/frequently-asked-questions-about-the-phone-link) |
 | **Hides where you are** | ✅ [Tor](#private-by-design) | [Not needed (local only)](https://bounceconnect.app/privacy) | [Not needed (local or your own VPN)](https://userbase.kde.org/KDEConnect) | [Not published](https://www.microsoft.com/en-us/windows/sync-across-your-devices) |
@@ -107,7 +107,7 @@ Privacy claims are easy to make. Seam's are checked by automated tests in Rust, 
 What the tests don't do, so you know exactly what you're getting:
 
 - The no-tracking check looks for known Google libraries. It doesn't watch every connection the app makes.
-- The Mac app has no tracking libraries, but no test enforces that yet.
+- The Mac and Linux apps have no tracking libraries, but no test enforces that yet.
 - Tests prove the code does what it says. They're not a replacement for an outside security review.
 
 Found a vulnerability? Please read [SECURITY.md](SECURITY.md) rather than opening an issue.
@@ -116,14 +116,36 @@ Found a vulnerability? Please read [SECURITY.md](SECURITY.md) rather than openin
 
 Seam is an early release. Expect rough edges, and tell us about them. What changed in each version is in the [changelog](CHANGELOG.md).
 
-Download both apps from the [latest release](https://github.com/aveterosystems/seam/releases/latest).
+Get the phone app and the app for your computer from the [latest release](https://github.com/aveterosystems/seam/releases/latest), or on Linux from Seam's Flatpak repo.
 
 | | |
 |---|---|
-| **Mac** (macOS 14+, Apple silicon or Intel) | Unzip `Seam-<version>-mac.zip` and drag Seam to Applications. Seam isn't notarized by Apple yet, so the first time you open each version, go to **System Settings › Privacy & Security** and click **Open Anyway**. |
 | **Android** (12+) | Open `Seam-<version>-android.apk` on the phone and allow the install. |
+| **Mac** (macOS 14+, Apple silicon or Intel) | Unzip `Seam-<version>-mac.zip` and drag Seam to Applications. Seam isn't notarized by Apple yet, so the first time you open each version, go to **System Settings › Privacy & Security** and click **Open Anyway**. |
+| **Linux** (GNOME or KDE Plasma on Wayland, x86_64 or ARM) | Open [com.avetero.Seam.flatpakref](https://aveterosystems.github.io/seam/com.avetero.Seam.flatpakref) and click **Install** in Software or Discover. See [Linux](#linux) for the terminal, Ubuntu and automatic clipboard. |
 
-Both apps keep themselves up to date. They check GitHub once a day, ask before installing, and only accept updates signed with Seam's keys. You can turn this off in Settings.
+The Mac and Android apps keep themselves up to date. They check GitHub once a day, ask before installing, and only accept updates signed with Seam's keys. You can turn this off in Settings. On Linux, updates come through Software, Discover or `flatpak update`, and Flatpak checks each one against Seam's signing key.
+
+### Linux
+
+Seam for Linux comes from its own signed Flatpak repo. In a terminal:
+
+```sh
+flatpak install --user https://aveterosystems.github.io/seam/com.avetero.Seam.flatpakref
+```
+
+It needs Flatpak, which Fedora, Linux Mint and most others have already; installing Seam adds Flathub too if it's missing, for the GNOME runtime Seam runs on. On Ubuntu, add Flatpak once, then log out and back in:
+
+```sh
+sudo apt install flatpak gnome-software-plugin-flatpak
+```
+
+**Automatic clipboard.** Copies from Seam on your phone always arrive. To send what you copy on the computer without clicking **Send Clipboard**:
+
+- **GNOME** needs the small **Seam Clipboard** extension: only Seam can use it, and it keeps nothing. Seam offers it in **Preferences › Clipboard**. Until it's on extensions.gnome.org, install it by hand: download `Seam-<version>-gnome-extension.zip` from the release, run `gnome-extensions install Seam-*-gnome-extension.zip`, log out and back in, then click **Turn On** in Seam.
+- **KDE Plasma** needs nothing: Seam uses Plasma's own clipboard service.
+
+Seam keeps running when you close its window, so notifications still arrive. Turn on **Preferences › General › Open at Login** to have it start with your session.
 
 ### Check what you downloaded
 
@@ -135,14 +157,14 @@ gh attestation verify Seam-<version>-mac.zip --repo aveterosystems/seam \
   --source-ref refs/tags/v<version>
 ```
 
-Run the same for `Seam-<version>-android.apk`. Then check the files are signed by Seam. These fingerprints never change; if one ever does, don't install it.
+Run the same for `Seam-<version>-android.apk` and the Linux files. Then check the files are signed by Seam. These fingerprints never change; if one ever does, don't install it.
 
 | App | Signing certificate SHA-256 | Check with |
 |---|---|---|
 | Android | `8da099e274277f70752f943f5081a163d10a434192adee0fc630478844c7459a` | `apksigner verify --print-certs` |
 | Mac | `2049f2317d0b7caeac304b764586b661c8e9393a5a6f8328104bd07cdc05c06a` | `codesign -d --extract-certificates`, then `shasum -a 256` |
 
-The same fingerprints are kept in [`release/`](release/).
+The same fingerprints are kept in [`release/`](release/). On Linux, Flatpak does this check for you: the repo carries Seam's public key ([`apps/linux/flatpak/seam.gpg`](apps/linux/flatpak/seam.gpg)), and every install and update must be signed with it.
 
 ## FAQ
 
@@ -177,6 +199,12 @@ Nothing is lost. Your phone holds on to anything new and sends it once the lapto
 </details>
 
 <details>
+<summary><strong>Which Linux desktops does Seam work on?</strong></summary>
+
+GNOME and KDE Plasma, on Wayland, as a Flatpak. Other desktops may work, but automatic clipboard needs GNOME's extension or Plasma's clipboard service, and the tray icon needs a desktop that shows one (Plasma does; GNOME doesn't, so Seam lives in its window and the Background Apps list).
+</details>
+
+<details>
 <summary><strong>What if Tor is blocked where I am?</strong></summary>
 
 Seam keeps working on the same Wi‑Fi. Support for Tor bridges, which get around most blocks, is planned.
@@ -196,9 +224,9 @@ Not today. iOS doesn't let apps read other apps' notifications or the clipboard 
 
 ## Build it yourself
 
-Seam is one Rust core with a native app on each platform: SwiftUI on the Mac and Jetpack Compose on Android so far. Each part has its own README:
+Seam is one Rust core with a native app on each platform: SwiftUI on the Mac, GTK 4 and libadwaita on Linux, and Jetpack Compose on Android. Each part has its own README:
 
-[Core](core/README.md) · [Mac app](apps/mac/README.md) · [Android app](apps/android/README.md) · [Protocol](protocol/README.md) · [Scripts](scripts/README.md)
+[Core](core/README.md) · [Mac app](apps/mac/README.md) · [Linux app](apps/linux/README.md) · [Android app](apps/android/README.md) · [Protocol](protocol/README.md) · [Scripts](scripts/README.md)
 
 ## Contributing
 

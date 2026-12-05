@@ -2,7 +2,7 @@
 
 A native GTK 4 and libadwaita app in Rust, for GNOME and KDE Plasma on Wayland. It shows your phone's notifications (reply, buttons, dismiss on both), syncs the clipboard both ways and shows the phone's battery, like the Mac app. It follows the GNOME Human Interface Guidelines and keeps running in the background when its window closes.
 
-> **Status:** in development, not released yet. Builds from source; releases will publish it to Seam's own Flatpak repo (`.github/workflows/flatpak-repo.yml`), not Flathub. Pairs with a phone by QR code, connects on the same Wi‑Fi or through Tor. Tested on Fedora 45 with GNOME 51 and Plasma 6.8.
+> **Status:** 0.5.0. Pairs with an Android phone by QR code, connects on the same Wi‑Fi or through Tor, shows the phone's notifications as banners with reply, buttons and dismiss, syncs the clipboard both ways (automatically with the GNOME extension or Klipper, otherwise with Send Clipboard), shows the phone's battery and sends this computer's, and opens at login if you ask. Tested on Fedora 45 with GNOME 51 and Plasma 6.8. Install it from Seam's own signed Flatpak repo, not Flathub: see [Install › Linux](../../README.md#linux).
 
 ## How it's put together
 
@@ -52,7 +52,7 @@ Debug builds take a few switches, for screenshots and design review:
 | Variable | Does |
 |---|---|
 | `SEAM_DEMO=<state>` | Made-up data instead of starting Seam: `connected`, `tor`, `offline`, `paused`, `connecting`, `empty`, `off`, `unpaired`, `confirm`, `error` |
-| `SEAM_OPEN=<what>` | Opens `clipboard`, `prefs:<page>` (`general`, `phone`, `notifications`, `clipboard`, `privacy`), `setup`, `phone-setup` or `about` at launch |
+| `SEAM_OPEN=<what>` | Opens `clipboard`, `prefs:<page>` (`general`, `phone`, `notifications`, `clipboard`), `setup`, `phone-setup` or `about` at launch |
 | `SEAM_SIZE=<w>x<h>` | The window's size, for narrow layouts |
 | `SEAM_PAIRING_CODE_FILE=<path>` | Writes the pairing code there, for test phones without a camera |
 | `SEAM_DATA_FOLDER=<name>` | Another data folder, to run a second computer |
