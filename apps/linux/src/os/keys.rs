@@ -11,11 +11,16 @@ const LABEL: &str = "Seam storage key";
 pub struct Keyring {
     /// Debug builds keep their own key, so they never touch the installed app's.
     account: &'static str,
+    /// Seam's own long-lived runtime. Inside Flatpak oo7 reaches the keyring through ashpd, which
+    /// keeps one session-bus connection for the whole process, bound to the runtime that made it
+    /// first: made on a runtime that then stops, every later portal call (Open at Login) hangs.
+    os: tokio::runtime::Handle,
 }
 
 impl Keyring {
-    pub fn new() -> Self {
+    pub fn new(os: tokio::runtime::Handle) -> Self {
         Self {
+            os,
             account: if cfg!(debug_assertions) {
                 "state-key-debug"
             } else {
@@ -26,18 +31,14 @@ impl Keyring {
 }
 
 impl KeyStore for Keyring {
-    /// Runs on its own thread: the core asks from inside its runtime, and the keyring is async.
+    /// Waits on its own thread (the core asks from inside its runtime, which can't block on
+    /// another) for the keyring, which runs on Seam's long-lived runtime.
     fn storage_key(&self, create: bool) -> Result<Option<Vec<u8>>, String> {
-        let account = self.account;
-        std::thread::spawn(move || {
-            tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .map_err(|e| e.to_string())?
-                .block_on(key(account, create))
-        })
-        .join()
-        .map_err(|_| "the keyring thread stopped".to_string())?
+        let (account, os) = (self.account, self.os.clone());
+        std::thread::spawn(move || os.block_on(os.spawn(key(account, create))))
+            .join()
+            .map_err(|_| "the keyring thread stopped".to_string())?
+            .map_err(|_| "the keyring task stopped".to_string())?
     }
 }
 

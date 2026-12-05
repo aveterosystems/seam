@@ -168,7 +168,7 @@ impl Controller {
             }
         };
         let os = Os {
-            keys: Arc::new(crate::os::keys::Keyring::new()),
+            keys: Arc::new(crate::os::keys::Keyring::new(self.os.handle().clone())),
             pasteboard: self.pasteboard.clone(),
             notifications: Arc::new(Banners::new({
                 let tx = self.tx.clone();
