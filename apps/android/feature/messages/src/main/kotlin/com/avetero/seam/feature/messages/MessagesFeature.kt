@@ -85,6 +85,8 @@ class MessagesFeature(
     // MARK: Chats
 
     override fun posted(sbn: StatusBarNotification, appName: String, canReply: Boolean) {
+        // Paused means nothing is captured, not even kept here to send later
+        if (session.pausedNow()) return
         val event = runCatching { ChatReader.read(sbn, appName, canReply) }.getOrNull() ?: return
         worker.execute {
             // The default SMS app repeats texts Seam already reads from the store: those stay SMS
@@ -124,6 +126,9 @@ class MessagesFeature(
     /** The SMS store changed: what's new goes to the computer as a change. */
     private fun storeChanged() {
         if (!source().sms || !prefs.getBoolean(ASKED, false)) return
+        // Paused: nothing goes, and nothing is marked as sent, so the first change after the pause
+        // carries every conversation that moved during it
+        if (session.pausedNow()) return
         val now = store.signatures(limits.threadsPerSync.toInt())
         val old = signatures
         signatures = now

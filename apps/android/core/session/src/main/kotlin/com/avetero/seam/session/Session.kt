@@ -443,6 +443,9 @@ class Session(
 
     override fun macTakes(capability: String): Boolean = settings.value.macTakes(capability)
 
+    /** Read from any thread: the switches are a StateFlow. */
+    override fun pausedNow(): Boolean = paused()
+
     override fun send(payload: Payload) {
         scope.launch {
             if (mac == null || pairing.active) return@launch

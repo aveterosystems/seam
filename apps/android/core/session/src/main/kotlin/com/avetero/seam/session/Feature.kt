@@ -10,6 +10,9 @@ interface SessionApi {
 
     /** Whether the Mac's latest Hello says it takes [capability] now (true if it never said). */
     fun macTakes(capability: String): Boolean = true
+
+    /** Seam is paused on this phone now: a feature captures nothing, not even to send later. */
+    fun pausedNow(): Boolean = false
 }
 
 /** A self-contained capability (docs: architecture/app-internals.md). Registered once at startup. */

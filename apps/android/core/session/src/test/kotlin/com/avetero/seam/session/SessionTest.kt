@@ -583,6 +583,18 @@ class SessionTest {
         assertEquals(SessionState.Idle("MacBook Pro"), s.state.value)
     }
 
+    // Features ask before capturing anything (Messages' chat log): paused until it ends or resumes
+    @Test fun featuresSeeThePauseFromAnyThreadUntilItEnds() = runTest {
+        val s = paired()
+        assertTrue(!s.pausedNow())
+        s.pause(testScheduler.currentTime + 60_000)
+        advanceUntilIdle()
+        assertTrue(s.pausedNow())
+        s.resume()
+        advanceUntilIdle()
+        assertTrue(!s.pausedNow())
+    }
+
     @Test fun reconnectingShowsUntilItGivesUp() = runTest {
         val s = paired()
         tor.ready = false // Tor can't connect now
