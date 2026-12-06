@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+package com.avetero.seam.feature.messages
+
+import android.content.ContentResolver
+import android.database.Cursor
+import android.net.Uri
+import android.provider.ContactsContract
+import android.provider.Telephony
+
+/**
+ * The phone's SMS and MMS store, read only (Seam isn't the default SMS app, so it can't write).
+ * Callers check READ_SMS first; every query here can still fail and comes back empty if it does.
+ */
+internal class SmsStore(private val resolver: ContentResolver) {
+    private val conversations: Uri = Uri.parse("content://mms-sms/conversations?simple=true")
+    private val canonical: Uri = Uri.parse("content://mms-sms/canonical-addresses")
+
+    /** The newest [limit] conversations with their latest [perPage] messages, and whether there are more. */
+    fun threads(limit: Int, perPage: Int): Pair<List<StoredThread>, Boolean> {
+        val rows = conversationRows(limit + 1)
+        val numbers = canonicalAddresses()
+        val list = rows.take(limit).mapNotNull { (id, recipients) ->
+            page(id, recipients.mapNotNull { numbers[it] }, before = 0, perPage = perPage)
+        }
+        return list to (rows.size > limit)
+    }
+
+    /** One conversation's page: the latest, or the messages before [before] (unix ms). */
+    fun thread(id: Long, before: Long = 0, perPage: Int): StoredThread? = page(id, addresses(id), before, perPage)
+
+    private fun page(id: Long, addresses: List<String>, before: Long, perPage: Int): StoredThread? {
+        val texts = (sms(id, before, perPage + 1) + mms(id, before, perPage + 1)).sortedBy { it.at }
+        if (texts.isEmpty() && before == 0L) return null
+        return StoredThread(id, addresses, texts.takeLast(perPage), older = texts.size > perPage)
+    }
+
+    fun addresses(id: Long): List<String> {
+        val recipients = conversationRows(Int.MAX_VALUE, "_id = $id").firstOrNull()?.second ?: return emptyList()
+        val numbers = canonicalAddresses()
+        return recipients.mapNotNull { numbers[it] }
+    }
+
+    /** What changed is found by comparing these: each conversation's newest date, count and read state. */
+    fun signatures(limit: Int): Map<Long, String> = query(conversations, arrayOf("_id", "date", "message_count", "read"), null, "date DESC")
+        { c -> c.getLong(0) to "${c.getLong(1)}/${c.getInt(2)}/${c.getInt(3)}" }.take(limit).toMap()
+
+    /** An incoming SMS with this text within two minutes of [at]: the default SMS app's notification repeats it. */
+    fun hasIncoming(body: String, at: Long): Boolean = query(
+        Telephony.Sms.Inbox.CONTENT_URI, arrayOf("_id"), "body = ? AND date BETWEEN ? AND ?", null,
+        arrayOf(body, (at - 120_000).toString(), (at + 120_000).toString()),
+    ) { it.getLong(0) }.isNotEmpty()
+
+    /** A contact's name for a number (READ_CONTACTS is checked by the caller). */
+    fun name(number: String): String? = query(
+        Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number)),
+        arrayOf(ContactsContract.PhoneLookup.DISPLAY_NAME), null, null,
+    ) { it.getString(0) }.firstOrNull()?.takeIf { it.isNotBlank() }
+
+    private fun conversationRows(limit: Int, where: String? = null): List<Pair<Long, List<String>>> =
+        query(conversations, arrayOf("_id", "recipient_ids"), where, "date DESC") { c ->
+            c.getLong(0) to c.getString(1).orEmpty().split(' ').filter { it.isNotBlank() }
+        }.take(limit)
+
+    private fun canonicalAddresses(): Map<String, String> =
+        query(canonical, arrayOf("_id", "address"), null, null) { it.getLong(0).toString() to it.getString(1).orEmpty() }.toMap()
+
+    private fun sms(thread: Long, before: Long, limit: Int): List<StoredText> = query(
+        Telephony.Sms.CONTENT_URI, arrayOf("_id", "address", "body", "date", "type", "read", "status"),
+        "thread_id = ?" + if (before > 0) " AND date < ?" else "", "date DESC LIMIT $limit",
+        listOfNotNull(thread.toString(), before.takeIf { it > 0 }?.toString()).toTypedArray(),
+    ) { c ->
+        val type = c.getInt(4)
+        StoredText(
+            id = "s${c.getLong(0)}", address = c.getString(1).orEmpty(), body = c.getString(2).orEmpty(), at = c.getLong(3),
+            outgoing = type != Telephony.Sms.MESSAGE_TYPE_INBOX, read = c.getInt(5) != 0, status = Threads.status(type, c.getInt(6)),
+        )
+    }
+
+    private fun mms(thread: Long, before: Long, limit: Int): List<StoredText> = query(
+        Telephony.Mms.CONTENT_URI, arrayOf("_id", "date", "msg_box", "read"),
+        "thread_id = ?" + if (before > 0) " AND date < ?" else "", "date DESC LIMIT $limit",
+        listOfNotNull(thread.toString(), before.takeIf { it > 0 }?.let { (it / 1000).toString() }).toTypedArray(),
+    ) { c -> listOf(c.getLong(0), c.getLong(1), c.getLong(2), c.getLong(3)) }.map { (id, date, box, read) ->
+        val outgoing = box.toInt() != Telephony.Mms.MESSAGE_BOX_INBOX
+        val parts = query(Uri.parse("content://mms/part"), arrayOf("ct", "text"), "mid = ?", null, arrayOf(id.toString())) { it.getString(0).orEmpty() to it.getString(1) }
+        StoredText(
+            id = "m$id",
+            address = if (outgoing) "" else sender(id),
+            body = parts.filter { it.first == "text/plain" }.mapNotNull { it.second }.joinToString("\n"),
+            at = Threads.mmsMs(date),
+            outgoing = outgoing,
+            read = read != 0L,
+            attachment = parts.firstNotNullOfOrNull { Threads.attachment(it.first) }.orEmpty(),
+        )
+    }
+
+    private fun sender(mms: Long): String =
+        query(Uri.parse("content://mms/$mms/addr"), arrayOf("address"), "type = 137", null) { it.getString(0).orEmpty() }.firstOrNull().orEmpty()
+
+    private fun <T> query(uri: Uri, projection: Array<String>, where: String?, sort: String?, args: Array<String>? = null, row: (Cursor) -> T): List<T> =
+        runCatching {
+            resolver.query(uri, projection, where, args, sort)?.use { c -> buildList { while (c.moveToNext()) add(row(c)) } }.orEmpty()
+        }.getOrDefault(emptyList())
+}

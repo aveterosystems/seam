@@ -1,0 +1,277 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+package com.avetero.seam.feature.messages
+
+import android.Manifest
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
+import android.provider.Telephony
+import android.service.notification.StatusBarNotification
+import android.telephony.SmsManager
+import com.avetero.seam.crypto.messageLimits
+import com.avetero.seam.crypto.messageSyncPages
+import com.avetero.seam.feature.notifications.ChatSink
+import com.avetero.seam.feature.notifications.NotificationsFeature
+import com.avetero.seam.protocol.v1.MessageRead
+import com.avetero.seam.protocol.v1.MessageRequest
+import com.avetero.seam.protocol.v1.MessageSend
+import com.avetero.seam.protocol.v1.MessageSource
+import com.avetero.seam.protocol.v1.MessageSync
+import com.avetero.seam.protocol.v1.MessageThread
+import com.avetero.seam.protocol.v1.Payload
+import com.avetero.seam.protocol.v1.SendStatus
+import com.avetero.seam.session.Feature
+import com.avetero.seam.session.SessionApi
+import java.util.concurrent.Executors
+
+/**
+ * Messages, the phone's side: its conversations for the computer (the SMS store in the full build
+ * with SMS access, and chat apps' notifications in any build), and texts the computer writes, sent
+ * from the phone's number or through a chat's notification. Everything runs on one worker thread;
+ * no text, number or name is ever logged.
+ */
+class MessagesFeature(
+    context: Context,
+    private val session: SessionApi,
+    /** This build may read and send texts (the full flavour); the Play build has no SMS. */
+    private val smsAvailable: Boolean,
+    private val notifications: NotificationsFeature,
+) : Feature, ChatSink {
+    override val handles = setOf(Payload.BodyCase.MESSAGE_REQUEST, Payload.BodyCase.MESSAGE_SEND, Payload.BodyCase.MESSAGE_READ)
+
+    private val app = context.applicationContext
+    private val main = Handler(Looper.getMainLooper())
+    private val worker = Executors.newSingleThreadExecutor { Thread(it, "seam-messages") }
+    private val store = SmsStore(app.contentResolver)
+    private val chats = ChatLog()
+    /** Read marks (thread ids and times only) and whether the computer has asked for conversations. */
+    private val prefs = app.getSharedPreferences("messages", Context.MODE_PRIVATE)
+    private val limits = messageLimits()
+    /** Texts from the computer, by client id, until they're well settled. */
+    private val sent = object : LinkedHashMap<String, SentText>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, SentText>) = size > MAX_SENT
+    }
+    private val partsDone = HashMap<String, Int>()
+    private val names = HashMap<String, String?>()
+    /** Each SMS conversation's newest date, count and read state, as last sent. */
+    private var signatures: Map<Long, String> = emptyMap()
+    private var observing = false
+
+    override fun receive(payload: Payload, fromPeer: String) {
+        when (payload.bodyCase) {
+            Payload.BodyCase.MESSAGE_REQUEST -> payload.messageRequest.let { worker.execute { request(it) } }
+            Payload.BodyCase.MESSAGE_SEND -> payload.messageSend.let { worker.execute { send(it) } }
+            Payload.BodyCase.MESSAGE_READ -> payload.messageRead.let { worker.execute { read(it) } }
+            else -> Unit
+        }
+    }
+
+    override fun reset() {
+        worker.execute {
+            chats.clear()
+            sent.clear()
+            names.clear()
+            signatures = emptyMap()
+            prefs.edit().clear().apply()
+        }
+    }
+
+    // MARK: Chats
+
+    override fun posted(sbn: StatusBarNotification, appName: String, canReply: Boolean) {
+        val event = runCatching { ChatReader.read(sbn, appName, canReply) }.getOrNull() ?: return
+        worker.execute {
+            // The default SMS app repeats texts Seam already reads from the store: those stay SMS
+            val smsApp = source().sms && event.appId == Telephony.Sms.getDefaultSmsPackage(app)
+            val id = chats.add(event) { m -> smsApp && !m.outgoing && store.hasIncoming(m.text, m.at) } ?: return@execute
+            changed(chats.thread(id, readThrough(id)))
+        }
+    }
+
+    override fun removed(key: String) {
+        worker.execute { chats.removed(key)?.let { changed(chats.thread(it, readThrough(it))) } }
+    }
+
+    // MARK: Requests
+
+    private fun request(r: MessageRequest) {
+        if (r.threadId.isEmpty()) return full()
+        val sms = Threads.smsId(r.threadId)
+        val thread = if (sms != null && source().sms) {
+            store.thread(sms, r.before, limits.messagesPerPage.toInt())?.let { smsThread(it) }
+        } else {
+            chats.thread(r.threadId, readThrough(r.threadId))
+        }
+        push(MessageSync.newBuilder().apply { thread?.let { addThreads(it) } }.setAnswers(r).build())
+    }
+
+    /** Everything, for a computer that asked: the newest SMS conversations and the chats, newest first. */
+    private fun full() {
+        prefs.edit().putBoolean(ASKED, true).apply()
+        val source = source()
+        names.clear()
+        val (stored, more) = if (source.sms) store.threads(limits.threadsPerSync.toInt(), limits.messagesPerPage.toInt()) else emptyList<StoredThread>() to false
+        if (source.sms) signatures = store.signatures(limits.threadsPerSync.toInt())
+        push(Threads.full(stored.map(::smsThread), chats.threads(::readThrough), more, source))
+    }
+
+    /** The SMS store changed: what's new goes to the computer as a change. */
+    private fun storeChanged() {
+        if (!source().sms || !prefs.getBoolean(ASKED, false)) return
+        val now = store.signatures(limits.threadsPerSync.toInt())
+        val old = signatures
+        signatures = now
+        // After a restart nothing was compared yet: only the conversation that just moved
+        val ids = if (old.isEmpty()) now.keys.take(1) else now.filter { old[it.key] != it.value }.keys
+        val gone = if (old.isEmpty() || now.size >= limits.threadsPerSync.toInt()) emptyList() else (old.keys - now.keys).map { "sms:$it" }
+        val threads = ids.mapNotNull { store.thread(it, perPage = limits.messagesPerPage.toInt())?.let(::smsThread) }
+        if (threads.isEmpty() && gone.isEmpty()) return
+        push(MessageSync.newBuilder().addAllThreads(threads).addAllRemovedThreads(gone).build())
+    }
+
+    private fun changed(thread: MessageThread?) {
+        if (thread == null || !prefs.getBoolean(ASKED, false)) return
+        push(MessageSync.newBuilder().addThreads(thread).build())
+    }
+
+    private fun smsThread(t: StoredThread): MessageThread =
+        Threads.sms(t, ::name, readThrough("sms:${t.id}"), source().canSendSms, sent.values)
+
+    // MARK: Sending
+
+    private fun send(s: MessageSend) {
+        val text = s.text.trim()
+        if (s.threadId.startsWith("app:")) return sendChat(s.threadId, s.clientId, text)
+        val source = source()
+        val existing = Threads.smsId(s.threadId)
+        val thread = existing ?: s.addressesList.singleOrNull()?.let { runCatching { Telephony.Threads.getOrCreateThreadId(app, it) }.getOrNull() }
+            ?: return // a group, or nowhere to put it: the computer says Not sent when its hour is up
+        val address = (if (existing != null) store.addresses(thread) else s.addressesList).singleOrNull()
+        val ok = source.canSendSms && address != null && text.isNotEmpty() && text.length <= limits.maxText.toInt()
+        sent[s.clientId] = SentText(s.clientId, thread, address.orEmpty(), text, System.currentTimeMillis(),
+            if (ok) SendStatus.SEND_STATUS_SENDING else SendStatus.SEND_STATUS_FAILED)
+        if (ok) runCatching {
+            val sms = app.getSystemService(SmsManager::class.java)
+            val parts = sms.divideMessage(text)
+            fun intents(action: String) = ArrayList(parts.indices.map { i ->
+                val intent = Intent(action).setPackage(app.packageName).putExtra(CLIENT_ID, s.clientId).putExtra(PARTS, parts.size)
+                PendingIntent.getBroadcast(app, (s.clientId + action + i).hashCode(), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_ONE_SHOT)
+            })
+            sms.sendMultipartTextMessage(address, null, parts, intents(ACTION_SENT), intents(ACTION_DELIVERED))
+        }.onFailure { setStatus(s.clientId, SendStatus.SEND_STATUS_FAILED) }
+        resend(thread)
+    }
+
+    /** A reply through the chat's notification, while it's up; Failed when it's gone. */
+    private fun sendChat(threadId: String, clientId: String, text: String) {
+        val key = chats.replyKey(threadId)
+        main.post {
+            val ok = key != null && text.isNotEmpty() && notifications.replyTo(key, text)
+            worker.execute {
+                if (!chats.has(threadId)) return@execute
+                chats.sent(threadId, clientId, text, System.currentTimeMillis(), ok)
+                changed(chats.thread(threadId, readThrough(threadId)))
+            }
+        }
+    }
+
+    private val statusReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val id = intent.getStringExtra(CLIENT_ID) ?: return
+            val parts = intent.getIntExtra(PARTS, 1)
+            val ok = resultCode == android.app.Activity.RESULT_OK
+            val delivered = intent.action == ACTION_DELIVERED
+            worker.execute {
+                val key = "${intent.action}/$id"
+                if (!ok) return@execute setStatus(id, SendStatus.SEND_STATUS_FAILED)
+                val done = (partsDone[key] ?: 0) + 1
+                partsDone[key] = done
+                if (done < parts) return@execute
+                partsDone.remove(key)
+                setStatus(id, if (delivered) SendStatus.SEND_STATUS_DELIVERED else SendStatus.SEND_STATUS_SENT)
+            }
+        }
+    }
+
+    private fun setStatus(clientId: String, status: SendStatus) {
+        val s = sent[clientId] ?: return
+        // Delivered and Failed are final; a late Sent never undoes Delivered
+        if (s.status == SendStatus.SEND_STATUS_DELIVERED || s.status == SendStatus.SEND_STATUS_FAILED) return
+        sent[clientId] = s.copy(status = status)
+        resend(s.threadId)
+    }
+
+    private fun resend(thread: Long) {
+        val t = if (source().sms) store.thread(thread, perPage = limits.messagesPerPage.toInt()) else null
+        changed(smsThread(t ?: StoredThread(thread, sent.values.filter { it.threadId == thread }.map { it.address }.distinct(), emptyList(), false)))
+    }
+
+    // MARK: Read marks
+
+    private fun read(r: MessageRead) {
+        prefs.edit().putLong(READ + r.threadId, System.currentTimeMillis()).apply()
+    }
+
+    private fun readThrough(threadId: String) = prefs.getLong(READ + threadId, 0)
+
+    // MARK: Android
+
+    private fun source(): MessageSource {
+        if (!observing) observe()
+        return MessageSource.newBuilder()
+            .setSmsAvailable(smsAvailable)
+            .setSms(smsAvailable && granted(Manifest.permission.READ_SMS))
+            .setCanSendSms(smsAvailable && granted(Manifest.permission.SEND_SMS))
+            .build()
+    }
+
+    private fun name(number: String): String? =
+        if (!granted(Manifest.permission.READ_CONTACTS)) null else names.getOrPut(number) { store.name(number) }
+
+    private fun granted(p: String) = app.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
+
+    /** A new text, a sent one or a status change in the store: looked at once things settle. */
+    private fun observe() {
+        if (!smsAvailable || !granted(Manifest.permission.READ_SMS)) return
+        observing = runCatching {
+            app.contentResolver.registerContentObserver(Telephony.MmsSms.CONTENT_URI, true, object : ContentObserver(main) {
+                override fun onChange(selfChange: Boolean) {
+                    main.removeCallbacks(settle)
+                    main.postDelayed(settle, SETTLE_MS)
+                }
+            })
+        }.isSuccess
+    }
+
+    private val settle = Runnable { worker.execute { storeChanged() } }
+
+    private fun push(sync: MessageSync) {
+        val pages = runCatching { messageSyncPages(sync.toByteArray()) }.getOrDefault(emptyList())
+        for (p in pages) session.send(Payload.newBuilder().setMessageSync(MessageSync.parseFrom(p)).build())
+    }
+
+    // Last: it hands out the receiver and observer declared above
+    init {
+        notifications.chats = this
+        val filter = IntentFilter().apply { addAction(ACTION_SENT); addAction(ACTION_DELIVERED) }
+        app.registerReceiver(statusReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        observe()
+    }
+
+    private companion object {
+        const val ACTION_SENT = "com.avetero.seam.messages.SENT"
+        const val ACTION_DELIVERED = "com.avetero.seam.messages.DELIVERED"
+        const val CLIENT_ID = "client_id"
+        const val PARTS = "parts"
+        const val ASKED = "asked"
+        const val READ = "read:"
+        const val MAX_SENT = 200
+        const val SETTLE_MS = 1_500L
+    }
+}

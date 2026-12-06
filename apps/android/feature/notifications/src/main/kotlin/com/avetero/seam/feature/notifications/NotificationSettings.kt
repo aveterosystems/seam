@@ -29,6 +29,9 @@ data class NotificationPrefs(
 
     fun mode(app: String): AppMode = apps.firstOrNull { it.id == app }?.mode ?: AppMode.Off
 
+    /** Messages may keep this app's chats: only an app that's On, never Sender only or Off (SR-19-02). */
+    fun sharesChats(app: String, now: Long) = enabled && !paused(now) && mode(app) == AppMode.On
+
     /** An app posted something worth mirroring: list it, or note it can reply. */
     fun seen(id: String, name: String, canReply: Boolean): NotificationPrefs {
         val old = apps.firstOrNull { it.id == id }

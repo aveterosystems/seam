@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+package com.avetero.seam.feature.messages
+
+import com.avetero.seam.protocol.v1.ReplyKind
+import com.avetero.seam.protocol.v1.SendStatus
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class ChatLogTest {
+    private fun event(vararg m: ChatMessage, key: String = "k1", canReply: Boolean = true, conversation: String = "jo") =
+        ChatEvent("com.whatsapp", "WhatsApp", conversation, "Jo Lee", group = false, key = key, canReply = canReply, messages = m.toList())
+
+    private val hi = ChatMessage("Jo Lee", "Lunch Sunday?", 1_000)
+
+    @Test fun aNotificationBecomesAConversationThatRepliesThroughIt() {
+        val log = ChatLog()
+        val id = log.add(event(hi))
+        assertEquals("app:com.whatsapp:jo", id)
+        val t = log.thread(id!!, readThrough = 0)!!
+        assertEquals("Jo Lee", t.title)
+        assertEquals("WhatsApp", t.appName)
+        assertEquals(ReplyKind.REPLY_KIND_NOTIFICATION, t.reply)
+        assertEquals(1, t.unread)
+        assertEquals("k1", log.replyKey(id))
+    }
+
+    @Test fun theSameMessagesAgainChangeNothing() {
+        val log = ChatLog()
+        log.add(event(hi))
+        assertNull("a re-post of the same history", log.add(event(hi)))
+        val id = log.add(event(hi, ChatMessage("Jo Lee", "Or Saturday", 2_000)))
+        assertEquals(2, log.thread(id!!, 0)!!.messagesCount)
+    }
+
+    @Test fun messagesAlreadyInTheSmsStoreAreSkipped() {
+        val log = ChatLog()
+        assertNull(log.add(event(hi)) { true })
+        assertEquals(emptyList<Any>(), log.threads { 0 })
+    }
+
+    @Test fun aGoneNotificationMeansNoReplyFromHere() {
+        val log = ChatLog()
+        val id = log.add(event(hi))!!
+        assertEquals(id, log.removed("k1"))
+        assertEquals(ReplyKind.REPLY_KIND_UNSPECIFIED, log.thread(id, 0)!!.reply)
+        assertNull(log.replyKey(id))
+        assertNull("only once", log.removed("k1"))
+    }
+
+    @Test fun aReplyFromHereIsNotDoubledByTheAppsEcho() {
+        val log = ChatLog()
+        val id = log.add(event(hi))!!
+        log.sent(id, "c-1", "See you there", at = 5_000, ok = true)
+        log.add(event(hi, ChatMessage("", "See you there", 5_400)))
+        val t = log.thread(id, 0)!!
+        assertEquals(2, t.messagesCount)
+        assertEquals("c-1", t.messagesList.last().clientId)
+        assertEquals(SendStatus.SEND_STATUS_SENT, t.messagesList.last().status)
+    }
+
+    @Test fun readMarksAndOwnMessagesDontCountAsUnread() {
+        val log = ChatLog()
+        val id = log.add(event(hi, ChatMessage("", "Yes", 1_500), ChatMessage("Jo Lee", "Great", 2_000)))!!
+        assertEquals(2, log.thread(id, 0)!!.unread)
+        assertEquals(1, log.thread(id, 1_200)!!.unread)
+    }
+
+    @Test fun theLogIsBounded() {
+        val log = ChatLog(maxThreads = 2, maxMessages = 3)
+        (1..5).forEach { log.add(event(ChatMessage("Jo", "m$it", it * 1_000L), conversation = "a")) }
+        assertEquals(listOf("m3", "m4", "m5"), log.thread("app:com.whatsapp:a", 0)!!.messagesList.map { it.text })
+        log.add(event(hi, conversation = "b"))
+        log.add(event(hi, conversation = "c"))
+        assertEquals("the oldest conversation goes", listOf("app:com.whatsapp:b", "app:com.whatsapp:c"), log.threads { 0 }.map { it.id })
+    }
+
+    @Test fun blankMessagesAreIgnored() {
+        assertNull(ChatLog().add(event(ChatMessage("Jo", " ", 1))))
+    }
+}

@@ -6,6 +6,7 @@ import android.os.Build
 import android.provider.Settings
 import com.avetero.seam.feature.StatusFeature
 import com.avetero.seam.feature.clipboard.ClipboardFeature
+import com.avetero.seam.feature.messages.MessagesFeature
 import com.avetero.seam.feature.notifications.NotificationsFeature
 import com.avetero.seam.session.SessionState
 import com.avetero.seam.session.PairingOutcome
@@ -67,7 +68,9 @@ class SeamApplication : Application() {
             ),
         )
         // Screens find each one by type (session.feature<T>()): a new feature is one line here
-        listOf(StatusFeature(this), ClipboardFeature(this, session), NotificationsFeature(this, session)).forEach(session::register)
+        val notifications = NotificationsFeature(this, session)
+        val messages = MessagesFeature(this, session, smsAvailable = BuildConfig.FLAVOR == "full", notifications = notifications)
+        listOf(StatusFeature(this), ClipboardFeature(this, session), notifications, messages).forEach(session::register)
         session.start()
         // Checks only once paired and the user has answered the updates question (SR-17-04)
         updater = Updater(this) { session.paired }.also { it.start() }

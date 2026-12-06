@@ -2,6 +2,7 @@
 package com.avetero.seam.session
 
 import com.avetero.seam.protocol.v1.Payload
+import com.avetero.seam.protocol.v1.ReplyKind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -84,8 +85,14 @@ internal class Wakefulness(
         /** The longest the CPU is ever held awake for an idle check: a minute plus a margin. */
         const val CPU_HOLD_MS = CPU_WAKE_BEFORE_MS + 5_000L
 
-        fun windowFor(payload: Payload): Long =
-            if (payload.hasNotification() && payload.notification.canReply) REPLY_WINDOW_MS else IDLE_MS
+        fun windowFor(payload: Payload): Long = when {
+            payload.hasNotification() && payload.notification.canReply -> REPLY_WINDOW_MS
+            // A new text the computer can answer: the reply goes at once, not when the phone next wakes
+            payload.hasMessageSync() && !payload.messageSync.full && payload.messageSync.threadsList.any { t ->
+                t.reply != ReplyKind.REPLY_KIND_UNSPECIFIED && t.messagesList.lastOrNull()?.outgoing == false
+            } -> REPLY_WINDOW_MS
+            else -> IDLE_MS
+        }
     }
 }
 

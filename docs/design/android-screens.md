@@ -41,7 +41,7 @@ The app is deliberately small. Most of Seam on Android is system surfaces (A07):
 
 **Purpose:** one guided pass for the permissions, all optional.
 
-**Layout:** the pairing intro's page: the same wordmark bar and the teal cookie in the same place, its three stitches drawing in, over the centred headline "You're paired" and "Seam only asks for what it uses with MacBook Pro…" (the Mac's name never splits across lines), then a grouped list, all scrolling when it doesn't fit above the one action pinned below. The free height goes between the words and the list, so the list and its footnote sit just above the action and the cookie stays where the intro has it. Built rows: **Seam's alerts** (Seam's own notifications, "Sync status and nudges"; the whole row asks, as Phone notifications' does), **Phone notifications** (notification access, "Sends them to your computer", a phone with a badge, so it never looks like Seam's alerts), and Automatic clipboard. The board's full set:
+**Layout:** the pairing intro's page: the same wordmark bar and the teal cookie in the same place, its three stitches drawing in, over the centred headline "You're paired" and "Seam only asks for what it uses with MacBook Pro…" (the Mac's name never splits across lines), then a grouped list, all scrolling when it doesn't fit above the one action pinned below. The free height goes between the words and the list, so the list and its footnote sit just above the action and the cookie stays where the intro has it. Built rows: **Seam's alerts** (Seam's own notifications, "Sync status and nudges"; the whole row asks, as Phone notifications' does), **Phone notifications** (notification access, "Sends them to your computer", a phone with a badge, so it never looks like Seam's alerts), Automatic clipboard, and in the `full` build **Texts on your computer** (`TextsItem.kt`: SMS read and send, plus contacts for names, asked together; "Read and reply there" with a filled Allow, then "Allowed" with a tick; once Android stops asking, Allow opens Seam's app info). The board's full set:
 
 | Row | Permission | Notes |
 |---|---|---|
@@ -80,7 +80,7 @@ A footnote, centred as the page and sitting just above the action: "Copies from 
 ## A06 Settings (built)
 
 **Layout:** back, and a 34 sp title that scrolls with the page and fades over the first 60 dp of scroll; past that a 20 sp title fades in beside the arrow and the bar turns surfaceContainer. Then grouped sections:
-- **On your computer:** Computer notifications ›, Automatic clipboard.
+- **On your computer:** Computer notifications ›, Automatic clipboard, and in the `full` build Texts on your computer (the set-up checklist's row).
 - **Connection:** Same Wi‑Fi ("Direct, at home or work"), Through Tor ("From anywhere, privately"). The last one on can't be turned off, and the footnote says what the pair means.
 - **Privacy & security:** End-to-end encrypted ("Tap to see the verification code"): tapping the row (an eye at its end) swaps those words for the verification code ("Verification code 482 913"), and tapping again swaps them back; TalkBack reads the code digit by digit ("Verification code 4 8 2, 9 1 3"). Then **Keep passwords on this phone** (on: "Never sent to your computer"; off: "Sent to your computer too").
 - **Updates** (GitHub build): "Check daily" (or how often it's set to), How often (a sheet), and the version row that checks now ("Checking", "✓ Up to date"), with the note about Install unknown apps (SR-17-14).
