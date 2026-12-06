@@ -21,8 +21,8 @@ struct MessagesPane: View {
                 EmptyPane(symbol: "iphone", title: "No phone paired", detail: "Pair your phone to see its texts and chats here.",
                           action: ("Show pairing code", { PairingWindow.show(controller) }))
             } else if !messages.supported {
-                EmptyPane(symbol: "arrow.down.app", title: "Update Seam on \(phoneName)",
-                          detail: "Update Seam on your phone to see your texts here.")
+                EmptyPane(symbol: "arrow.down.app", title: "Update Seam on your phone to see your texts here",
+                          detail: "The Seam app on \(phoneName) is older than this one and can't share its conversations yet.")
             } else if messages.source == nil, controller.paused {
                 EmptyPane(symbol: "pause.circle", title: "Seam is paused on \(phoneName)",
                           detail: "Your conversations show here once it's resumed on your phone.")
@@ -30,9 +30,10 @@ struct MessagesPane: View {
                 EmptyPane(symbol: "message", title: "Waiting for \(phoneName)",
                           detail: "Your conversations show here once it connects. Turn on its screen to connect now.")
             } else if messages.source == nil {
-                VStack(spacing: 12) {
-                    ProgressView().controlSize(.small)
-                    Text("Getting your conversations…").foregroundStyle(.secondary)
+                VStack(spacing: 6) {
+                    ProgressView().controlSize(.small).padding(.bottom, 6)
+                    Text("Getting your conversations…").font(.headline)
+                    Text("From \(phoneName). This can take a minute.").foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if messages.threads.isEmpty, !composing {
@@ -93,16 +94,31 @@ private struct ConversationList: View {
                 SourceNote(note: note).padding(.horizontal, 12).padding(.bottom, 8)
             }
             if rows.isEmpty {
-                ContentUnavailableView.search(text: search)
+                ContentUnavailableView {
+                    Label("No results for “\(search.trimmingCharacters(in: .whitespaces))”", systemImage: "magnifyingglass")
+                } description: {
+                    Text("Search looks at names, numbers and the latest text.")
+                }
+                .frame(maxHeight: .infinity)
             } else {
-                List(selection: Binding(get: { composing ? nil : messages.open }, set: { id in
-                    composing = false
-                    if let id { messages.openThread(id) }
-                })) {
+                // Selected by id, not List(selection:): on macOS that keeps the selected index while rows
+                // move, so a new text arriving above would open its neighbour
+                List {
                     ForEach(rows) { row in
-                        ConversationRow(row: row, icon: controller.notifications.images[row.thread.appID])
-                            .tag(row.id)
-                            .transition(.arrive(reduce))
+                        let selected = !composing && row.id == messages.open
+                        Button {
+                            composing = false
+                            messages.openThread(row.id)
+                        } label: {
+                            ConversationRow(row: row, icon: controller.notifications.images[row.thread.appID]).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .listRowBackground(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(selected ? AnyShapeStyle(SeamStyle.teal.opacity(0.16)) : AnyShapeStyle(.clear))
+                            .padding(.horizontal, 6))
+                        .listRowSeparator(selected ? .hidden : .automatic)
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                        .transition(.arrive(reduce))
                     }
                 }
                 .listStyle(.inset(alternatesRowBackgrounds: false))
@@ -173,7 +189,7 @@ private struct ConversationRow: View {
                 HStack(alignment: .top, spacing: 6) {
                     if let local = row.local {
                         Label(MessageLooks.rowWords(local), systemImage: MessageLooks.notSent(local) ? "exclamationmark.circle.fill" : "clock")
-                            .foregroundStyle(MessageLooks.notSent(local) ? SeamStyle.danger : .secondary)
+                            .foregroundStyle(local == .notSentOff ? SeamStyle.paused : MessageLooks.notSent(local) ? SeamStyle.danger : .secondary)
                             .lineLimit(1)
                     } else {
                         Text(MessageLooks.preview(row)).foregroundStyle(.secondary).lineLimit(2)
@@ -197,19 +213,16 @@ private struct ConversationRow: View {
     }
 }
 
-/// Unread: a dot for one, the count for more.
+/// Unread: the count, in the accent, as Mail shows it.
 private struct UnreadMark: View {
     let count: Int
 
     var body: some View {
         Group {
-            if count == 1 {
-                Circle().fill(SeamStyle.teal).frame(width: 9, height: 9).padding(.top, 4)
-            } else {
-                Text(count > 99 ? "99+" : "\(count)").font(.caption.weight(.semibold)).monospacedDigit()
-                    .padding(.horizontal, 6).padding(.vertical, 1)
-                    .background(Capsule().fill(SeamStyle.teal)).foregroundStyle(SeamStyle.onTeal)
-            }
+            Text(count > 99 ? "99+" : "\(count)").font(.caption.weight(.semibold)).monospacedDigit()
+                .frame(minWidth: 10)
+                .padding(.horizontal, 5).padding(.vertical, 1)
+                .background(Capsule().fill(SeamStyle.teal)).foregroundStyle(SeamStyle.onTeal)
         }
         .accessibilityHidden(true)
     }

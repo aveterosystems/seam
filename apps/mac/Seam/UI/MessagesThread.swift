@@ -85,7 +85,7 @@ private struct ItemView: View {
                     BubbleShape(message: m, waiting: b.local != nil && !MessageLooks.notSent(b.local))
                         .overlay(alignment: .leading) {
                             if MessageLooks.notSent(b.local) {
-                                Image(systemName: "exclamationmark.circle.fill").foregroundStyle(SeamStyle.danger)
+                                Image(systemName: "exclamationmark.circle.fill").foregroundStyle(b.local == .notSentOff ? SeamStyle.paused : SeamStyle.danger)
                                     .offset(x: -22).accessibilityHidden(true)
                             }
                         }
@@ -110,10 +110,15 @@ private struct BubbleShape: View {
     var body: some View {
         MaxWidth(max: 460) { VStack(alignment: .leading, spacing: 4) {
             if !message.attachment.isEmpty {
-                Label(message.attachment, systemImage: symbol)
-                    .font(.callout.weight(.medium))
-                    .opacity(0.85)
-                    .help("\(message.attachment)s stay on your phone")
+                // Attachments stay on the phone: a placeholder the size of a picture, saying so
+                VStack(spacing: 6) {
+                    Image(systemName: symbol).font(.system(size: 22, weight: .light))
+                    Text("\(message.attachment) · on your phone").font(.caption)
+                }
+                .frame(width: 180, height: 110)
+                .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(.background.opacity(0.35)))
+                .padding(.top, message.text.isEmpty ? 0 : 2)
+                .opacity(0.9)
             }
             if !message.text.isEmpty {
                 Text(message.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
@@ -122,7 +127,7 @@ private struct BubbleShape: View {
         .padding(.horizontal, 12).padding(.vertical, 7)
         .foregroundStyle(message.outgoing ? SeamStyle.onTeal : SeamStyle.Win.fg)
         .background(RoundedRectangle(cornerRadius: 17, style: .continuous)
-            .fill(message.outgoing ? AnyShapeStyle(SeamStyle.teal.opacity(waiting ? 0.6 : 1)) : AnyShapeStyle(SeamStyle.Win.fill2)))
+            .fill(message.outgoing ? AnyShapeStyle(SeamStyle.teal) : AnyShapeStyle(SeamStyle.Win.fill2)))
         }
         .contextMenu {
             Button("Copy") {
@@ -159,22 +164,28 @@ private struct StatusLine: View {
 
     var body: some View {
         let notSent = MessageLooks.notSent(bubble.local) || bubble.message.status == .failed
-        HStack(spacing: 10) {
-            if bubble.local == .waiting { Image(systemName: "clock").accessibilityHidden(true) }
-            Text(status).foregroundStyle(notSent ? SeamStyle.danger : .secondary)
-                .id(status)
-                .transition(.push(from: .bottom).combined(with: .opacity))
+        // Paused is the user's own choice: calm blue, never the error red
+        let colour: Color = bubble.local == .notSentOff ? SeamStyle.paused : notSent ? SeamStyle.danger : .secondary
+        VStack(alignment: .trailing, spacing: 4) {
+            HStack(spacing: 4) {
+                if bubble.local == .waiting { Image(systemName: "clock").accessibilityHidden(true) }
+                Text(status).foregroundStyle(colour)
+                    .id(status)
+                    .transition(.push(from: .bottom).combined(with: .opacity))
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
             if MessageLooks.notSent(bubble.local) {
-                if bubble.local != .notSentTooLong {
-                    Button("Retry") { messages.retry(bubble.message.clientID) }
+                HStack(spacing: 6) {
+                    Button("Delete") { messages.discard(bubble.message.clientID) }
+                    if bubble.local != .notSentTooLong {
+                        Button("Retry") { messages.retry(bubble.message.clientID) }.buttonStyle(.borderedProminent)
+                    }
                 }
-                Button("Delete") { messages.discard(bubble.message.clientID) }
+                .controlSize(.small)
+                .transition(.unfold(false))
             }
         }
-        .font(.caption)
-        .foregroundStyle(.secondary)
-        .buttonStyle(.borderless)
-        .tint(SeamStyle.tealInk)
         .padding(.trailing, 4)
         .animation(Motion.swapIn, value: status)
     }

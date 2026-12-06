@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #if DEBUG
-import Foundation
+import AppKit
 import SeamCore
 import SeamProtocol
 import SeamSession
@@ -101,6 +101,23 @@ enum DemoMessages {
         rows.sort { ($0.last?.at ?? 0) > ($1.last?.at ?? 0) }
         messages.showDemo(supported: state != "old", source: state == "syncing" || state == "pausedfirst" ? nil : source,
                           syncing: state == "syncing", threads: rows, bubbles: bubbles, open: open)
+    }
+
+    /// Stand-in chat app icons: a plain glyph on a colour, never an app's real logo.
+    static let icons: [String: NSImage] = [
+        "com.whatsapp": icon(0x25A55F, "phone.bubble.fill"), "org.thoughtcrime.securesms": icon(0x3A76F0, "bubble.left.fill"),
+    ]
+
+    private static func icon(_ hex: Int, _ symbol: String) -> NSImage {
+        NSImage(size: NSSize(width: 64, height: 64), flipped: false) { r in
+            NSColor(srgbRed: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1).setFill()
+            NSBezierPath(roundedRect: r, xRadius: 14, yRadius: 14).fill()
+            let config = NSImage.SymbolConfiguration(pointSize: 34, weight: .semibold).applying(.init(paletteColors: [.white]))
+            if let glyph = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(config) {
+                glyph.draw(in: NSRect(x: (64 - glyph.size.width) / 2, y: (64 - glyph.size.height) / 2, width: glyph.size.width, height: glyph.size.height))
+            }
+            return true
+        }
     }
 }
 #endif

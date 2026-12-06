@@ -13,6 +13,8 @@ struct Composer: View {
     let thread: Seam_V1_MessageThread?
     let placeholder: String
     var autofocus = true
+    /// False until there's somewhere to send it (a new message's numbers).
+    var ready = true
     /// False when it couldn't go yet (no number): the text stays.
     let send: (String) -> Bool
     @State private var text = ""
@@ -21,12 +23,17 @@ struct Composer: View {
     var body: some View {
         VStack(spacing: 0) {
             if let reason {
-                Label(reason, systemImage: "iphone")
-                    .font(.callout).foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 14).padding(.horizontal, 16)
-                    .background(SeamStyle.Win.group)
-                    .transition(.opacity)
+                Divider()
+                Label {
+                    Text(reason)
+                } icon: {
+                    Image(systemName: controller.paused ? "pause.circle" : "iphone")
+                        .foregroundStyle(controller.paused ? SeamStyle.paused : .secondary)
+                }
+                .font(.callout).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, minHeight: 30)
+                .padding(.vertical, 10).padding(.horizontal, 16)
+                .transition(.opacity)
             } else {
                 HStack(alignment: .bottom, spacing: 8) {
                     TextField(placeholder, text: $text, axis: .vertical)
@@ -70,7 +77,7 @@ struct Composer: View {
         }
     }
 
-    private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var trimmed: String { ready ? text.trimmingCharacters(in: .whitespacesAndNewlines) : "" }
 
     /// Why a reply can't go from here, if it can't.
     private var reason: String? {
@@ -113,7 +120,12 @@ struct NewMessageView: View {
             }
             .padding(.horizontal, 16).padding(.vertical, 13)
             Divider()
-            if !suggestions.isEmpty {
+            if suggestions.isEmpty {
+                Text(MessageLooks.addresses(to).isEmpty ? "Type a number, or a name you've texted before." : "Sent as a text from your phone's number.")
+                    .font(.callout).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+            } else {
                 VStack(spacing: 0) {
                     ForEach(suggestions) { row in
                         Button { messages.openThread(row.id); close() } label: {
@@ -136,10 +148,8 @@ struct NewMessageView: View {
                 Divider()
             }
             Spacer()
-            Text(MessageLooks.addresses(to).isEmpty ? "Type a number, or pick someone you've texted." : "Sent as a text from your phone's number.")
-                .font(.callout).foregroundStyle(.secondary)
-                .padding(.bottom, 4)
-            Composer(controller: controller, thread: nil, placeholder: "Text message", autofocus: false) { text in
+            Composer(controller: controller, thread: nil, placeholder: "Text message", autofocus: false,
+                     ready: !MessageLooks.addresses(to).isEmpty) { text in
                 let addresses = MessageLooks.addresses(to)
                 guard !addresses.isEmpty else {
                     focused = true

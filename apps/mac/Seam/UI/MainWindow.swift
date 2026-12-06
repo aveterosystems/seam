@@ -27,7 +27,7 @@ struct MainWindow: View {
                 // Plain symbols in the accent, as Mail and Notes draw their sidebars
                 if controller.messages.supported || pane == .messages {
                     Label("Messages", systemImage: "message")
-                        .badge(controller.messages.unreadTotal)
+                        .badge(controller.phone != nil && controller.messages.source != nil ? controller.messages.unreadTotal : 0)
                         .tag(Pane.messages)
                 }
                 Label("Notifications", systemImage: "bell")
@@ -36,6 +36,8 @@ struct MainWindow: View {
                 Label("Clipboard", systemImage: "doc.on.clipboard")
                     .tag(Pane.clipboard)
             }
+            // Rebuilt when Messages comes or goes: List keeps the selected index, which would pick the row below
+            .id(controller.messages.supported)
             .safeAreaInset(edge: .bottom) {
                 if let phone = controller.phone { PhoneCard(controller: controller, phone: phone) { openSettings(.phone) }.padding(10) }
             }
@@ -53,7 +55,7 @@ struct MainWindow: View {
                 if pane == .messages {
                     ToolbarItem(placement: .primaryAction) {
                         Button { composing = true } label: { Label("New message", systemImage: "square.and.pencil") }
-                            .disabled(controller.messages.source == nil || controller.phone == nil)
+                            .disabled(controller.messages.source == nil || controller.phone == nil || !controller.messages.supported)
                             .help("New message")
                             .keyboardShortcut("n")
                     }

@@ -341,7 +341,7 @@ final class SeamController {
         linkInput = input
         link = Looks.link(input, lastSeen: lastSeen)
         self.waiting = waiting
-        self.notifications.showDemo(settings: settings, shown: notifications)
+        self.notifications.showDemo(settings: settings, shown: notifications, images: DemoMessages.icons)
         clipboard.showDemo(clips: clips)
         demoCode = "482 913"
         paused = input.pausedUntilMs != nil
