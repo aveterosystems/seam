@@ -4,6 +4,7 @@ import SeamCore
 import SeamProtocol
 import SeamSession
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The field and send button under a conversation. Return sends, Shift-Return adds a line. Where a
 /// reply can't go from here, only the reason shows.
@@ -15,10 +16,20 @@ struct Composer: View {
     var autofocus = true
     /// False until there's somewhere to send it (a new message's numbers).
     var ready = true
-    /// False when it couldn't go yet (no number): the text stays.
-    let send: (String) -> Bool
+    /// A picture can go with it (an SMS conversation, or a new message to one number).
+    var canAttach: Bool?
+    /// False when it couldn't go yet (no number): the text and picture stay.
+    let send: (String, PreparedPicture?) -> Bool
     @State private var text = ""
+    @State private var attachment: Attachment?
+    @State private var dropping = false
+    @State private var pasteMonitor: Any?
     @FocusState private var focused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduce
+
+    private var attachable: Bool {
+        canAttach ?? MessageLooks.canAttach(thread, phoneSendsPictures: controller.messages.phoneSendsPictures)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -35,7 +46,34 @@ struct Composer: View {
                 .padding(.vertical, 10).padding(.horizontal, 16)
                 .transition(.opacity)
             } else {
+                if let attachment {
+                    AttachmentChip(attachment: attachment) { self.attachment = nil }
+                        .padding(.horizontal, 14).padding(.top, 10)
+                        .transition(.unfold(reduce))
+                }
                 HStack(alignment: .bottom, spacing: 8) {
+                    if attachable {
+                        Button(action: choose) {
+                            Image(systemName: "photo")
+                                .font(.system(size: 14, weight: .medium))
+                                .frame(width: 30, height: 30)
+                                .background(Circle().fill(SeamStyle.Win.fill2))
+                                .foregroundStyle(.secondary)
+                                .contentShape(Circle())
+                        }
+                        .buttonStyle(PressableStyle())
+                        .help("Add a picture")
+                        .accessibilityLabel("Add picture")
+                        .transition(.opacity)
+                    } else if let tip = MessageLooks.attachTip(thread) {
+                        // Where the button would be: why there isn't one
+                        Image(systemName: "photo")
+                            .font(.system(size: 14, weight: .medium))
+                            .frame(width: 30, height: 30)
+                            .foregroundStyle(.quaternary)
+                            .help(tip)
+                            .accessibilityLabel(tip)
+                    }
                     TextField(ready ? placeholder : "Add one number above first", text: $text, axis: .vertical)
                         .textFieldStyle(.plain)
                         .lineLimit(1...6)
@@ -60,16 +98,16 @@ struct Composer: View {
                         Image(systemName: "arrow.up")
                             .font(.system(size: 13, weight: .bold))
                             .frame(width: 30, height: 30)
-                            .background(Circle().fill(trimmed.isEmpty ? AnyShapeStyle(SeamStyle.Win.fill2) : AnyShapeStyle(SeamStyle.teal)))
-                            .foregroundStyle(trimmed.isEmpty ? AnyShapeStyle(.tertiary) : AnyShapeStyle(SeamStyle.onTeal))
+                            .background(Circle().fill(!sendable ? AnyShapeStyle(SeamStyle.Win.fill2) : AnyShapeStyle(SeamStyle.teal)))
+                            .foregroundStyle(!sendable ? AnyShapeStyle(.tertiary) : AnyShapeStyle(SeamStyle.onTeal))
                             .contentShape(Circle())
                     }
                     .buttonStyle(PressableStyle())
-                    .disabled(trimmed.isEmpty)
+                    .disabled(!sendable)
                     .keyboardShortcut(.return, modifiers: .command)
                     .help("Send")
                     .accessibilityLabel("Send")
-                    .animation(Motion.fade, value: trimmed.isEmpty)
+                    .animation(Motion.fade, value: sendable)
                 }
                 .padding(.horizontal, 14).padding(.vertical, 10)
                 // A new message's composer waits for a number
@@ -78,6 +116,31 @@ struct Composer: View {
                 .animation(Motion.fade, value: ready)
             }
         }
+        // A dropped picture: a teal outline says it'll be taken
+        .overlay {
+            if dropping {
+                RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(SeamStyle.teal, lineWidth: 2).padding(4)
+                    .allowsHitTesting(false)
+            }
+        }
+        .onDrop(of: [.fileURL, .image], isTargeted: $dropping) { providers in
+            guard attachable, reason == nil, let provider = providers.first else { return false }
+            take(provider)
+            return true
+        }
+        .animation(Motion.fade, value: dropping)
+        .animation(Motion.spatial(reduce), value: attachment == nil)
+        .onChange(of: attachable) { _, can in if !can { attachment = nil } }
+        .onAppear {
+            watchPaste()
+            #if DEBUG
+            if thread != nil, ProcessInfo.processInfo.environment["SEAM_DEMO_MESSAGES"] == "attach" {
+                attachment = DemoPictures.attachment().map(Attachment.ready)
+                text = "This one's for the fridge"
+            }
+            #endif
+        }
+        .onDisappear { pasteMonitor.map(NSEvent.removeMonitor); pasteMonitor = nil }
         .animation(Motion.fade, value: reason)
         .task {
             guard autofocus else { return }
@@ -87,6 +150,55 @@ struct Composer: View {
     }
 
     private var trimmed: String { ready ? text.trimmingCharacters(in: .whitespacesAndNewlines) : "" }
+
+    /// Words, or a picture ready: one picture per text, words optional.
+    private var sendable: Bool { ready && MessageLooks.canSend(text: text, attachment: attachment) }
+
+    /// The attach button: a picture from a file the user picks.
+    private func choose() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url, let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return }
+        attach(data)
+    }
+
+    private func attach(_ data: Data) {
+        attachment = .preparing
+        Task {
+            let made = await PictureImages.prepare(data)
+            // Removed or replaced while it was being made: that one stays gone
+            if attachment == .preparing { attachment = made }
+        }
+    }
+
+    private func take(_ provider: NSItemProvider) {
+        if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
+            _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                guard let url, UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true,
+                      let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return }
+                Task { @MainActor in attach(data) }
+            }
+        } else {
+            provider.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { data, _ in
+                guard let data else { return }
+                Task { @MainActor in attach(data) }
+            }
+        }
+    }
+
+    /// ⌘V with a picture on the pasteboard (and no words) attaches it, while this field is focused.
+    private func watchPaste() {
+        guard pasteMonitor == nil else { return }
+        pasteMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard focused, attachable, reason == nil, event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+                  event.charactersIgnoringModifiers == "v" else { return event }
+            let pb = NSPasteboard.general
+            guard pb.string(forType: .string) == nil, let data = PictureImages.data(from: pb) else { return event }
+            attach(data)
+            return nil
+        }
+    }
 
     /// Why a reply can't go from here, if it can't.
     private var reason: String? {
@@ -103,8 +215,11 @@ struct Composer: View {
     }
 
     private func submit() {
-        guard !trimmed.isEmpty, reason == nil else { return }
-        if send(trimmed) { text = "" }
+        guard sendable, reason == nil else { return }
+        if send(trimmed, attachment?.picture) {
+            text = ""
+            attachment = nil
+        }
     }
 }
 
@@ -174,7 +289,8 @@ struct NewMessageView: View {
             }
             Spacer()
             Composer(controller: controller, thread: nil, placeholder: "Text message", autofocus: false,
-                     ready: !MessageLooks.addresses(to).isEmpty) { text in
+                     ready: !MessageLooks.addresses(to).isEmpty,
+                     canAttach: MessageLooks.canAttach(nil, to: to, phoneSendsPictures: messages.phoneSendsPictures)) { text, picture in
                 let addresses = MessageLooks.addresses(to)
                 guard !addresses.isEmpty else {
                     focused = true
@@ -182,7 +298,7 @@ struct NewMessageView: View {
                 }
                 // Nothing else is open while the new one is written, so the read marks go nowhere
                 messages.openThread(nil)
-                messages.send(text, thread: nil, to: addresses)
+                if let picture { messages.send(picture, text: text, thread: nil, to: addresses) } else { messages.send(text, thread: nil, to: addresses) }
                 close()
                 return true
             }

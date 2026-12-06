@@ -48,11 +48,64 @@ public enum MessageLooks {
         return Int(h % UInt32(max(count, 1)))
     }
 
-    /// A message as one line: its attachment's word ("Photo"), then its text.
+    /// A message as one line: its picture or attachment's word ("Photo"), then its text.
     public static func body(_ m: Seam_V1_TextMessage) -> String {
         let text = m.text.split(whereSeparator: \.isNewline).joined(separator: " ")
-        if m.attachment.isEmpty { return text }
-        return text.isEmpty ? m.attachment : "\(m.attachment) · \(text)"
+        let label = m.attachment.isEmpty && !m.pictures.isEmpty ? "Photo" : m.attachment
+        if label.isEmpty { return text }
+        return text.isEmpty ? label : "\(label) · \(text)"
+    }
+
+    // MARK: Pictures
+
+    /// The composer offers a picture: the phone sends them (messages.pictures.v1) and this is a text
+    /// to one number, an SMS conversation's or a new message's.
+    public static func canAttach(_ thread: Seam_V1_MessageThread?, to typed: String = "", phoneSendsPictures: Bool) -> Bool {
+        guard phoneSendsPictures else { return false }
+        guard let thread else { return addresses(typed).count == 1 }
+        return thread.reply == .sms && !thread.group
+    }
+
+    /// Where the attach button would be in a chat app's conversation: why there isn't one.
+    public static func attachTip(_ thread: Seam_V1_MessageThread?) -> String? {
+        guard let thread, thread.reply == .notification else { return nil }
+        return "Pictures can't be sent to \(thread.appName.isEmpty ? "this app" : thread.appName) from here"
+    }
+
+    /// Send is on with words, or with a picture ready.
+    public static func canSend(text: String, attachment: Attachment?) -> Bool {
+        if attachment == .preparing || attachment == .unusable { return false }
+        return !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || attachment?.picture != nil
+    }
+
+    /// The chip's words: what's attached, or why it can't go.
+    public static func chipWords(_ a: Attachment) -> String {
+        switch a {
+        case .preparing: "Getting the picture ready"
+        case .ready(let p): "Photo · \(ByteCountFormatter.string(fromByteCount: Int64(p.data.count), countStyle: .file))"
+        case .unusable: "This picture can't be sent"
+        }
+    }
+
+    /// Under a chat's attachment that the phone couldn't read: where to see it.
+    public static func attachmentDetail(_ m: Seam_V1_TextMessage, chat: Bool) -> String {
+        chat && m.attachment == "Photo" ? "Open it on your phone" : "On your phone"
+    }
+
+    /// VoiceOver's words for a picture: "Photo from Sam", "Your photo".
+    public static func pictureLabel(_ m: Seam_V1_TextMessage, from name: String) -> String {
+        if m.outgoing { return "Your photo" }
+        let who = m.from.isEmpty ? name : m.from
+        return who.isEmpty ? "Photo" : "Photo from \(firstName(who))"
+    }
+
+    /// A picture's drawn size: its aspect kept, its longest side [maxSide] points, and neither side
+    /// under 48 (a very long one keeps a sliver); a square when its size is unknown.
+    public static func pictureSize(width: UInt32, height: UInt32, maxSide: Double = 240) -> CGSize {
+        guard width > 0, height > 0 else { return CGSize(width: maxSide * 0.75, height: maxSide * 0.75) }
+        let w = Double(width), h = Double(height)
+        let k = maxSide / max(w, h)
+        return CGSize(width: max((w * k).rounded(), 48), height: max((h * k).rounded(), 48))
     }
 
     /// The row's preview: "You: …" for yours, "Priya: …" in a group, else just the text.
@@ -81,6 +134,8 @@ public enum MessageLooks {
         case .notSentOff: "Not sent: Seam was paused on your phone"
         case .notSentTooLong: "Not sent: longer than \(messageLimits().maxText.formatted()) characters"
         case .notSentGroup: "Not sent: group texts go from your phone"
+        case .notSentTooBig: "Not sent: the picture is too big"
+        case .notSentNoPictures: "Not sent: pictures can't be sent here"
         }
     }
 
@@ -90,13 +145,21 @@ public enum MessageLooks {
         case .sending: "Sending…"
         case .waiting: "Waiting to send"
         case .notSentOff: "Not sent · Seam was paused"
-        case .notSentTimedOut, .notSentTooLong, .notSentGroup: "Not sent"
+        case .notSentTimedOut, .notSentTooLong, .notSentGroup, .notSentTooBig, .notSentNoPictures: "Not sent"
         }
     }
 
     public static func notSent(_ local: LocalText?) -> Bool {
         switch local {
-        case .notSentTimedOut?, .notSentOff?, .notSentTooLong?, .notSentGroup?: true
+        case .notSentTimedOut?, .notSentOff?, .notSentTooLong?, .notSentGroup?, .notSentTooBig?, .notSentNoPictures?: true
+        default: false
+        }
+    }
+
+    /// Not sent, and sending it again could work: not too long, a group, too big or a picture where none goes.
+    public static func canRetry(_ local: LocalText?) -> Bool {
+        switch local {
+        case .notSentTimedOut?, .notSentOff?: true
         default: false
         }
     }

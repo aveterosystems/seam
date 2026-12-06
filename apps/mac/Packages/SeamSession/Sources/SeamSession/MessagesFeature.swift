@@ -48,6 +48,13 @@ public final class MessagesFeature {
     /// The open conversation, oldest first.
     public internal(set) var bubbles: [MessageBubble] = []
     public internal(set) var loadingOlder = false
+    /// The phone sends pictures (messages.pictures.v1): only then can one be attached.
+    public internal(set) var phoneSendsPictures = false
+    /// Whole pictures asked for this run, by picture id: loading, ready or failed.
+    public internal(set) var pictures: [String: PictureLoad] = [:]
+    /// The whole pictures that are ready, copied from the core only when its version moves.
+    public internal(set) var full: [String: FullPicture] = [:]
+    @ObservationIgnored private var picturesVersion: UInt64 = 0
     @ObservationIgnored public var computer: Computer?
     /// The conversation open when Messages went out of sight, opened again when it's back.
     @ObservationIgnored private var hiddenOpen: String?
@@ -83,6 +90,20 @@ public final class MessagesFeature {
         computer?.feature(command: .sendText(threadId: thread, addresses: addresses, text: text))
     }
 
+    /// A picture with optional words, into a conversation or to one new number.
+    public func send(_ picture: PreparedPicture, text: String, thread: String?, to addresses: [String] = []) {
+        computer?.feature(command: .sendPicture(threadId: thread, addresses: addresses, text: text, picture: picture.data,
+                                                mime: picture.mime, width: picture.width, height: picture.height))
+    }
+
+    /// Asks for a picture whole (from memory, else the phone). A picture written here is whole already.
+    public func openPicture(thread: String, message: String, picture: String) {
+        #if DEBUG
+        if demo { return showDemoPicture(picture) }
+        #endif
+        computer?.feature(command: .openPicture(threadId: thread, messageId: message, pictureId: picture))
+    }
+
     public func retry(_ clientID: String) { computer?.feature(command: .retryText(clientId: clientID)) }
     public func discard(_ clientID: String) { computer?.feature(command: .discardText(clientId: clientID)) }
     public func loadOlder() { computer?.feature(command: .loadOlderMessages) }
@@ -91,6 +112,8 @@ public final class MessagesFeature {
     public func show(_ view: MessagesView?, capabilities: [String]) {
         let supported = capabilities.contains("messages.v1")
         if supported != self.supported { self.supported = supported }
+        let sendsPictures = capabilities.contains("messages.pictures.v1")
+        if sendsPictures != phoneSendsPictures { phoneSendsPictures = sendsPictures }
         guard let view else {
             // Reset (unpaired or stopped): nothing of the last phone's conversations stays on screen
             if source != nil { source = nil }
@@ -101,6 +124,9 @@ public final class MessagesFeature {
             if more { more = false }
             if syncing { syncing = false }
             if loadingOlder { loadingOlder = false }
+            if !pictures.isEmpty { pictures = [:] }
+            if !full.isEmpty { full = [:] }
+            picturesVersion = 0
             return
         }
         let source = view.source.flatMap { try? Seam_V1_MessageSource(serializedBytes: $0) }
@@ -119,10 +145,44 @@ public final class MessagesFeature {
         }
         if bubbles != self.bubbles { self.bubbles = bubbles }
         if view.loadingOlder != loadingOlder { loadingOlder = view.loadingOlder }
+        if view.pictures != pictures { pictures = view.pictures }
+        // Copied only when the core's pictures moved, or a picture written here isn't copied yet
+        let local = bubbles.filter { $0.local != nil }.flatMap { $0.message.pictures.map(\.id) }
+        if view.picturesVersion != picturesVersion || local.contains(where: { full[$0] == nil }) {
+            picturesVersion = view.picturesVersion
+            full = loadFull(local: local)
+        }
+    }
+
+    /// The whole pictures the core holds: every ready one, and each written here (by its client id).
+    private func loadFull(local: [String]) -> [String: FullPicture] {
+        guard let computer else { return [:] }
+        var out: [String: FullPicture] = [:]
+        for id in pictures.filter({ $0.value == .ready }).map(\.key) + local {
+            if let p = computer.picture(id: id) { out[id] = p }
+        }
+        return out
     }
 
     #if DEBUG
     @ObservationIgnored private var demo = false
+    @ObservationIgnored private var demoFull: [String: FullPicture] = [:]
+    @ObservationIgnored private var demoLoads: [String: PictureLoad] = [:]
+
+    /// Made-up pictures (SEAM_DEMO): [loads] says how each one asked for goes.
+    public func showDemoPictures(full: [String: FullPicture], loads: [String: PictureLoad], sendsPictures: Bool = true) {
+        demoFull = full
+        demoLoads = loads
+        phoneSendsPictures = sendsPictures
+        // Only pictures written here are whole from the start; the rest come when clicked
+        self.full = full.filter { $0.key.hasPrefix("local-") }
+        pictures = loads
+    }
+
+    private func showDemoPicture(_ id: String) {
+        pictures[id] = demoLoads[id] ?? .ready
+        if pictures[id] == .ready, let p = demoFull[id] { full[id] = p }
+    }
     @ObservationIgnored private var demoBubbles: [String: [MessageBubble]] = [:]
 
     /// Made-up conversations (SEAM_DEMO): opening one shows its bubbles, nothing is sent.
