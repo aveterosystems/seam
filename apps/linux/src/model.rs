@@ -453,6 +453,9 @@ pub fn pairing_failure_words(f: PairingFailure) -> &'static str {
             "Seam couldn't save the pairing on this computer. Show a new code and scan it again."
         }
         PairingFailure::DidntFinish => "Pairing didn't finish. Show a new code and scan it again.",
+        PairingFailure::StoppedOnPhone => {
+            "Nothing was paired: your phone said the codes didn't match, or lost the connection. Show a new code and scan it again."
+        }
     }
 }
 
