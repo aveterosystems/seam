@@ -89,7 +89,10 @@ class LookTest {
         assertEquals("Off · sync is off on your computer", ClipboardStatus.OffOnMac.subtitle())
         assertEquals("Paused · until you resume", ClipboardStatus.Automatic.subtitle(Looks.paused(Long.MAX_VALUE, 0).short))
         assertEquals("off stays off while paused", "Off · sync is off on your computer", ClipboardStatus.OffOnMac.subtitle("Paused · until you resume"))
-        assertEquals("Code 4 8 2, 9 1 3", spokenCode("482913"))
+        assertEquals("Verification code 4 8 2, 9 1 3", spokenCode("482913"))
+        // The core's own form has a space: grouped by digits, never "620 48 8"
+        assertEquals(listOf("620", "488"), codeGroups("620 488"))
+        assertEquals("Verification code 6 2 0, 4 8 8", spokenCode("620 488"))
     }
 
     @Test fun cssLinearFollowsTheStopsAndSpreadsTheUnplacedOnes() {

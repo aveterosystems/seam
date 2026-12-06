@@ -10298,6 +10298,21 @@ public func notificationsTile(settingsBytes: Data?, showing: UInt32, nowMs: Int6
     )
 })
 }
+public func quietExplanation(names: LookNames) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_seam_ffi_fn_func_quiet_explanation(
+        FfiConverterTypeLookNames_lower(names),uniffiCallStatus
+    )
+})
+}
+public func quietTitle() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_seam_ffi_fn_func_quiet_title(uniffiCallStatus
+    )
+})
+}
 public func senderOnlyFootnote() -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
         uniffiCallStatus in
@@ -10457,6 +10472,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_seam_ffi_checksum_func_notifications_tile() != 39273) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_seam_ffi_checksum_func_quiet_explanation() != 20208) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_seam_ffi_checksum_func_quiet_title() != 51367) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_seam_ffi_checksum_func_sender_only_footnote() != 9368) {

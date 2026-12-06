@@ -103,3 +103,16 @@ fn the_tile_says_its_state_in_words() {
     };
     assert_eq!(t(Some(&tomorrow), 0).subtitle, "Paused until tomorrow");
 }
+
+#[test]
+fn quiet_while_unlocked_reads_the_same_from_either_side() {
+    assert_eq!(QUIET_TITLE, "Quiet while unlocked");
+    assert_eq!(
+        quiet_explanation(&phone()),
+        "Nothing goes to your Mac while this phone is unlocked"
+    );
+    assert_eq!(
+        quiet_explanation(&crate::testing::mac()),
+        "Nothing comes to this Mac while your phone is unlocked"
+    );
+}
