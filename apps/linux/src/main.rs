@@ -240,6 +240,13 @@ fn actions(app: &adw::Application, c: &Rc<app::Controller>, w: &Rc<ui::window::W
                 }
             });
             once.set(Some(id));
+            // Never focused (no activation token): don't copy much later over something else
+            let window = ww.window.downgrade();
+            glib::timeout_add_seconds_local_once(10, move || {
+                if let (Some(w), Some(id)) = (window.upgrade(), once.take()) {
+                    w.disconnect(id);
+                }
+            });
         }),
         None,
     );

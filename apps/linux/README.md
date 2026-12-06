@@ -33,7 +33,7 @@ flowchart TB
 
 - **No tray icon on GNOME**, which has none: Seam lives in its window, and in Background Apps while the window is closed. KDE Plasma shows the tray icon.
 - **Automatic clipboard on GNOME needs the Seam Clipboard extension**, installed by hand until it's on extensions.gnome.org (see [`gnome-extension/`](gnome-extension/README.md)). Without it, Send Clipboard sends with one click, and copies from the phone arrive with a Copy button.
-- **The phone's one-time clipboard setup over USB needs Flatpak 1.15.11 or later.** Older Flatpak, such as Ubuntu 24.04 LTS's 1.14, ignores `--device=usb`, so set it up over wireless debugging there.
+- **The phone's one-time clipboard setup over USB needs Flatpak 1.15.11 or later.** Older Flatpak, such as Ubuntu 24.04 LTS's 1.14, ignores `--device=usb`, so set it up over wireless debugging there: on the phone, open **Developer options › Wireless debugging › Pair device with pairing code**, then on the computer run `flatpak run --command=adb com.avetero.Seam pair <IP:port> <code>` and `flatpak run --command=adb com.avetero.Seam connect <IP:port>` (the port on the Wireless debugging screen itself), and run the setup in Seam.
 
 ## Building
 

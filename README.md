@@ -142,7 +142,7 @@ sudo apt install flatpak gnome-software-plugin-flatpak
 
 **Automatic clipboard.** Copies from Seam on your phone always arrive. To send what you copy on the computer without clicking **Send Clipboard**:
 
-- **GNOME** needs the small **Seam Clipboard** extension: only Seam can use it, and it keeps nothing. Seam offers it in **Preferences › Clipboard**. Until it's on extensions.gnome.org, install it by hand: download `Seam-<version>-gnome-extension.zip` from the release, run `gnome-extensions install Seam-*-gnome-extension.zip`, log out and back in, then click **Turn On** in Seam.
+- **GNOME** needs the small **Seam Clipboard** extension: only Seam can use it, and it keeps nothing. Seam offers it in **Preferences › Clipboard**. Until it's on extensions.gnome.org, install it by hand: download `Seam-<version>-gnome-extension.zip` from the release, run `gnome-extensions install Seam-*-gnome-extension.zip`, log out and back in, then click **Turn On** in Seam. The extension needs GNOME 49 or later; on older GNOME, **Send Clipboard** sends with one click and copies from your phone arrive with a **Copy** button.
 - **KDE Plasma** needs nothing: Seam uses Plasma's own clipboard service.
 
 Seam keeps running when you close its window, so notifications still arrive. Turn on **Preferences › General › Open at Login** to have it start with your session.
@@ -165,7 +165,11 @@ Run the same for `Seam-<version>-android.apk` and the Linux files. Then check th
 | Mac | `2049f2317d0b7caeac304b764586b661c8e9393a5a6f8328104bd07cdc05c06a` | `codesign -d --extract-certificates`, then `shasum -a 256` |
 | Linux (Flatpak repo key) | `5BDE2486390C840E44DFC6F4EC4F1E034BDA0CAB` (OpenPGP fingerprint) | `gpg --show-keys apps/linux/flatpak/seam.gpg` |
 
-The same fingerprints are kept in [`release/`](release/). On Linux, Flatpak does this check for you: the repo carries Seam's public key ([`apps/linux/flatpak/seam.gpg`](apps/linux/flatpak/seam.gpg)), and every install and update must be signed with it.
+The same fingerprints are kept in [`release/`](release/). On Linux, Flatpak checks every update against the key Seam was first installed with. To check that key before the first install, see that the `.flatpakref` carries the fingerprint above:
+
+```sh
+curl -sL https://aveterosystems.github.io/seam/com.avetero.Seam.flatpakref | sed -n 's/^GPGKey=//p' | base64 -d | gpg --show-keys
+```
 
 ## FAQ
 

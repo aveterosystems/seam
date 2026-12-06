@@ -68,5 +68,6 @@ Done. Flatpak key $fpr:
   - stored as the release environment's FLATPAK_GPG_PRIVATE_KEY secret
   - its public half in apps/linux/flatpak/seam.gpg: commit it
   - its only other copy: $backup
-    Save that file in your password manager now (apart from the age key that opens it).
+    Save that file in your password manager now, and age-identity.txt somewhere apart from it,
+    then delete both from this folder: together on one disk they're the key in the clear.
 EOF
