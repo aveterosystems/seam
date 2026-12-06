@@ -64,3 +64,16 @@ fn records_arti_filtered_and_nothing_else() {
         assert!(!out.contains(absent), "{absent} in {out}");
     }
 }
+
+#[test]
+fn a_line_that_comes_back_later_is_recorded_again() {
+    let r = recorder();
+    let subscriber =
+        tracing_subscriber::registry().with(ArtiLayer::with_quiet(r, std::time::Duration::ZERO));
+    tracing::subscriber::with_default(subscriber, || {
+        for _ in 0..2 {
+            tracing::warn!(target: "tor_circmgr::hspool", "Too many circuits failed");
+        }
+    });
+    assert_eq!(r.export("").matches("Too many circuits failed").count(), 2);
+}

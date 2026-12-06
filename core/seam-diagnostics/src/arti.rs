@@ -7,6 +7,7 @@
 
 use std::fmt::Write;
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use tracing::field::{Field, Visit};
 use tracing::{Event, Level, Subscriber};
@@ -16,15 +17,25 @@ use crate::Recorder;
 
 pub struct ArtiLayer {
     recorder: &'static Recorder,
-    /// The last line recorded: Arti repeats some warnings every second or two while Tor struggles.
-    last: Mutex<String>,
+    /// The last line recorded, and when: Arti repeats some warnings every second or two while Tor
+    /// struggles.
+    last: Mutex<Option<(String, Instant)>>,
+    /// How long the same line again is left out: once a minute says it's still happening, and a
+    /// failure that comes back later is recorded again.
+    quiet: Duration,
 }
 
 impl ArtiLayer {
     pub fn new(recorder: &'static Recorder) -> Self {
+        Self::with_quiet(recorder, Duration::from_secs(60))
+    }
+
+    /// [`Self::new`] leaving out a repeated line for `quiet` (tests).
+    pub fn with_quiet(recorder: &'static Recorder, quiet: Duration) -> Self {
         Self {
             recorder,
             last: Mutex::default(),
+            quiet,
         }
     }
 }
@@ -54,11 +65,12 @@ impl<S: Subscriber> Layer<S> for ArtiLayer {
             fields.rest
         );
         let mut last = self.last.lock().unwrap_or_else(|e| e.into_inner());
-        if *last == line {
-            return; // the same line again says nothing new
+        let now = Instant::now();
+        if matches!(&*last, Some((l, at)) if *l == line && now.duration_since(*at) < self.quiet) {
+            return; // the same line again, so soon, says nothing new
         }
         self.recorder.record("arti", &line);
-        *last = line;
+        *last = Some((line, now));
     }
 }
 
