@@ -209,7 +209,7 @@ fn a_picture_too_big_says_to_send_it_from_the_phone_by_name() {
         .unwrap();
     assert_eq!(
         status.words,
-        "Not sent: too big for a text. Send it from Pixel 9"
+        "Not sent: too big for a text. Try a smaller picture"
     );
 }
 
@@ -344,7 +344,7 @@ fn bubbles_get_times_between_runs_and_status_under_the_last_sent() {
             m
         }),
     ];
-    let items = items(&bubbles, false, "Pixel 9", NOW, &Utc);
+    let items = items(&bubbles, false, NOW, &Utc);
     let words: Vec<String> = items
         .iter()
         .map(|i| match i {
@@ -385,7 +385,7 @@ fn group_bubbles_name_the_sender_once_per_run() {
         from("2", NOW - 9 * MIN, "Ana"),
         from("3", NOW - 8 * MIN, "Ben"),
     ];
-    let senders: Vec<Option<String>> = items(&bubbles, true, "Pixel 9", NOW, &Utc)
+    let senders: Vec<Option<String>> = items(&bubbles, true, NOW, &Utc)
         .into_iter()
         .filter_map(|i| match i {
             Item::Bubble(b) => Some(b.sender),
@@ -394,26 +394,19 @@ fn group_bubbles_name_the_sender_once_per_run() {
         .collect();
     assert_eq!(senders, [Some("Ana".into()), None, Some("Ben".into())]);
     // Not in a conversation with one person
-    assert!(
-        items(&bubbles, false, "Pixel 9", NOW, &Utc)
-            .iter()
-            .all(|i| match i {
-                Item::Bubble(b) => b.sender.is_none(),
-                _ => true,
-            })
-    );
+    assert!(items(&bubbles, false, NOW, &Utc).iter().all(|i| match i {
+        Item::Bubble(b) => b.sender.is_none(),
+        _ => true,
+    }));
 }
 
 #[test]
 fn texts_written_here_say_what_happens_to_them() {
-    assert_eq!(
-        local_status(Local::Sending, "c", "Pixel 9").words,
-        "Sending…"
-    );
-    let waiting = local_status(Local::Waiting, "c", "Pixel 9");
+    assert_eq!(local_status(Local::Sending, "c").words, "Sending…");
+    let waiting = local_status(Local::Waiting, "c");
     assert_eq!(waiting.words, "Will send when your phone is back");
     assert_eq!(waiting.retry, None);
-    let late = local_status(Local::NotSent(NotSent::TimedOut), "c", "Pixel 9");
+    let late = local_status(Local::NotSent(NotSent::TimedOut), "c");
     assert_eq!(
         late.words,
         "Not sent: your phone wasn't back within an hour"
@@ -423,10 +416,10 @@ fn texts_written_here_say_what_happens_to_them() {
         (Some("c"), Some("c"))
     );
     assert_eq!(
-        local_status(Local::NotSent(NotSent::Off), "c", "Pixel 9").words,
+        local_status(Local::NotSent(NotSent::Off), "c").words,
         "Not sent: Seam is paused on your phone"
     );
-    let long = local_status(Local::NotSent(NotSent::TooLong), "c", "Pixel 9");
+    let long = local_status(Local::NotSent(NotSent::TooLong), "c");
     assert_eq!(long.words, "Not sent: longer than 2,000 characters");
     assert_eq!(long.retry, None, "it would fail the same way again");
     // Each one written here has its status, as well as the last one the phone sent
@@ -443,7 +436,7 @@ fn texts_written_here_say_what_happens_to_them() {
             local: Some(Local::Waiting),
         },
     ];
-    let statuses: Vec<String> = items(&bubbles, false, "Pixel 9", NOW, &Utc)
+    let statuses: Vec<String> = items(&bubbles, false, NOW, &Utc)
         .into_iter()
         .filter_map(|i| match i {
             Item::Bubble(b) => b.status.map(|s| s.words),
@@ -534,12 +527,12 @@ fn the_to_field_takes_one_number() {
 
 #[test]
 fn a_picture_too_big_or_where_none_can_go_says_so_and_cant_be_tried_again() {
-    let big = local_status(Local::NotSent(NotSent::TooBig), "c", "Pixel 9");
+    let big = local_status(Local::NotSent(NotSent::TooBig), "c");
     assert_eq!(
-        big.words, "Not sent: too big for a text. Send it from Pixel 9",
+        big.words, "Not sent: too big for a text. Try a smaller picture",
         "what to do, not what went wrong"
     );
-    let none = local_status(Local::NotSent(NotSent::NoPictures), "c", "Pixel 9");
+    let none = local_status(Local::NotSent(NotSent::NoPictures), "c");
     assert_eq!(none.words, "Not sent: pictures can't be sent here");
     for l in [big, none] {
         assert_eq!(l.kind, StatusKind::NotSent);
@@ -550,7 +543,7 @@ fn a_picture_too_big_or_where_none_can_go_says_so_and_cant_be_tried_again() {
 
 #[test]
 fn a_group_text_says_it_goes_from_the_phone_and_cant_be_tried_again() {
-    let group = local_status(Local::NotSent(NotSent::Group), "c", "Pixel 9");
+    let group = local_status(Local::NotSent(NotSent::Group), "c");
     assert_eq!(group.words, "Not sent: group texts go from your phone");
     assert_eq!(group.kind, StatusKind::NotSent);
     assert_eq!(group.retry, None);
@@ -583,7 +576,7 @@ fn nothing_from_the_phone_stays_after_its_features_go() {
 
 #[test]
 fn a_text_stopped_by_the_pause_is_calm_and_retry_waits_for_the_resume() {
-    let off = local_status(Local::NotSent(NotSent::Off), "c", "Pixel 9");
+    let off = local_status(Local::NotSent(NotSent::Off), "c");
     assert_eq!(off.kind, StatusKind::Paused);
     let mut s = session();
     s.phone_capabilities = vec![CAPABILITY.into()];
@@ -647,7 +640,6 @@ fn texts_waiting_together_say_so_once() {
     let statuses: Vec<Option<String>> = items(
         &[waiting("a", NOW - MIN), waiting("b", NOW)],
         false,
-        "Pixel 9",
         NOW,
         &Utc,
     )

@@ -348,7 +348,7 @@ impl Model {
         let group = self.open_thread().is_some_and(|t| t.group);
         // An attachment isn't sent, nor a picture too big to: they say where to see or send it
         let phone = self.phone_name(false);
-        let mut out = items(&self.messages.bubbles, group, &phone, now_ms, time);
+        let mut out = items(&self.messages.bubbles, group, now_ms, time);
         // A chat starts where Seam first saw it: the rest is in the app
         if let Some(t) = self.open_thread()
             && !t.app_id.is_empty()
@@ -593,13 +593,7 @@ fn row(s: &Summary, now_ms: i64, time: &dyn Calendar) -> RowLook {
 const GAP_MS: i64 = 60 * 60_000;
 
 /// `phone` is its name, for the words that say what to do there.
-pub fn items(
-    bubbles: &[Bubble],
-    group: bool,
-    phone: &str,
-    now_ms: i64,
-    time: &dyn Calendar,
-) -> Vec<Item> {
+pub fn items(bubbles: &[Bubble], group: bool, now_ms: i64, time: &dyn Calendar) -> Vec<Item> {
     let last_synced_outgoing = bubbles
         .iter()
         .rposition(|b| b.local.is_none() && b.message.outgoing);
@@ -625,10 +619,10 @@ pub fn items(
         let unsent = b
             .local
             .filter(|l| *l != Local::Sending)
-            .map(|l| local_status(l, &m.client_id, phone).words);
+            .map(|l| local_status(l, &m.client_id).words);
         let status = match b.local {
             Some(_) if same_next => None,
-            Some(l) => Some(local_status(l, &m.client_id, phone)),
+            Some(l) => Some(local_status(l, &m.client_id)),
             None if Some(i) == last_synced_outgoing => sent_status(m.status()),
             None => None,
         };
@@ -686,7 +680,7 @@ fn sent_status(s: SendStatus) -> Option<StatusLook> {
 }
 
 /// A text written here, not on the phone yet. `phone` is its name ("Pixel 9", or "your phone").
-pub fn local_status(l: Local, client_id: &str, phone: &str) -> StatusLook {
+pub fn local_status(l: Local, client_id: &str) -> StatusLook {
     let id = Some(client_id.to_string());
     match l {
         Local::Sending => StatusLook {
@@ -710,7 +704,7 @@ pub fn local_status(l: Local, client_id: &str, phone: &str) -> StatusLook {
                 }
                 NotSent::Group => "Not sent: group texts go from your phone".into(),
                 // What to do, not what went wrong: the phone sends what a text can't carry
-                NotSent::TooBig => format!("Not sent: too big for a text. Send it from {phone}"),
+                NotSent::TooBig => "Not sent: too big for a text. Try a smaller picture".into(),
                 NotSent::NoPictures => "Not sent: pictures can't be sent here".into(),
             },
             kind: if why == NotSent::Off {
