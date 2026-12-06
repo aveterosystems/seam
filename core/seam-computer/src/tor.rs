@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 
 use seam_tor::{DiscoveryPublic, ServiceKey, TorNode};
 
-use crate::lan::Stream;
+use crate::lan::{CLOSE_GRACE, Stream};
 use crate::lock;
 use crate::session::TorServiceSpec;
 
@@ -92,26 +92,41 @@ impl TorRunner for SeamTor {
             .host(&key, &clients)
             .inspect_err(|e| seam_diagnostics::record("tor", &format!("launch refused: {e}")))
             .ok()?;
-        let task = tokio::spawn(async move {
-            while let Some(stream) = hosted.accept().await {
-                on_stream(Box::new(stream));
+        let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+        tokio::spawn(async move {
+            let told = tokio::select! {
+                () = async {
+                    while let Some(stream) = hosted.accept().await {
+                        on_stream(Box::new(stream));
+                    }
+                } => false, // the service stopped by itself; Paths republishes after wake or the next change
+                _ = stopped => true,
+            };
+            if told {
+                // Arti closes a stream's circuit with its service: a goodbye just written to one
+                // (an Unpair) gets the links' close grace to arrive first
+                hosted.unpublish();
+                tokio::time::sleep(CLOSE_GRACE).await;
             }
-            // The service stopped by itself; Paths republishes after wake or the next change
         });
-        Some(Box::new(Hosted(task)))
+        Some(Box::new(Hosted(Mutex::new(Some(stop)))))
     }
 }
 
-struct Hosted(tokio::task::JoinHandle<()>);
+/// Stopped when told to or dropped, whichever comes first.
+struct Hosted(Mutex<Option<tokio::sync::oneshot::Sender<()>>>);
 
 impl TorHosted for Hosted {
     fn stop(&self) {
-        self.0.abort();
+        // A dropped sender stops it too: the task ends either way
+        if let Some(stop) = lock(&self.0).take() {
+            let _ = stop.send(());
+        }
     }
 }
 
 impl Drop for Hosted {
     fn drop(&mut self) {
-        self.0.abort();
+        self.stop();
     }
 }
