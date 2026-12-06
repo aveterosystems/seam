@@ -831,6 +831,10 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_seam_ffi_checksum_func_notifications_tile(
     ): Int
+    external fun uniffi_seam_ffi_checksum_func_quiet_explanation(
+    ): Int
+    external fun uniffi_seam_ffi_checksum_func_quiet_title(
+    ): Int
     external fun uniffi_seam_ffi_checksum_func_sender_only_footnote(
     ): Int
     external fun uniffi_seam_ffi_checksum_func_size_words(
@@ -1237,6 +1241,10 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_seam_ffi_fn_func_notifications_tile(`settingsBytes`: RustBuffer.ByValue,`showing`: Int,`nowMs`: Long,`time`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_seam_ffi_fn_func_quiet_explanation(`names`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_seam_ffi_fn_func_quiet_title(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_seam_ffi_fn_func_sender_only_footnote(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_seam_ffi_fn_func_size_words(`bytes`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -1434,6 +1442,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_seam_ffi_checksum_func_notifications_tile() and 0xFFFF) != 39273) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_seam_ffi_checksum_func_quiet_explanation() and 0xFFFF) != 20208) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_seam_ffi_checksum_func_quiet_title() and 0xFFFF) != 51367) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_seam_ffi_checksum_func_sender_only_footnote() and 0xFFFF) != 9368) {
@@ -9272,6 +9286,27 @@ public object FfiConverterSequenceTypePeerPath: FfiConverterRustBuffer<List<Peer
         FfiConverterUInt.lower(`showing`),
         FfiConverterLong.lower(`nowMs`),
         FfiConverterTypeTimeWords.lower(`time`),_status)
+}
+    )
+    }
+    
+ fun `quietExplanation`(`names`: LookNames): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_seam_ffi_fn_func_quiet_explanation(
+    
+        
+        FfiConverterTypeLookNames.lower(`names`),_status)
+}
+    )
+    }
+    
+ fun `quietTitle`(): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_seam_ffi_fn_func_quiet_title(
+    
+        _status)
 }
     )
     }

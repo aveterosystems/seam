@@ -1313,6 +1313,17 @@ RustBuffer uniffi_seam_ffi_fn_func_notifications_phone_short(RustBuffer settings
 RustBuffer uniffi_seam_ffi_fn_func_notifications_tile(RustBuffer settings_bytes, uint32_t showing, int64_t now_ms, uint64_t time, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_FUNC_QUIET_EXPLANATION
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_FUNC_QUIET_EXPLANATION
+RustBuffer uniffi_seam_ffi_fn_func_quiet_explanation(RustBuffer names, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_FUNC_QUIET_TITLE
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_FUNC_QUIET_TITLE
+RustBuffer uniffi_seam_ffi_fn_func_quiet_title(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_FUNC_SENDER_ONLY_FOOTNOTE
 #define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_FUNC_SENDER_ONLY_FOOTNOTE
 RustBuffer uniffi_seam_ffi_fn_func_sender_only_footnote(RustCallStatus *_Nonnull out_status
@@ -1745,6 +1756,18 @@ uint16_t uniffi_seam_ffi_checksum_func_notifications_phone_short(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_FUNC_NOTIFICATIONS_TILE
 #define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_FUNC_NOTIFICATIONS_TILE
 uint16_t uniffi_seam_ffi_checksum_func_notifications_tile(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_FUNC_QUIET_EXPLANATION
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_FUNC_QUIET_EXPLANATION
+uint16_t uniffi_seam_ffi_checksum_func_quiet_explanation(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_FUNC_QUIET_TITLE
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_FUNC_QUIET_TITLE
+uint16_t uniffi_seam_ffi_checksum_func_quiet_title(void
     
 );
 #endif
