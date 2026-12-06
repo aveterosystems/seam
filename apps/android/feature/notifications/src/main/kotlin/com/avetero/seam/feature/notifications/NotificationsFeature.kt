@@ -27,6 +27,7 @@ import com.avetero.seam.protocol.v1.Payload
 import com.avetero.seam.session.Feature
 import com.avetero.seam.session.SessionApi
 import kotlinx.coroutines.flow.StateFlow
+import org.json.JSONArray
 import java.io.ByteArrayOutputStream
 import com.avetero.seam.protocol.v1.Notification as Mirrored
 
@@ -40,7 +41,10 @@ class NotificationsFeature(context: Context, private val session: SessionApi) : 
 
     private val app = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
-    private val rules = NotificationRules(app.packageName)
+    private val sent = app.getSharedPreferences("notifications", Context.MODE_PRIVATE)
+    private val rules = NotificationRules(app.packageName, loadMirrored()) { keys ->
+        sent.edit().putString(MIRRORED, JSONArray(keys).toString()).apply()
+    }
     private val labels = HashMap<String, String>()
     private val store = PrefsStore(app)
     /** Icons the Mac asked for, sent with the next settings. */
@@ -125,11 +129,23 @@ class NotificationsFeature(context: Context, private val session: SessionApi) : 
 
     internal fun removed(key: String) {
         if (!rules.removed(key) || !store.state.value.dismissBoth) return
-        session.send(Payload.newBuilder().setNotificationAction(NotificationAction.newBuilder().setKey(key).setDismissed(true)).build())
+        gone(key)
     }
 
+    /** Tells the Mac to drop this notification. */
+    private fun gone(key: String) =
+        session.send(Payload.newBuilder().setNotificationAction(NotificationAction.newBuilder().setKey(key).setDismissed(true)).build())
+
+    private fun loadMirrored(): List<String> = runCatching {
+        val a = JSONArray(sent.getString(MIRRORED, null) ?: return emptyList())
+        (0 until a.length()).map { a.getString(it) }
+    }.getOrDefault(emptyList())
+
     override fun reset() {
-        main.post { iconsWanted.clear() } // what the old Mac asked for
+        main.post {
+            iconsWanted.clear() // what the old Mac asked for
+            rules.clear()
+        }
     }
 
     override fun onConnected(session: SessionApi) {
@@ -172,10 +188,14 @@ class NotificationsFeature(context: Context, private val session: SessionApi) : 
 
     private fun act(a: NotificationAction) {
         val service = MirrorService.active ?: return
-        val sbn = runCatching { service.getActiveNotifications(arrayOf(a.key)) }.getOrNull()?.firstOrNull() ?: return // already gone
+        val sbn = runCatching { service.getActiveNotifications(arrayOf(a.key)) }.getOrNull()?.firstOrNull()
         // Only what the Mac was sent, from an app still on: never an app the user kept off the Mac (SR-19-01)
         val prefs = store.state.value
-        if (!rules.mirrored(a.key) || !prefs.enabled || prefs.mode(sbn.packageName) == AppMode.Off) return
+        if (sbn == null || !rules.mirrored(a.key) || !prefs.enabled || prefs.mode(sbn.packageName) == AppMode.Off) {
+            // Not silence: the Mac drops what it can't act on (it already did, for a dismiss)
+            if (a.actionCase != NotificationAction.ActionCase.DISMISSED) gone(a.key)
+            return
+        }
         val n = sbn.notification
         when (a.actionCase) {
             NotificationAction.ActionCase.DISMISSED -> {
@@ -211,6 +231,8 @@ class NotificationsFeature(context: Context, private val session: SessionApi) : 
     companion object {
         @Volatile internal var instance: NotificationsFeature? = null
         private const val MAX_TITLE = 200
+        /** The keys the Mac was sent, in the same file as the settings. */
+        private const val MIRRORED = "mirrored"
         private const val MAX_TEXT = 4000
         private const val MAX_BUTTONS = 3
         private const val ICON_PX = 64

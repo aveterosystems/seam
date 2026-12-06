@@ -418,6 +418,18 @@ class SessionTest {
         assertEquals(1, resets)
     }
 
+    @Test fun pairingWithAnotherMacResetsEveryFeature() = runTest {
+        val s = paired()
+        var resets = 0
+        s.register(object : Feature {
+            override fun reset() { resets++ }
+        })
+        s.pair(qrFor(SeamDevice.generate(), "Mac mini"))
+        advanceUntilIdle()
+        assertEquals(SessionState.Connected("Mac mini"), s.state.value)
+        assertEquals("the new Mac may act on nothing the old one was sent", 1, resets)
+    }
+
     @Test fun sr_7_01_aForgetThatCantBeSavedSaysSoAndSendsNothing() = runTest {
         val s = paired()
         store.failSaves = true

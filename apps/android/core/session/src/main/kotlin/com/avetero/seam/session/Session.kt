@@ -487,6 +487,7 @@ class Session(
         val accepted = payload != null && pairing.accept(opened.peerId, payload)
         if (accepted) {
             outbox.clearAll() // anything unacked was for the old Mac
+            features.forEach { runCatching { it.reset() } } // nor may the new Mac see what the old one was sent
             switches.syncPeer()
         }
         // The Mac's Hello is applied before the save, so its counter and paths are durable before the ack
