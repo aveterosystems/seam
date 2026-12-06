@@ -54,6 +54,9 @@ pub enum PairingFailure {
     NotSaved,
     /// The core doesn't hold the phone as confirmed.
     DidntFinish,
+    /// The phone stopped while the codes were compared: they didn't match there, or it lost the
+    /// connection.
+    StoppedOnPhone,
 }
 
 /// Every transition that doesn't apply in the current state is refused, so double clicks and late

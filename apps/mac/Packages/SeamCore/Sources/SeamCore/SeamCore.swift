@@ -8461,6 +8461,7 @@ public enum PairingFailure: Equatable, Hashable {
     case unreachable
     case notSaved
     case didntFinish
+    case stoppedOnPhone
 
 
 
@@ -8488,6 +8489,8 @@ public struct FfiConverterTypePairingFailure: FfiConverterRustBuffer {
         
         case 3: return .didntFinish
         
+        case 4: return .stoppedOnPhone
+        
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
@@ -8506,6 +8509,10 @@ public struct FfiConverterTypePairingFailure: FfiConverterRustBuffer {
         
         case .didntFinish:
             writeInt(&buf, Int32(3))
+        
+        
+        case .stoppedOnPhone:
+            writeInt(&buf, Int32(4))
         
         }
     }

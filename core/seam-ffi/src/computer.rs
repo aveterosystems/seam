@@ -48,6 +48,7 @@ pub enum PairingFailure {
     Unreachable,
     NotSaved,
     DidntFinish,
+    StoppedOnPhone,
 }
 
 #[uniffi::remote(Enum)]
