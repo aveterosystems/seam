@@ -27,8 +27,7 @@ struct Composer: View {
                 Label {
                     Text(reason)
                 } icon: {
-                    Image(systemName: controller.paused ? "pause.circle" : "iphone")
-                        .foregroundStyle(controller.paused ? SeamStyle.paused : .secondary)
+                    Image(systemName: controller.paused ? "pause.circle" : "iphone").foregroundStyle(.secondary)
                 }
                 .font(.callout).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, minHeight: 30)
@@ -67,6 +66,10 @@ struct Composer: View {
                     .animation(Motion.fade, value: trimmed.isEmpty)
                 }
                 .padding(.horizontal, 14).padding(.vertical, 10)
+                // A new message's composer waits for a number
+                .disabled(!ready)
+                .opacity(ready ? 1 : 0.5)
+                .animation(Motion.fade, value: ready)
             }
         }
         .animation(Motion.fade, value: reason)
@@ -118,7 +121,7 @@ struct NewMessageView: View {
                     .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(SeamStyle.Win.fill2))
                     .focused($focused)
                     .onExitCommand(perform: close)
-                Button("Cancel", action: close).buttonStyle(.borderless).tint(SeamStyle.tealInk)
+                Button("Cancel", action: close).controlSize(.small)
             }
             .padding(.horizontal, 16).padding(.vertical, 13)
             Divider()

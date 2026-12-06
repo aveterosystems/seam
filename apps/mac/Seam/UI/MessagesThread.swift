@@ -48,7 +48,7 @@ struct ThreadView: View {
                 }
                 .defaultScrollAnchor(.bottom)
                 // Bubbles fade under the header instead of being cut through
-                .mask(VStack(spacing: 0) { LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 18); Color.black })
+                .mask(VStack(spacing: 0) { LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 40); Color.black })
                 .onChange(of: messages.bubbles.last?.id) { _, id in
                     guard let id else { return }
                     withAnimation(Motion.spatial(reduce)) { proxy.scrollTo(id, anchor: .bottom) }
@@ -114,12 +114,12 @@ private struct BubbleShape: View {
         MaxWidth(max: 460) { VStack(alignment: .leading, spacing: 4) {
             if !message.attachment.isEmpty {
                 // Attachments stay on the phone: a placeholder the size of a picture, saying so
-                VStack(spacing: 6) {
-                    Image(systemName: symbol).font(.system(size: 24, weight: .light))
+                HStack(spacing: 8) {
+                    Image(systemName: symbol).font(.system(size: 18, weight: .light))
                     Text("\(message.attachment) · on your phone").font(.callout)
                 }
                 .foregroundStyle(message.outgoing ? AnyShapeStyle(SeamStyle.onTeal) : AnyShapeStyle(SeamStyle.Win.fg2))
-                .frame(width: 170, height: 96)
+                .frame(height: 30)
             }
             if !message.text.isEmpty {
                 Text(message.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)

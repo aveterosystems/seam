@@ -88,7 +88,8 @@ public enum MessageLooks {
         switch local {
         case .sending: "Sending…"
         case .waiting: "Waiting to send"
-        case .notSentTimedOut, .notSentOff, .notSentTooLong: "Not sent"
+        case .notSentOff: "Not sent · Seam is paused"
+        case .notSentTimedOut, .notSentTooLong: "Not sent"
         }
     }
 
