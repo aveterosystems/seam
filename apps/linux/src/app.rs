@@ -12,7 +12,7 @@ use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use seam_computer::Event;
 use seam_computer::computer::{Computer, Listener, Os, Settings, Snapshot};
-use seam_computer::features::{Command, clipboard, notifications, status};
+use seam_computer::features::{Command, clipboard, messages, notifications, status};
 use seam_computer::store::Legacy;
 use seam_core::proto::v1::{
     NotificationAction, NotificationSettingsChange, notification_action::Action,
@@ -525,6 +525,19 @@ impl Controller {
         self.feature(Command::Notifications(notifications::Command::Change(
             change,
         )));
+    }
+
+    /// Messages: open, send, retry, delete, older, refresh. The demo plays them on made-up data.
+    pub fn messages(&self, command: messages::Command) {
+        #[cfg(debug_assertions)]
+        if self.demo.get() {
+            let changed = crate::demo::messages(&mut self.model.borrow_mut(), command);
+            if changed {
+                self.notify();
+            }
+            return;
+        }
+        self.feature(Command::Messages(command));
     }
 
     pub fn ask_phone_status(&self) {

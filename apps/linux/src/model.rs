@@ -20,6 +20,8 @@ use seam_looks::{DeviceStatusLook, Icon, LinkLook, Names, Side, TimeWords};
 
 use crate::os::doors::ClipboardDoor;
 
+pub mod messages;
+
 /// How this computer names itself and the phone.
 pub fn names() -> Names {
     Names::new(Side::Computer, "this computer", "your phone")
@@ -64,6 +66,10 @@ pub struct Model {
     pub status_at: Option<i64>,
     /// Goes up with each opening of the saved data.
     pub opens: u64,
+    /// What the phone said it can do, so a page shows only what it will answer.
+    pub phone_capabilities: Vec<String>,
+    /// The phone's conversations, in memory only.
+    pub messages: seam_computer::features::messages::View,
 }
 
 impl Default for Model {
@@ -92,6 +98,8 @@ impl Default for Model {
             status: None,
             status_at: None,
             opens: 0,
+            phone_capabilities: Vec::new(),
+            messages: Default::default(),
         }
     }
 }
@@ -130,6 +138,7 @@ impl Model {
             m.tor = session.tor;
             m.reconnecting = session.reconnect;
             m.link_input = link_input(session, s.tor_state);
+            m.phone_capabilities = session.phone_capabilities.clone();
             m.warning = session.warning.map(warning_words);
         }
         if m.warning.is_none() && s.pair_again {
@@ -145,10 +154,12 @@ impl Model {
                 m.arrivals = f.notifications.arrivals;
                 m.status = f.status.status.clone();
                 m.status_at = f.status.at;
+                m.messages = f.messages.clone();
             }
             None => {
                 m.clips.clear();
                 m.shown.clear();
+                m.messages = Default::default();
             }
         }
         m
@@ -271,6 +282,8 @@ impl Model {
             Page::Notifications => format!("{away} Replies send {back}."),
             // A copy is held 10 minutes at most (the core's HOLD_MS): say so, as Preferences does
             Page::Clipboard => format!("{away} Copies wait up to 10 minutes."),
+            // A text waits an hour for the phone, then shows as not sent (the core's SEND_WAIT_S)
+            Page::Messages => format!("{away} Texts you write wait up to an hour for it."),
         })
     }
 
@@ -389,6 +402,7 @@ impl Model {
 pub enum Page {
     Notifications,
     Clipboard,
+    Messages,
 }
 
 /// A page's empty state: an icon, what's going on, and the one thing to do about it.

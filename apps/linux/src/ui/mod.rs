@@ -4,6 +4,7 @@
 //! the status dot). Motion follows docs/design/motion.md, on libadwaita's springs.
 
 pub mod clipboard;
+pub mod messages;
 pub mod notifications;
 pub mod pairing;
 pub mod phone;
@@ -132,6 +133,24 @@ pub fn dump(w: &gtk::Widget, depth: usize, out: &mut String) {
             dump(&child, depth + 1, out);
         }
         c = child.next_sibling();
+    }
+}
+
+/// Debug: draws the window (its own background, headers and pages) to a PNG.
+#[cfg(debug_assertions)]
+pub fn shot(window: &adw::ApplicationWindow, path: &std::path::Path) {
+    let (w, h) = (window.width(), window.height());
+    let paintable = gtk::WidgetPaintable::new(Some(window));
+    let snapshot = gtk::Snapshot::new();
+    paintable.snapshot(&snapshot, w as f64, h as f64);
+    let Some(node) = snapshot.to_node() else {
+        return;
+    };
+    let texture = window.renderer().map(|r| r.render_texture(&node, None));
+    if let Some(t) = texture
+        && let Err(e) = t.save_to_png(path)
+    {
+        eprintln!("seam: screenshot failed: {e}");
     }
 }
 
