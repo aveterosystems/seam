@@ -654,10 +654,9 @@ impl Page {
                 } else {
                     placeholder
                 }),
-                Composer::Closed { reason, next } => self.composer.show_reason(&match next {
-                    Some(next) if tight => format!("{reason} {next}"),
-                    _ => reason,
-                }),
+                Composer::Closed { reason, next } => self
+                    .composer
+                    .show_reason(&reason, next.as_deref().filter(|_| tight)),
             }
             self.composer.widget.set_visible(true);
             let items = if m.messages.open.as_deref() == Some(t.id.as_str()) {

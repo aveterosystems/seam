@@ -99,6 +99,8 @@ pub struct AvatarLook {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Item {
     Time(String),
+    /// A quiet line at the top: where earlier messages are.
+    Note(String),
     Bubble(Box<BubbleLook>),
 }
 
@@ -302,6 +304,17 @@ impl Model {
         let mut out = items(&self.messages.bubbles, group, now_ms, time);
         // An attachment isn't sent: it says where to see it
         let phone = self.phone_name(false);
+        // A chat starts where Seam first saw it: the rest is in the app
+        if let Some(t) = self.open_thread()
+            && !t.app_id.is_empty()
+            && !t.older
+            && !out.is_empty()
+        {
+            out.insert(
+                0,
+                Item::Note(format!("Earlier messages are in {} on {phone}", app_or(t))),
+            );
+        }
         for i in &mut out {
             if let Item::Bubble(b) = i
                 && let Some(a) = &mut b.attachment

@@ -181,8 +181,12 @@ impl Composer {
         self.widget.set_visible_child_name("field");
     }
 
-    pub fn show_reason(&self, reason: &str) {
-        self.reason.set_label(reason);
+    /// Why there's no field, and (narrow) where to reply, each sentence on its own line.
+    pub fn show_reason(&self, reason: &str, next: Option<&str>) {
+        self.reason.set_label(&match next {
+            Some(n) => format!("{reason}\n{n}"),
+            None => reason.to_string(),
+        });
         self.widget.set_visible_child_name("closed");
     }
 

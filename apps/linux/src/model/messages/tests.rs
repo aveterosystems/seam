@@ -306,7 +306,7 @@ fn bubbles_get_times_between_runs_and_status_under_the_last_sent() {
     let words: Vec<String> = items
         .iter()
         .map(|i| match i {
-            Item::Time(t) => format!("[{t}]"),
+            Item::Time(t) | Item::Note(t) => format!("[{t}]"),
             Item::Bubble(b) => format!(
                 "{}{}{}",
                 b.text,
@@ -347,14 +347,14 @@ fn group_bubbles_name_the_sender_once_per_run() {
         .into_iter()
         .filter_map(|i| match i {
             Item::Bubble(b) => Some(b.sender),
-            Item::Time(_) => None,
+            _ => None,
         })
         .collect();
     assert_eq!(senders, [Some("Ana".into()), None, Some("Ben".into())]);
     // Not in a conversation with one person
     assert!(items(&bubbles, false, NOW, &Utc).iter().all(|i| match i {
         Item::Bubble(b) => b.sender.is_none(),
-        Item::Time(_) => true,
+        _ => true,
     }));
 }
 
@@ -398,7 +398,7 @@ fn texts_written_here_say_what_happens_to_them() {
         .into_iter()
         .filter_map(|i| match i {
             Item::Bubble(b) => b.status.map(|s| s.words),
-            Item::Time(_) => None,
+            _ => None,
         })
         .collect();
     assert_eq!(statuses, ["Delivered", "Will send when your phone is back"]);
@@ -525,7 +525,7 @@ fn a_text_stopped_by_the_pause_is_calm_and_retry_waits_for_the_resume() {
         .into_iter()
         .find_map(|i| match i {
             Item::Bubble(b) => b.status,
-            Item::Time(_) => None,
+            _ => None,
         })
         .unwrap();
     assert_eq!(status.retry, None, "it would only stop again while paused");
@@ -567,11 +567,34 @@ fn texts_waiting_together_say_so_once() {
     .into_iter()
     .filter_map(|i| match i {
         Item::Bubble(b) => Some(b.status.map(|s| s.words)),
-        Item::Time(_) => None,
+        _ => None,
     })
     .collect();
     assert_eq!(
         statuses,
         [None, Some("Will send when your phone is back".into())]
+    );
+}
+
+#[test]
+fn a_chat_says_where_its_earlier_messages_are() {
+    let chat = MessageThread {
+        id: "app:chat:1".into(),
+        title: "Cleo".into(),
+        app_id: "chat".into(),
+        app_name: "Chat".into(),
+        reply: ReplyKind::Notification.into(),
+        ..Default::default()
+    };
+    let m = model(View {
+        source: Some(source(true, true)),
+        threads: vec![summary(chat, None)],
+        open: Some("app:chat:1".into()),
+        bubbles: vec![bubble(text("1", NOW, false, "hi"))],
+        ..Default::default()
+    });
+    assert_eq!(
+        m.message_items(NOW, &Utc)[0],
+        Item::Note("Earlier messages are in Chat on Pixel 9".into())
     );
 }

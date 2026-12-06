@@ -190,7 +190,7 @@ impl Thread {
         let mut prev_outgoing: Option<bool> = None;
         for item in &items {
             let w: gtk::Widget = match item {
-                Item::Time(words) => time_label(words).upcast(),
+                Item::Time(words) | Item::Note(words) => time_label(words).upcast(),
                 Item::Bubble(b) => {
                     // A run's bubbles sit close; a new run, or the other side, gets air
                     let gap = match prev_outgoing {
@@ -208,7 +208,7 @@ impl Thread {
                     }
                 }
             };
-            if matches!(item, Item::Time(_)) {
+            if !matches!(item, Item::Bubble(_)) {
                 prev_outgoing = None;
             }
             self.column.append(&w);
@@ -417,7 +417,7 @@ impl Thread {
 fn bubble_id(i: &Item) -> Option<String> {
     match i {
         Item::Bubble(b) => Some(b.id.clone()),
-        Item::Time(_) => None,
+        _ => None,
     }
 }
 
