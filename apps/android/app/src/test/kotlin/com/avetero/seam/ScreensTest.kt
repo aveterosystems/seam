@@ -229,6 +229,13 @@ class ScreensTest(private val dark: Boolean) {
         shot("setup-texts-allowed")
     }
 
+    @Test fun settingsTextsAllowed() {
+        shadowOf(ApplicationProvider.getApplicationContext<android.app.Application>())
+            .grantPermissions(android.Manifest.permission.READ_SMS, android.Manifest.permission.SEND_SMS)
+        show { settings() }
+        shot("settings-texts-allowed")
+    }
+
     // Large text (1.3x), to show what clips
     @Test fun homeOfflineLargeText() { show(1.3f) { home(Looks.offline) }; shot("home-offline-1.3x") }
     @Test fun selectingLargeText() {

@@ -45,7 +45,7 @@ internal fun rememberTextsAllowed(): Boolean {
  * names) in one go. Once Android stops asking, Allow opens Seam's app info instead.
  */
 @Composable
-internal fun TextsItem(allowed: Boolean, onChanged: (Boolean) -> Unit = {}) {
+internal fun TextsItem(allowed: Boolean, inSettings: Boolean = false, onChanged: (Boolean) -> Unit = {}) {
     val context = LocalContext.current
     var denied by rememberSaveable { mutableStateOf(false) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -63,10 +63,15 @@ internal fun TextsItem(allowed: Boolean, onChanged: (Boolean) -> Unit = {}) {
     }
     Item(
         title = "Texts on your computer",
-        subtitle = if (allowed) "Allowed" else "Read and reply there",
+        // Settings' rows lead with their state, as "On · sends your copies" does; the checklist's say Allowed
+        subtitle = when {
+            !allowed -> "Read and reply there"
+            inSettings -> "On · read and reply there"
+            else -> "Allowed"
+        },
         lead = painterResource(R.drawable.ic_message),
         onClick = if (allowed) null else allow,
     ) {
-        if (allowed) Done() else Pill("Allow", allow, PillKind.Filled)
+        if (!allowed) Pill("Allow", allow, PillKind.Filled) else if (!inSettings) Done()
     }
 }

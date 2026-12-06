@@ -70,7 +70,7 @@ fun SettingsScreen(
         Section("On your computer") {
             if (notifications != null) NotificationsItem(notifications, paused = pause != null, onOpen = onOpenNotifications)
             AutoClipboardItem(clipboard, pause)
-            if (textsInThisBuild) TextsItem(rememberTextsAllowed())
+            if (textsInThisBuild) TextsItem(rememberTextsAllowed(), inSettings = true)
         }
         // The last one on can't be turned off: Seam would have no way to reach the Mac
         Section("Connection", footnote = connectionFootnote(connection.wifi, connection.tor)) {
