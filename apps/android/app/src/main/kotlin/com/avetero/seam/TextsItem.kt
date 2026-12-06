@@ -10,14 +10,19 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 
 /** Texts on the computer need the SMS store and sending: only the full (GitHub) build can ask. */
@@ -48,6 +53,7 @@ internal fun rememberTextsAllowed(): Boolean {
 internal fun TextsItem(allowed: Boolean, inSettings: Boolean = false, onChanged: (Boolean) -> Unit = {}) {
     val context = LocalContext.current
     var denied by rememberSaveable { mutableStateOf(false) }
+    var explain by remember { mutableStateOf(false) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         val ok = textsAllowed(context)
         denied = !ok
@@ -65,13 +71,32 @@ internal fun TextsItem(allowed: Boolean, inSettings: Boolean = false, onChanged:
         title = "Texts on your computer",
         // Settings' rows lead with their state, as "On · sends your copies" does; the checklist's say Allowed
         subtitle = when {
-            !allowed -> "Read and reply there"
-            inSettings -> "On · read and reply there"
-            else -> "Allowed"
+            inSettings -> if (allowed) "On · read and reply there" else "Off · read and reply there"
+            allowed -> "Allowed"
+            else -> "Read and reply there"
         },
         lead = painterResource(R.drawable.ic_message),
-        onClick = if (allowed) null else allow,
+        onClick = if (!allowed) allow else if (inSettings) ({ explain = true }) else null,
     ) {
-        if (!allowed) Pill("Allow", allow, PillKind.Filled) else if (!inSettings) Done()
+        when {
+            // Settings is calm: a tonal Allow; the checklist's is the filled one, as its other rows'
+            !allowed -> Pill("Allow", allow, if (inSettings) PillKind.Tonal else PillKind.Filled)
+            // Turned off only in Android's settings: an info glyph that says so, as Automatic clipboard's does
+            inSettings -> Icon(painterResource(R.drawable.ic_info), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+            else -> Done()
+        }
+    }
+    if (explain) {
+        SeamDialog(
+            "Texts on your computer",
+            "Your computer shows this phone's texts, and texts you write there are sent from this phone's number. To stop, turn off SMS for Seam in App info › Permissions.",
+            onDismiss = { explain = false },
+        ) { close ->
+            Pill("Close", close, PillKind.Text)
+            Pill("App info", {
+                close()
+                runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))) }
+            }, PillKind.Text)
+        }
     }
 }
