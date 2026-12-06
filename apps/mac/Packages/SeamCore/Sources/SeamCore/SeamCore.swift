@@ -1087,6 +1087,12 @@ public protocol ComputerProtocol: AnyObject, Sendable {
      */
     func icons()  -> [String: Data]
     
+    /**
+     * A whole picture from Messages while it's in memory (`MessagesView.pictures` says Ready),
+     * by picture id; a picture written here, by its client id.
+     */
+    func picture(id: String)  -> FullPicture?
+    
     func reconnect() 
     
     func reset() 
@@ -1220,6 +1226,20 @@ open func icons() -> [String: Data]  {
         uniffiCallStatus in
     uniffi_seam_ffi_fn_method_computer_icons(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * A whole picture from Messages while it's in memory (`MessagesView.pictures` says Ready),
+     * by picture id; a picture written here, by its client id.
+     */
+open func picture(id: String) -> FullPicture?  {
+    return try!  FfiConverterOptionTypeFullPicture.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_seam_ffi_fn_method_computer_picture(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),uniffiCallStatus
     )
 })
 }
@@ -3035,6 +3055,203 @@ public func FfiConverterTypePasteboard_lift(_ handle: UInt64) throws -> Pasteboa
 #endif
 public func FfiConverterTypePasteboard_lower(_ value: Pasteboard) -> UInt64 {
     return FfiConverterTypePasteboard.lower(value)
+}
+
+
+
+
+
+
+/**
+ * The phone's: the pieces of pictures sent from the computer, at most four sends at once, each
+ * for at most an hour, each at most 2 MB. A send's picture is ready only once every piece is in,
+ * it hashes right, and it agrees with its MessageSend's `picture`. Clear it on pause and reset.
+ */
+public protocol PictureAssemblerProtocol: AnyObject, Sendable {
+    
+    /**
+     * The MessageSend with this client id arrived, and its `picture` (a `seam.v1.PictureMeta`).
+     */
+    func addMeta(clientId: String, meta: Data, nowMs: Int64) throws  -> PictureOutcome
+    
+    /**
+     * A `seam.v1.PicturePiece` arrived.
+     */
+    func addPiece(piece: Data, nowMs: Int64) throws  -> PictureOutcome
+    
+    /**
+     * Drops everything: Seam paused, or the computer forgotten.
+     */
+    func clear() 
+    
+    /**
+     * Client ids whose pieces didn't all arrive in time, now dropped: report those texts failed.
+     */
+    func expire(nowMs: Int64)  -> [String]
+    
+}
+/**
+ * The phone's: the pieces of pictures sent from the computer, at most four sends at once, each
+ * for at most an hour, each at most 2 MB. A send's picture is ready only once every piece is in,
+ * it hashes right, and it agrees with its MessageSend's `picture`. Clear it on pause and reset.
+ */
+open class PictureAssembler: PictureAssemblerProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_seam_ffi_fn_clone_pictureassembler(self.handle, $0) }
+    }
+public convenience init() {
+    let handle =
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_seam_ffi_fn_constructor_pictureassembler_new(uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_seam_ffi_fn_free_pictureassembler(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * The MessageSend with this client id arrived, and its `picture` (a `seam.v1.PictureMeta`).
+     */
+open func addMeta(clientId: String, meta: Data, nowMs: Int64)throws  -> PictureOutcome  {
+    return try  FfiConverterTypePictureOutcome_lift(try rustCallWithError(FfiConverterTypeSeamError_lift) {
+        uniffiCallStatus in
+    uniffi_seam_ffi_fn_method_pictureassembler_add_meta(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(clientId),
+        FfiConverterData.lower(meta),
+        FfiConverterInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * A `seam.v1.PicturePiece` arrived.
+     */
+open func addPiece(piece: Data, nowMs: Int64)throws  -> PictureOutcome  {
+    return try  FfiConverterTypePictureOutcome_lift(try rustCallWithError(FfiConverterTypeSeamError_lift) {
+        uniffiCallStatus in
+    uniffi_seam_ffi_fn_method_pictureassembler_add_piece(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(piece),
+        FfiConverterInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Drops everything: Seam paused, or the computer forgotten.
+     */
+open func clear()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_seam_ffi_fn_method_pictureassembler_clear(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Client ids whose pieces didn't all arrive in time, now dropped: report those texts failed.
+     */
+open func expire(nowMs: Int64) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_seam_ffi_fn_method_pictureassembler_expire(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePictureAssembler: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = PictureAssembler
+
+    public static func lift(_ handle: UInt64) throws -> PictureAssembler {
+        return PictureAssembler(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: PictureAssembler) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PictureAssembler {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: PictureAssembler, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePictureAssembler_lift(_ handle: UInt64) throws -> PictureAssembler {
+    return try FfiConverterTypePictureAssembler.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePictureAssembler_lower(_ value: PictureAssembler) -> UInt64 {
+    return FfiConverterTypePictureAssembler.lower(value)
 }
 
 
@@ -6067,6 +6284,63 @@ public func FfiConverterTypeFeatureViews_lower(_ value: FeatureViews) -> RustBuf
 
 
 /**
+ * A whole picture, in memory only: the app writes it to disk only where the user saves it.
+ */
+public struct FullPicture: Equatable, Hashable {
+    public var mime: String
+    public var data: Data
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(mime: String, data: Data) {
+        self.mime = mime
+        self.data = data
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FullPicture: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFullPicture: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FullPicture {
+        return
+            try FullPicture(
+                mime: FfiConverterString.read(from: &buf), 
+                data: FfiConverterData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FullPicture, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.mime, into: &buf)
+        FfiConverterData.write(value.data, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFullPicture_lift(_ buf: RustBuffer) throws -> FullPicture {
+    return try FfiConverterTypeFullPicture.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFullPicture_lower(_ value: FullPicture) -> RustBuffer {
+    return FfiConverterTypeFullPicture.lower(value)
+}
+
+
+/**
  * What this device says about itself in its next Hello.
  */
 public struct HelloFacts: Equatable, Hashable {
@@ -6662,10 +6936,19 @@ public struct MessagesView: Equatable, Hashable {
     public var more: Bool
     public var `open`: String?
     /**
-     * The open conversation, oldest first.
+     * The open conversation, oldest first. A bubble's `message.pictures` carry their
+     * previews; a picture written here has none, and its id is its client id.
      */
     public var bubbles: [Bubble]
     public var loadingOlder: Bool
+    /**
+     * Whole pictures opened (and pictures written here), by picture id.
+     */
+    public var pictures: [String: PictureLoad]
+    /**
+     * Goes up when the whole pictures in memory change.
+     */
+    public var picturesVersion: UInt64
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -6677,8 +6960,15 @@ public struct MessagesView: Equatable, Hashable {
          * Newest first.
          */threads: [ThreadSummary], more: Bool, `open`: String?, 
         /**
-         * The open conversation, oldest first.
-         */bubbles: [Bubble], loadingOlder: Bool) {
+         * The open conversation, oldest first. A bubble's `message.pictures` carry their
+         * previews; a picture written here has none, and its id is its client id.
+         */bubbles: [Bubble], loadingOlder: Bool, 
+        /**
+         * Whole pictures opened (and pictures written here), by picture id.
+         */pictures: [String: PictureLoad], 
+        /**
+         * Goes up when the whole pictures in memory change.
+         */picturesVersion: UInt64) {
         self.source = source
         self.syncing = syncing
         self.threads = threads
@@ -6686,6 +6976,8 @@ public struct MessagesView: Equatable, Hashable {
         self.`open` = `open`
         self.bubbles = bubbles
         self.loadingOlder = loadingOlder
+        self.pictures = pictures
+        self.picturesVersion = picturesVersion
     }
 
     
@@ -6710,7 +7002,9 @@ public struct FfiConverterTypeMessagesView: FfiConverterRustBuffer {
                 more: FfiConverterBool.read(from: &buf), 
                 open: FfiConverterOptionString.read(from: &buf), 
                 bubbles: FfiConverterSequenceTypeBubble.read(from: &buf), 
-                loadingOlder: FfiConverterBool.read(from: &buf)
+                loadingOlder: FfiConverterBool.read(from: &buf), 
+                pictures: FfiConverterDictionaryStringTypePictureLoad.read(from: &buf), 
+                picturesVersion: FfiConverterUInt64.read(from: &buf)
         )
     }
 
@@ -6722,6 +7016,8 @@ public struct FfiConverterTypeMessagesView: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.`open`, into: &buf)
         FfiConverterSequenceTypeBubble.write(value.bubbles, into: &buf)
         FfiConverterBool.write(value.loadingOlder, into: &buf)
+        FfiConverterDictionaryStringTypePictureLoad.write(value.pictures, into: &buf)
+        FfiConverterUInt64.write(value.picturesVersion, into: &buf)
     }
 }
 
@@ -7470,6 +7766,133 @@ public func FfiConverterTypePhone_lower(_ value: Phone) -> RustBuffer {
 
 
 /**
+ * The limits both sides hold to.
+ */
+public struct PictureLimits: Equatable, Hashable {
+    /**
+     * A preview in a sync: JPEG, longest side, bytes.
+     */
+    public var previewSide: UInt32
+    public var maxPreviewBytes: UInt32
+    /**
+     * The whole picture the phone sends: longest side, bytes (a PNG or GIF already under it
+     * goes as it is; anything else as a JPEG).
+     */
+    public var fullSide: UInt32
+    public var maxFullBytes: UInt32
+    /**
+     * A picture sent from the computer: a JPEG, longest side, bytes.
+     */
+    public var sendSide: UInt32
+    public var maxSendBytes: UInt32
+    /**
+     * Bytes of picture in one piece.
+     */
+    public var maxPieceData: UInt32
+    public var maxPieces: UInt32
+    /**
+     * The phone holds this many sends' pieces at once.
+     */
+    public var maxSendsInFlight: UInt32
+    /**
+     * Seconds a request waits for its pieces.
+     */
+    public var requestWaitS: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * A preview in a sync: JPEG, longest side, bytes.
+         */previewSide: UInt32, maxPreviewBytes: UInt32, 
+        /**
+         * The whole picture the phone sends: longest side, bytes (a PNG or GIF already under it
+         * goes as it is; anything else as a JPEG).
+         */fullSide: UInt32, maxFullBytes: UInt32, 
+        /**
+         * A picture sent from the computer: a JPEG, longest side, bytes.
+         */sendSide: UInt32, maxSendBytes: UInt32, 
+        /**
+         * Bytes of picture in one piece.
+         */maxPieceData: UInt32, maxPieces: UInt32, 
+        /**
+         * The phone holds this many sends' pieces at once.
+         */maxSendsInFlight: UInt32, 
+        /**
+         * Seconds a request waits for its pieces.
+         */requestWaitS: UInt32) {
+        self.previewSide = previewSide
+        self.maxPreviewBytes = maxPreviewBytes
+        self.fullSide = fullSide
+        self.maxFullBytes = maxFullBytes
+        self.sendSide = sendSide
+        self.maxSendBytes = maxSendBytes
+        self.maxPieceData = maxPieceData
+        self.maxPieces = maxPieces
+        self.maxSendsInFlight = maxSendsInFlight
+        self.requestWaitS = requestWaitS
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PictureLimits: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePictureLimits: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PictureLimits {
+        return
+            try PictureLimits(
+                previewSide: FfiConverterUInt32.read(from: &buf), 
+                maxPreviewBytes: FfiConverterUInt32.read(from: &buf), 
+                fullSide: FfiConverterUInt32.read(from: &buf), 
+                maxFullBytes: FfiConverterUInt32.read(from: &buf), 
+                sendSide: FfiConverterUInt32.read(from: &buf), 
+                maxSendBytes: FfiConverterUInt32.read(from: &buf), 
+                maxPieceData: FfiConverterUInt32.read(from: &buf), 
+                maxPieces: FfiConverterUInt32.read(from: &buf), 
+                maxSendsInFlight: FfiConverterUInt32.read(from: &buf), 
+                requestWaitS: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PictureLimits, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.previewSide, into: &buf)
+        FfiConverterUInt32.write(value.maxPreviewBytes, into: &buf)
+        FfiConverterUInt32.write(value.fullSide, into: &buf)
+        FfiConverterUInt32.write(value.maxFullBytes, into: &buf)
+        FfiConverterUInt32.write(value.sendSide, into: &buf)
+        FfiConverterUInt32.write(value.maxSendBytes, into: &buf)
+        FfiConverterUInt32.write(value.maxPieceData, into: &buf)
+        FfiConverterUInt32.write(value.maxPieces, into: &buf)
+        FfiConverterUInt32.write(value.maxSendsInFlight, into: &buf)
+        FfiConverterUInt32.write(value.requestWaitS, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePictureLimits_lift(_ buf: RustBuffer) throws -> PictureLimits {
+    return try FfiConverterTypePictureLimits.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePictureLimits_lower(_ value: PictureLimits) -> RustBuffer {
+    return FfiConverterTypePictureLimits.lower(value)
+}
+
+
+/**
  * A figure over what it is: "42 min" over "until full".
  */
 public struct Readout: Equatable, Hashable {
@@ -7922,6 +8345,20 @@ public enum FeatureCommand: Equatable, Hashable {
     case discardText(clientId: String
     )
     /**
+     * A picture, with or without words, into a thread or (with no thread) to one new number.
+     * `picture`: already prepared by the app, a JPEG at most `PictureLimits.send_side` on its
+     * longest side; over `max_send_bytes` it's NotSentTooBig. Anything that isn't what `mime`
+     * says (JPEG, PNG or GIF) sends nothing.
+     */
+    case sendPicture(threadId: String?, addresses: [String], text: String, picture: Data, mime: String, width: UInt32, height: UInt32
+    )
+    /**
+     * The window shows this picture whole: from memory, or asked of the phone once. Watch
+     * `MessagesView.pictures[picture_id]`.
+     */
+    case openPicture(threadId: String, messageId: String, pictureId: String
+    )
+    /**
      * The open conversation's older messages.
      */
     case loadOlderMessages
@@ -7983,9 +8420,15 @@ public struct FfiConverterTypeFeatureCommand: FfiConverterRustBuffer {
         case 12: return .discardText(clientId: try FfiConverterString.read(from: &buf)
         )
         
-        case 13: return .loadOlderMessages
+        case 13: return .sendPicture(threadId: try FfiConverterOptionString.read(from: &buf), addresses: try FfiConverterSequenceString.read(from: &buf), text: try FfiConverterString.read(from: &buf), picture: try FfiConverterData.read(from: &buf), mime: try FfiConverterString.read(from: &buf), width: try FfiConverterUInt32.read(from: &buf), height: try FfiConverterUInt32.read(from: &buf)
+        )
         
-        case 14: return .refreshMessages
+        case 14: return .openPicture(threadId: try FfiConverterString.read(from: &buf), messageId: try FfiConverterString.read(from: &buf), pictureId: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 15: return .loadOlderMessages
+        
+        case 16: return .refreshMessages
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -8054,12 +8497,30 @@ public struct FfiConverterTypeFeatureCommand: FfiConverterRustBuffer {
             FfiConverterString.write(clientId, into: &buf)
             
         
-        case .loadOlderMessages:
+        case let .sendPicture(threadId,addresses,text,picture,mime,width,height):
             writeInt(&buf, Int32(13))
+            FfiConverterOptionString.write(threadId, into: &buf)
+            FfiConverterSequenceString.write(addresses, into: &buf)
+            FfiConverterString.write(text, into: &buf)
+            FfiConverterData.write(picture, into: &buf)
+            FfiConverterString.write(mime, into: &buf)
+            FfiConverterUInt32.write(width, into: &buf)
+            FfiConverterUInt32.write(height, into: &buf)
+            
+        
+        case let .openPicture(threadId,messageId,pictureId):
+            writeInt(&buf, Int32(14))
+            FfiConverterString.write(threadId, into: &buf)
+            FfiConverterString.write(messageId, into: &buf)
+            FfiConverterString.write(pictureId, into: &buf)
+            
+        
+        case .loadOlderMessages:
+            writeInt(&buf, Int32(15))
         
         
         case .refreshMessages:
-            writeInt(&buf, Int32(14))
+            writeInt(&buf, Int32(16))
         
         }
     }
@@ -8407,6 +8868,15 @@ public enum LocalText: Equatable, Hashable {
      * Not sent: to more than one number; group texts go from the phone.
      */
     case notSentGroup
+    /**
+     * Not sent: its picture is over `PictureLimits.max_send_bytes`.
+     */
+    case notSentTooBig
+    /**
+     * Not sent: it has a picture, and the phone can't send pictures (it doesn't speak
+     * "messages.pictures.v1", or the conversation is a chat app's).
+     */
+    case notSentNoPictures
 
 
 
@@ -8440,6 +8910,10 @@ public struct FfiConverterTypeLocalText: FfiConverterRustBuffer {
         
         case 6: return .notSentGroup
         
+        case 7: return .notSentTooBig
+        
+        case 8: return .notSentNoPictures
+        
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
@@ -8470,6 +8944,14 @@ public struct FfiConverterTypeLocalText: FfiConverterRustBuffer {
         
         case .notSentGroup:
             writeInt(&buf, Int32(6))
+        
+        
+        case .notSentTooBig:
+            writeInt(&buf, Int32(7))
+        
+        
+        case .notSentNoPictures:
+            writeInt(&buf, Int32(8))
         
         }
     }
@@ -9213,6 +9695,285 @@ public func FfiConverterTypePeerPath_lift(_ buf: RustBuffer) throws -> PeerPath 
 #endif
 public func FfiConverterTypePeerPath_lower(_ value: PeerPath) -> RustBuffer {
     return FfiConverterTypePeerPath.lower(value)
+}
+
+
+
+/**
+ * Why pieces were turned away.
+ */
+
+public enum PictureFault: Equatable, Hashable {
+    
+    case busy
+    case badCount
+    case badIndex
+    case mismatch
+    case tooBig
+    case badHash
+    case notAPicture
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension PictureFault: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePictureFault: FfiConverterRustBuffer {
+    typealias SwiftType = PictureFault
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PictureFault {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .busy
+        
+        case 2: return .badCount
+        
+        case 3: return .badIndex
+        
+        case 4: return .mismatch
+        
+        case 5: return .tooBig
+        
+        case 6: return .badHash
+        
+        case 7: return .notAPicture
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: PictureFault, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .busy:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .badCount:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .badIndex:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .mismatch:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .tooBig:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .badHash:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .notAPicture:
+            writeInt(&buf, Int32(7))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePictureFault_lift(_ buf: RustBuffer) throws -> PictureFault {
+    return try FfiConverterTypePictureFault.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePictureFault_lower(_ value: PictureFault) -> RustBuffer {
+    return FfiConverterTypePictureFault.lower(value)
+}
+
+
+
+/**
+ * Where a whole picture is.
+ */
+
+public enum PictureLoad: Equatable, Hashable {
+    
+    /**
+     * Asked of the phone: a spinner.
+     */
+    case loading
+    /**
+     * In memory: `Computer.picture(id)` has it.
+     */
+    case ready
+    /**
+     * The phone couldn't send it, or it didn't come in five minutes. Opening it asks again.
+     */
+    case failed
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension PictureLoad: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePictureLoad: FfiConverterRustBuffer {
+    typealias SwiftType = PictureLoad
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PictureLoad {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .loading
+        
+        case 2: return .ready
+        
+        case 3: return .failed
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: PictureLoad, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .loading:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .ready:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .failed:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePictureLoad_lift(_ buf: RustBuffer) throws -> PictureLoad {
+    return try FfiConverterTypePictureLoad.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePictureLoad_lower(_ value: PictureLoad) -> RustBuffer {
+    return FfiConverterTypePictureLoad.lower(value)
+}
+
+
+
+
+public enum PictureOutcome: Equatable, Hashable {
+    
+    /**
+     * More is on its way: keep the text until it's ready.
+     */
+    case waiting
+    /**
+     * Every piece is in, hashes right and agrees with its text: send it now. Handed over once.
+     */
+    case ready(clientId: String, mime: String, data: Data
+    )
+    /**
+     * Turned away: report the text failed.
+     */
+    case failed(fault: PictureFault
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension PictureOutcome: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePictureOutcome: FfiConverterRustBuffer {
+    typealias SwiftType = PictureOutcome
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PictureOutcome {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .waiting
+        
+        case 2: return .ready(clientId: try FfiConverterString.read(from: &buf), mime: try FfiConverterString.read(from: &buf), data: try FfiConverterData.read(from: &buf)
+        )
+        
+        case 3: return .failed(fault: try FfiConverterTypePictureFault.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: PictureOutcome, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .waiting:
+            writeInt(&buf, Int32(1))
+        
+        
+        case let .ready(clientId,mime,data):
+            writeInt(&buf, Int32(2))
+            FfiConverterString.write(clientId, into: &buf)
+            FfiConverterString.write(mime, into: &buf)
+            FfiConverterData.write(data, into: &buf)
+            
+        
+        case let .failed(fault):
+            writeInt(&buf, Int32(3))
+            FfiConverterTypePictureFault.write(fault, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePictureOutcome_lift(_ buf: RustBuffer) throws -> PictureOutcome {
+    return try FfiConverterTypePictureOutcome.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePictureOutcome_lower(_ value: PictureOutcome) -> RustBuffer {
+    return FfiConverterTypePictureOutcome.lower(value)
 }
 
 
@@ -9975,6 +10736,30 @@ fileprivate struct FfiConverterOptionTypeFeatureViews: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeFullPicture: FfiConverterRustBuffer {
+    typealias SwiftType = FullPicture?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeFullPicture.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeFullPicture.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypePasteboardItem: FfiConverterRustBuffer {
     typealias SwiftType = PasteboardItem?
 
@@ -10460,6 +11245,32 @@ fileprivate struct FfiConverterDictionaryStringData: FfiConverterRustBuffer {
         return dict
     }
 }
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterDictionaryStringTypePictureLoad: FfiConverterRustBuffer {
+    public static func write(_ value: [String: PictureLoad], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for (key, value) in value {
+            FfiConverterString.write(key, into: &buf)
+            FfiConverterTypePictureLoad.write(value, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [String: PictureLoad] {
+        let len: Int32 = try readInt(&buf)
+        var dict = [String: PictureLoad]()
+        dict.reserveCapacity(Int(len))
+        for _ in 0..<len {
+            let key = try FfiConverterString.read(from: &buf)
+            let value = try FfiConverterTypePictureLoad.read(from: &buf)
+            dict[key] = value
+        }
+        return dict
+    }
+}
 private let UNIFFI_RUST_FUTURE_POLL_READY: Int8 = 0
 private let UNIFFI_RUST_FUTURE_POLL_WAKE: Int8 = 1
 
@@ -10933,6 +11744,51 @@ public func messageSyncPages(sync: Data)throws  -> [Data]  {
 })
 }
 /**
+ * True if `data` is a picture of a kind that travels (JPEG, PNG, GIF) and what `mime` says.
+ */
+public func isTravellingPicture(mime: String, data: Data) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_seam_ffi_fn_func_is_travelling_picture(
+        FfiConverterString.lower(mime),
+        FfiConverterData.lower(data),uniffiCallStatus
+    )
+})
+}
+/**
+ * The `seam.v1.PicturePiece` that answers a request for a picture the phone can't send.
+ */
+public func pictureCantSend(id: String) -> Data  {
+    return try!  FfiConverterData.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_seam_ffi_fn_func_picture_cant_send(
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+public func pictureLimits() -> PictureLimits  {
+    return try!  FfiConverterTypePictureLimits_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_seam_ffi_fn_func_picture_limits(uniffiCallStatus
+    )
+})
+}
+/**
+ * A picture cut into `seam.v1.PicturePiece`s to send in order, each in its own Payload.
+ * `id`: the picture's id (answering a PictureRequest). Errors if it's empty, over 2 MB, or not
+ * what `mime` says.
+ */
+public func picturePieces(id: String, mime: String, data: Data)throws  -> [Data]  {
+    return try  FfiConverterSequenceData.lift(try rustCallWithError(FfiConverterTypeSeamError_lift) {
+        uniffiCallStatus in
+    uniffi_seam_ffi_fn_func_picture_pieces(
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(mime),
+        FfiConverterData.lower(data),uniffiCallStatus
+    )
+})
+}
+/**
  * The public half of a discovery secret, which the Mac's service lets discover it (empty for
  * one that isn't 32 bytes).
  */
@@ -11072,6 +11928,18 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_seam_ffi_checksum_func_message_sync_pages() != 35411) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_seam_ffi_checksum_func_is_travelling_picture() != 21052) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_seam_ffi_checksum_func_picture_cant_send() != 20618) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_seam_ffi_checksum_func_picture_limits() != 64912) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_seam_ffi_checksum_func_picture_pieces() != 49637) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_seam_ffi_checksum_func_tor_discovery_public() != 59638) {
@@ -11227,6 +12095,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_seam_ffi_checksum_method_computer_icons() != 19198) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_seam_ffi_checksum_method_computer_picture() != 58493) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_seam_ffi_checksum_method_computer_reconnect() != 41616) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -11282,6 +12153,18 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_seam_ffi_checksum_method_notificationcentre_remove_all() != 55062) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_seam_ffi_checksum_method_pictureassembler_add_meta() != 12235) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_seam_ffi_checksum_method_pictureassembler_add_piece() != 58771) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_seam_ffi_checksum_method_pictureassembler_clear() != 47875) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_seam_ffi_checksum_method_pictureassembler_expire() != 50649) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_seam_ffi_checksum_method_battery_read() != 49369) {
@@ -11357,6 +12240,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_seam_ffi_checksum_constructor_computer_new() != 37231) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_seam_ffi_checksum_constructor_pictureassembler_new() != 63688) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_seam_ffi_checksum_constructor_tor_new() != 24386) {

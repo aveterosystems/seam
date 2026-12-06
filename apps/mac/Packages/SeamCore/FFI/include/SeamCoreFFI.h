@@ -848,6 +848,11 @@ void uniffi_seam_ffi_fn_method_computer_feature(uint64_t ptr, RustBuffer command
 RustBuffer uniffi_seam_ffi_fn_method_computer_icons(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_METHOD_COMPUTER_PICTURE
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_METHOD_COMPUTER_PICTURE
+RustBuffer uniffi_seam_ffi_fn_method_computer_picture(uint64_t ptr, RustBuffer id, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_METHOD_COMPUTER_RECONNECT
 #define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_METHOD_COMPUTER_RECONNECT
 void uniffi_seam_ffi_fn_method_computer_reconnect(uint64_t ptr, RustCallStatus *_Nonnull out_status
@@ -1016,6 +1021,42 @@ uint64_t uniffi_seam_ffi_fn_method_notificationcentre_dismiss(uint64_t ptr, Rust
 #ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_METHOD_NOTIFICATIONCENTRE_REMOVE_ALL
 #define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_METHOD_NOTIFICATIONCENTRE_REMOVE_ALL
 uint64_t uniffi_seam_ffi_fn_method_notificationcentre_remove_all(uint64_t ptr
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_CLONE_PICTUREASSEMBLER
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_CLONE_PICTUREASSEMBLER
+uint64_t uniffi_seam_ffi_fn_clone_pictureassembler(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_FREE_PICTUREASSEMBLER
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_FREE_PICTUREASSEMBLER
+void uniffi_seam_ffi_fn_free_pictureassembler(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_CONSTRUCTOR_PICTUREASSEMBLER_NEW
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_CONSTRUCTOR_PICTUREASSEMBLER_NEW
+uint64_t uniffi_seam_ffi_fn_constructor_pictureassembler_new(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_METHOD_PICTUREASSEMBLER_ADD_META
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_METHOD_PICTUREASSEMBLER_ADD_META
+RustBuffer uniffi_seam_ffi_fn_method_pictureassembler_add_meta(uint64_t ptr, RustBuffer client_id, RustBuffer meta, int64_t now_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_METHOD_PICTUREASSEMBLER_ADD_PIECE
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_METHOD_PICTUREASSEMBLER_ADD_PIECE
+RustBuffer uniffi_seam_ffi_fn_method_pictureassembler_add_piece(uint64_t ptr, RustBuffer piece, int64_t now_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_METHOD_PICTUREASSEMBLER_CLEAR
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_METHOD_PICTUREASSEMBLER_CLEAR
+void uniffi_seam_ffi_fn_method_pictureassembler_clear(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_METHOD_PICTUREASSEMBLER_EXPIRE
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_METHOD_PICTUREASSEMBLER_EXPIRE
+RustBuffer uniffi_seam_ffi_fn_method_pictureassembler_expire(uint64_t ptr, int64_t now_ms, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_CLONE_BATTERY
@@ -1354,6 +1395,27 @@ RustBuffer uniffi_seam_ffi_fn_func_message_limits(RustCallStatus *_Nonnull out_s
 #ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_FUNC_MESSAGE_SYNC_PAGES
 #define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_FUNC_MESSAGE_SYNC_PAGES
 RustBuffer uniffi_seam_ffi_fn_func_message_sync_pages(RustBuffer sync, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_FUNC_IS_TRAVELLING_PICTURE
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_FUNC_IS_TRAVELLING_PICTURE
+int8_t uniffi_seam_ffi_fn_func_is_travelling_picture(RustBuffer mime, RustBuffer data, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_FUNC_PICTURE_CANT_SEND
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_FUNC_PICTURE_CANT_SEND
+RustBuffer uniffi_seam_ffi_fn_func_picture_cant_send(RustBuffer id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_FUNC_PICTURE_LIMITS
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_FUNC_PICTURE_LIMITS
+RustBuffer uniffi_seam_ffi_fn_func_picture_limits(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_FUNC_PICTURE_PIECES
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_FUNC_PICTURE_PIECES
+RustBuffer uniffi_seam_ffi_fn_func_picture_pieces(RustBuffer id, RustBuffer mime, RustBuffer data, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_FUNC_TOR_DISCOVERY_PUBLIC
@@ -1818,6 +1880,30 @@ uint16_t uniffi_seam_ffi_checksum_func_message_sync_pages(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_FUNC_IS_TRAVELLING_PICTURE
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_FUNC_IS_TRAVELLING_PICTURE
+uint16_t uniffi_seam_ffi_checksum_func_is_travelling_picture(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_FUNC_PICTURE_CANT_SEND
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_FUNC_PICTURE_CANT_SEND
+uint16_t uniffi_seam_ffi_checksum_func_picture_cant_send(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_FUNC_PICTURE_LIMITS
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_FUNC_PICTURE_LIMITS
+uint16_t uniffi_seam_ffi_checksum_func_picture_limits(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_FUNC_PICTURE_PIECES
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_FUNC_PICTURE_PIECES
+uint16_t uniffi_seam_ffi_checksum_func_picture_pieces(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_FUNC_TOR_DISCOVERY_PUBLIC
 #define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_FUNC_TOR_DISCOVERY_PUBLIC
 uint16_t uniffi_seam_ffi_checksum_func_tor_discovery_public(void
@@ -2124,6 +2210,12 @@ uint16_t uniffi_seam_ffi_checksum_method_computer_icons(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_METHOD_COMPUTER_PICTURE
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_METHOD_COMPUTER_PICTURE
+uint16_t uniffi_seam_ffi_checksum_method_computer_picture(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_METHOD_COMPUTER_RECONNECT
 #define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_METHOD_COMPUTER_RECONNECT
 uint16_t uniffi_seam_ffi_checksum_method_computer_reconnect(void
@@ -2235,6 +2327,30 @@ uint16_t uniffi_seam_ffi_checksum_method_notificationcentre_dismiss(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_METHOD_NOTIFICATIONCENTRE_REMOVE_ALL
 #define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_METHOD_NOTIFICATIONCENTRE_REMOVE_ALL
 uint16_t uniffi_seam_ffi_checksum_method_notificationcentre_remove_all(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_METHOD_PICTUREASSEMBLER_ADD_META
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_METHOD_PICTUREASSEMBLER_ADD_META
+uint16_t uniffi_seam_ffi_checksum_method_pictureassembler_add_meta(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_METHOD_PICTUREASSEMBLER_ADD_PIECE
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_METHOD_PICTUREASSEMBLER_ADD_PIECE
+uint16_t uniffi_seam_ffi_checksum_method_pictureassembler_add_piece(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_METHOD_PICTUREASSEMBLER_CLEAR
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_METHOD_PICTUREASSEMBLER_CLEAR
+uint16_t uniffi_seam_ffi_checksum_method_pictureassembler_clear(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_METHOD_PICTUREASSEMBLER_EXPIRE
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_METHOD_PICTUREASSEMBLER_EXPIRE
+uint16_t uniffi_seam_ffi_checksum_method_pictureassembler_expire(void
     
 );
 #endif
@@ -2385,6 +2501,12 @@ uint16_t uniffi_seam_ffi_checksum_constructor_cliprules_new(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_CONSTRUCTOR_COMPUTER_NEW
 #define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_CONSTRUCTOR_COMPUTER_NEW
 uint16_t uniffi_seam_ffi_checksum_constructor_computer_new(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_CONSTRUCTOR_PICTUREASSEMBLER_NEW
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_CONSTRUCTOR_PICTUREASSEMBLER_NEW
+uint16_t uniffi_seam_ffi_checksum_constructor_pictureassembler_new(void
     
 );
 #endif
