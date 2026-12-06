@@ -152,11 +152,14 @@ class SessionTest {
 
     private fun withExpiry(q: PairingQr, at: Long) = PairingQr(q.onionAddress, q.discoverySecret, q.token, q.identityKey, q.relayKey, q.macName, at)
 
-    @Test fun aCodeScannedAfterItExpiredSaysSoAtOnce() = runTest {
+    @Test fun aCodeScannedAfterItExpiredSaysSoWithinSeconds() = runTest {
         tor.services.clear() // its service stopped when it expired
         val s = session(now = { testScheduler.currentTime + 10 * 60_000 })
         s.pair(withExpiry(qr, 60_000)) // nine minutes ago
         advanceTimeBy(1)
+        runCurrent()
+        assertTrue("a clock far ahead could be wrong: Same Wi-Fi gets a moment", s.state.value is SessionState.Pairing)
+        advanceTimeBy(30_000) // Session.EXPIRED_GRACE_MS
         runCurrent()
         assertEquals(SessionState.Failed("That pairing code has expired. Show a new one on your computer and scan it again."), s.state.value)
     }

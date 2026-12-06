@@ -361,8 +361,10 @@ class Session(
         _state.value = SessionState.Pairing(qr.macName, null)
         pairingDeadline?.cancel()
         // An expired code's service is gone, and looks just like one not yet published: its expiry
-        // (plus the clocks' drift) ends the wait, at once for a code scanned too late
-        val expires = if (qr.expiresAt > 0) qr.expiresAt + CLOCK_DRIFT_MS - now() else Long.MAX_VALUE
+        // (plus the clocks' drift) ends the wait. A code that looks expired already still gets a
+        // moment: a phone whose clock runs well ahead (a computer offline with no time sync) can
+        // still pair over Same Wi-Fi, which connects within it
+        val expires = if (qr.expiresAt > 0) (qr.expiresAt + CLOCK_DRIFT_MS - now()).coerceAtLeast(EXPIRED_GRACE_MS) else Long.MAX_VALUE
         pairingDeadline = scope.launch {
             delay(minOf(PAIRING_MS, expires).coerceAtLeast(0)) // a fresh onion address can take minutes to publish; longer is a Mac that isn't there
             if (pairing.qr !== qr || pairingVia != null) return@launch
@@ -832,6 +834,8 @@ class Session(
         const val PAIRING_MS = 3 * 60_000L
         /** How far the phone's and the computer's clocks may disagree before a code counts as expired. */
         const val CLOCK_DRIFT_MS = 60_000L
+        /** How long a code that looks expired on scan is still tried, for a clock that's further out. */
+        const val EXPIRED_GRACE_MS = 30_000L
     }
 }
 
