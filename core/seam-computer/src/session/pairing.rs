@@ -17,7 +17,7 @@ use super::TorServiceSpec;
 use super::core::{Core, delivered};
 use crate::lan::PAIRING;
 use crate::pairing::qr::PairingQr;
-use crate::pairing::{LIFETIME_MS, PairingState};
+use crate::pairing::{LIFETIME_MS, PairingFailure, PairingState};
 use crate::timers::Due;
 use crate::{Event, Problem};
 
@@ -116,6 +116,15 @@ impl Core {
         // before it closes, so a finished pairing is never here)
         if let Some(pending) = self.pairing.pending.take() {
             self.fail_accept(pending);
+        }
+        // The phone gives up pairing whenever this channel closes: its "Codes don't match", or a
+        // lost connection. Its request can never be confirmed now, so say so rather than ask
+        if let PairingState::Confirm(request) = self.flow.state() {
+            let peer = request.peer_id.clone();
+            seam_diagnostics::record("pairing", "pairing stopped on the phone");
+            self.dev().reject_pairing(&peer);
+            self.close_pairing();
+            self.flow.fail(PairingFailure::StoppedOnPhone);
         }
     }
 

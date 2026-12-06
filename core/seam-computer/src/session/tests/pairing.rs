@@ -265,6 +265,17 @@ async fn a_phone_that_left_while_the_codes_were_compared_is_not_paired() {
     let qr = show_code(&mut rig).await;
     scan(&mut rig, &qr, Path::Tor, None).await;
     rig.event(LanEvent::Closed(PAIRING.into()), Path::Tor).await;
+    assert!(
+        matches!(
+            rig.session.state().pairing,
+            PairingState::Failed(PairingFailure::StoppedOnPhone)
+        ),
+        "told at once, not asked to pair (Codes don't match on the phone)"
+    );
+    assert!(
+        rig.session.state().tor_services.is_empty(),
+        "the code is dead"
+    );
     rig.session.confirm_pairing().await;
     assert!(matches!(
         rig.session.state().pairing,

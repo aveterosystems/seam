@@ -190,6 +190,7 @@ final class SeamController {
         case .unreachable: "Couldn't reach your phone. Show a new code and scan it again."
         case .notSaved: "Seam couldn't save the pairing on this Mac. Show a new code and scan it again."
         case .didntFinish: "Pairing didn't finish. Show a new code and scan it again."
+        case .stoppedOnPhone: "Nothing was paired: your phone said the codes didn't match, or lost the connection. Show a new code and scan it again."
         }
     }
 

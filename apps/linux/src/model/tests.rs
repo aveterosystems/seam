@@ -310,6 +310,7 @@ fn every_failure_ends_with_what_to_do() {
         PairingFailure::Unreachable,
         PairingFailure::NotSaved,
         PairingFailure::DidntFinish,
+        PairingFailure::StoppedOnPhone,
     ] {
         assert!(pairing_failure_words(f).ends_with("Show a new code and scan it again."));
     }
