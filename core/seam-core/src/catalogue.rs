@@ -103,7 +103,31 @@ pub fn rules(payload: &Payload) -> Rules {
             lazy: true,
             ..DEFAULT
         },
+        // Asked while a picture is open: stale once it's not
+        Body::PictureRequest(_) => Rules {
+            ttl_s: crate::features::messages::pictures::REQUEST_WAIT_S,
+            ..DEFAULT
+        },
+        // The phone's answer to a request, stale with it. The computer's pieces of a picture it
+        // sends wait as long as their text: see [`rules_from_computer`]
+        Body::PicturePiece(_) => Rules {
+            ttl_s: crate::features::messages::pictures::REQUEST_WAIT_S,
+            ..DEFAULT
+        },
         _ => DEFAULT,
+    }
+}
+
+/// The rules for a payload the computer sends. The same as [`rules`], except that the pieces
+/// of a picture go with a text, so they wait as long as it does.
+pub fn rules_from_computer(payload: &Payload) -> Rules {
+    let r = rules(payload);
+    match &payload.body {
+        Some(Body::PicturePiece(_)) => Rules {
+            ttl_s: crate::features::messages::SEND_WAIT_S,
+            ..r
+        },
+        _ => r,
     }
 }
 
@@ -114,4 +138,5 @@ pub const CAPABILITIES: &[&str] = &[
     "notifications.v1",
     "status.v1",
     crate::features::messages::CAPABILITY,
+    crate::features::messages::pictures::CAPABILITY,
 ];

@@ -2,8 +2,8 @@
 use super::*;
 use crate::proto::v1::{
     Clipboard, Control, Hello, MessageRead, MessageRequest, MessageSend, MessageSync, Notification,
-    NotificationAction, NotificationSettings, NotificationSettingsChange, Status, StatusRequest,
-    Unpair,
+    NotificationAction, NotificationSettings, NotificationSettingsChange, PicturePiece,
+    PictureRequest, Status, StatusRequest, Unpair,
 };
 
 fn of(body: Body) -> Rules {
@@ -95,6 +95,20 @@ fn delivery_rules_table() {
             true,
         ),
         (
+            "picture request",
+            Body::PictureRequest(PictureRequest::default()),
+            300,
+            false,
+            false,
+        ),
+        (
+            "picture piece from the phone",
+            Body::PicturePiece(PicturePiece::default()),
+            300,
+            false,
+            false,
+        ),
+        (
             "hello",
             control(control::Body::Hello(Hello::default())),
             600,
@@ -129,6 +143,8 @@ fn a_pause_stops_everything_but_control() {
         Body::Notification(Notification::default()),
         Body::MessageSync(MessageSync::default()),
         Body::MessageSend(MessageSend::default()),
+        Body::PictureRequest(PictureRequest::default()),
+        Body::PicturePiece(PicturePiece::default()),
         action(notification_action::Action::ReplyText("hi".into())),
     ] {
         assert!(of(body).paused);
@@ -138,4 +154,29 @@ fn a_pause_stops_everything_but_control() {
 #[test]
 fn an_empty_payload_gets_the_defaults() {
     assert_eq!(rules(&Payload { body: None }), DEFAULT);
+}
+
+#[test]
+fn a_picture_sent_from_the_computer_waits_as_long_as_its_text() {
+    let piece = Payload {
+        body: Some(Body::PicturePiece(PicturePiece::default())),
+    };
+    let send = Payload {
+        body: Some(Body::MessageSend(MessageSend::default())),
+    };
+    let r = rules_from_computer(&piece);
+    assert_eq!(r.ttl_s, rules_from_computer(&send).ttl_s);
+    assert_eq!(r.ttl_s, crate::features::messages::SEND_WAIT_S);
+    assert!(r.paused && !r.latest_only && !r.lazy);
+    // Everything else is as the table says
+    let request = Payload {
+        body: Some(Body::PictureRequest(PictureRequest::default())),
+    };
+    assert_eq!(rules_from_computer(&request), rules(&request));
+    assert_eq!(rules_from_computer(&send), rules(&send));
+}
+
+#[test]
+fn pictures_in_messages_are_a_capability_of_every_build() {
+    assert!(CAPABILITIES.contains(&"messages.pictures.v1"));
 }

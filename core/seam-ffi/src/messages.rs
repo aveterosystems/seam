@@ -25,6 +25,11 @@ pub enum LocalText {
     NotSentTooLong,
     /// Not sent: to more than one number; group texts go from the phone.
     NotSentGroup,
+    /// Not sent: its picture is over `PictureLimits.max_send_bytes`.
+    NotSentTooBig,
+    /// Not sent: it has a picture, and the phone can't send pictures (it doesn't speak
+    /// "messages.pictures.v1", or the conversation is a chat app's).
+    NotSentNoPictures,
 }
 
 #[cfg(feature = "computer")]
@@ -37,8 +42,41 @@ impl From<m::Local> for LocalText {
             m::Local::NotSent(m::NotSent::Off) => Self::NotSentOff,
             m::Local::NotSent(m::NotSent::TooLong) => Self::NotSentTooLong,
             m::Local::NotSent(m::NotSent::Group) => Self::NotSentGroup,
+            m::Local::NotSent(m::NotSent::TooBig) => Self::NotSentTooBig,
+            m::Local::NotSent(m::NotSent::NoPictures) => Self::NotSentNoPictures,
         }
     }
+}
+
+#[cfg(feature = "computer")]
+/// Where a whole picture is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum PictureLoad {
+    /// Asked of the phone: a spinner.
+    Loading,
+    /// In memory: `Computer.picture(id)` has it.
+    Ready,
+    /// The phone couldn't send it, or it didn't come in five minutes. Opening it asks again.
+    Failed,
+}
+
+#[cfg(feature = "computer")]
+impl From<m::PictureState> for PictureLoad {
+    fn from(s: m::PictureState) -> Self {
+        match s {
+            m::PictureState::Loading => Self::Loading,
+            m::PictureState::Ready => Self::Ready,
+            m::PictureState::Failed => Self::Failed,
+        }
+    }
+}
+
+#[cfg(feature = "computer")]
+/// A whole picture, in memory only: the app writes it to disk only where the user saves it.
+#[derive(uniffi::Record)]
+pub struct FullPicture {
+    pub mime: String,
+    pub data: Vec<u8>,
 }
 
 #[cfg(feature = "computer")]
@@ -70,9 +108,14 @@ pub struct MessagesView {
     pub threads: Vec<ThreadSummary>,
     pub more: bool,
     pub open: Option<String>,
-    /// The open conversation, oldest first.
+    /// The open conversation, oldest first. A bubble's `message.pictures` carry their
+    /// previews; a picture written here has none, and its id is its client id.
     pub bubbles: Vec<Bubble>,
     pub loading_older: bool,
+    /// Whole pictures opened (and pictures written here), by picture id.
+    pub pictures: std::collections::HashMap<String, PictureLoad>,
+    /// Goes up when the whole pictures in memory change.
+    pub pictures_version: u64,
 }
 
 #[cfg(feature = "computer")]
@@ -102,6 +145,8 @@ impl From<m::View> for MessagesView {
                 })
                 .collect(),
             loading_older: v.loading_older,
+            pictures: v.pictures.into_iter().map(|(k, s)| (k, s.into())).collect(),
+            pictures_version: v.pictures_version,
         }
     }
 }

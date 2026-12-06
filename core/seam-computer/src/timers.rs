@@ -22,6 +22,8 @@ pub enum Due {
     ReconnectEnded,
     /// A text written here waited its hour for the phone (its client id).
     MessageExpired(String),
+    /// An ask for a whole picture had its time (its picture id).
+    PictureOverdue(String),
 }
 
 pub trait Timers: Send + Sync {

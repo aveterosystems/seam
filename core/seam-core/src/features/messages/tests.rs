@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 use super::*;
-use crate::proto::v1::{MessageRequest, MessageSource, TextMessage};
+use crate::proto::v1::{MessagePicture, MessageRequest, MessageSource, TextMessage};
 
 fn thread(id: &str, messages: usize, size: usize) -> MessageThread {
     MessageThread {
@@ -64,16 +64,79 @@ fn a_big_sync_splits_into_pieces_that_each_fit_with_threads_whole_and_in_order()
 }
 
 #[test]
-fn a_thread_too_big_alone_keeps_its_newest_messages_and_says_older_exist() {
+fn a_thread_too_big_for_one_piece_goes_in_several_and_keeps_every_message() {
+    let t = thread("a", 100, 5_000);
     let p = pages(MessageSync {
-        threads: vec![thread("a", 100, 5_000)],
+        threads: vec![thread("before", 1, 10), t.clone(), thread("after", 1, 10)],
         ..Default::default()
     });
-    assert_eq!(p.len(), 1);
-    let t = &p[0].threads[0];
-    assert!(p[0].encoded_len() <= MAX_SYNC_BYTES);
-    assert!(t.older);
-    assert_eq!(t.messages.last().unwrap().id, "a-99", "the newest stays");
+    assert!(p.len() > 1);
+    for piece in &p {
+        assert!(piece.encoded_len() <= MAX_SYNC_BYTES);
+    }
+    let parts: Vec<&MessageThread> = p
+        .iter()
+        .flat_map(|s| s.threads.iter())
+        .filter(|x| x.id == "a")
+        .collect();
+    assert!(parts.len() > 1);
+    for part in &parts {
+        assert_eq!(part.title, t.title, "the same thread fields in each");
+        assert!(!part.older, "nothing was dropped");
+    }
+    let messages: Vec<_> = parts.iter().flat_map(|x| x.messages.clone()).collect();
+    assert_eq!(messages, t.messages, "every message, in order");
+    let ids: Vec<_> = p
+        .iter()
+        .flat_map(|s| s.threads.iter().map(|x| x.id.as_str()))
+        .collect();
+    assert_eq!(ids.first(), Some(&"before"));
+    assert_eq!(ids.last(), Some(&"after"));
+}
+
+#[test]
+fn threads_with_previews_lose_none_of_them_when_they_fit_and_a_message_too_big_alone_loses_only_its_previews()
+ {
+    let picture = |id: &str, preview: usize| MessagePicture {
+        id: id.into(),
+        mime: "image/jpeg".into(),
+        width: 4000,
+        height: 3000,
+        size: 3_000_000,
+        preview: vec![1; preview],
+    };
+    // Thirty messages with a full preview each: several pieces, every preview kept
+    let mut t = thread("a", 30, 10);
+    for (i, m) in t.messages.iter_mut().enumerate() {
+        m.pictures = vec![picture(&i.to_string(), 16_000)];
+    }
+    let p = pages(MessageSync {
+        threads: vec![t.clone()],
+        ..Default::default()
+    });
+    assert!(p.len() > 1);
+    let got: Vec<_> = p
+        .iter()
+        .flat_map(|s| s.threads[0].messages.clone())
+        .collect();
+    assert_eq!(got, t.messages);
+
+    // One message whose previews alone are more than a piece
+    let mut t = thread("b", 2, 10);
+    t.messages[1].pictures = (0..20).map(|i| picture(&i.to_string(), 16_000)).collect();
+    let p = pages(MessageSync {
+        threads: vec![t.clone()],
+        ..Default::default()
+    });
+    let got: Vec<_> = p
+        .iter()
+        .flat_map(|s| s.threads[0].messages.clone())
+        .collect();
+    assert_eq!(got.len(), 2);
+    assert_eq!(got[0], t.messages[0], "the other keeps everything");
+    assert_eq!(got[1].pictures.len(), 20, "the pictures stay, to open");
+    assert!(got[1].pictures.iter().all(|x| x.preview.is_empty()));
+    assert_eq!(got[1].text, t.messages[1].text);
 }
 
 #[test]

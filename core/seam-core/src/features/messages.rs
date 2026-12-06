@@ -6,8 +6,9 @@
 
 use prost::Message;
 
-use crate::proto::v1::{MessageSync, MessageThread};
+use crate::proto::v1::{MessageSync, MessageThread, TextMessage};
 
+pub mod pictures;
 #[cfg(test)]
 mod tests;
 
@@ -30,10 +31,11 @@ pub const MAX_MESSAGES_PER_THREAD: usize = 2_000;
 /// Each piece of a sync, encoded: under the 256 KB padding bucket with room for the envelope.
 pub const MAX_SYNC_BYTES: usize = 200_000;
 
-/// Splits a sync into pieces that each fit [`MAX_SYNC_BYTES`], threads kept whole and in order.
-/// Only the first piece keeps `full` and `source` (so the computer clears once), and only the
-/// last keeps `more`, `removed_threads` and `answers` (so they apply once every thread is in). A
-/// thread too big on its own loses its oldest messages until it fits, and says `older`.
+/// Splits a sync into pieces that each fit [`MAX_SYNC_BYTES`], threads in order. Only the
+/// first piece keeps `full` and `source` (so the computer clears once), and only the last keeps
+/// `more`, `removed_threads` and `answers` (so they apply once every thread is in). A thread too
+/// big for one piece goes in several, each with the same thread fields and some of its messages
+/// in order: the computer merges messages by id. A message too big on its own loses its previews.
 pub fn pages(sync: MessageSync) -> Vec<MessageSync> {
     let MessageSync {
         threads,
@@ -49,8 +51,7 @@ pub fn pages(sync: MessageSync) -> Vec<MessageSync> {
         source,
         ..Default::default()
     };
-    for t in threads {
-        let t = fit(t);
+    for t in threads.into_iter().flat_map(parts) {
         let size = page.encoded_len() + t.encoded_len() + 8; // the field's tag and length
         if size > MAX_SYNC_BYTES && !page.threads.is_empty() {
             out.push(std::mem::take(&mut page));
@@ -66,21 +67,76 @@ pub fn pages(sync: MessageSync) -> Vec<MessageSync> {
     out
 }
 
-/// One thread that fits a piece on its own: its oldest messages go first.
-fn fit(mut t: MessageThread) -> MessageThread {
-    // Room for the rest of the sync around it
-    let limit = MAX_SYNC_BYTES - 2_000;
-    while t.encoded_len() > limit {
-        if t.messages.is_empty() {
-            t.title = t.title.chars().take(200).collect();
-            t.addresses.truncate(20);
-            for a in &mut t.addresses {
-                *a = a.chars().take(64).collect();
-            }
-            break;
-        }
-        t.messages.remove(0);
-        t.older = true;
+/// Room for one thread part, with the rest of the sync around it.
+const PART_LIMIT: usize = MAX_SYNC_BYTES - 2_000;
+
+/// A thread as parts that each fit a piece on their own, its messages in order across them.
+fn parts(t: MessageThread) -> Vec<MessageThread> {
+    if t.encoded_len() <= PART_LIMIT {
+        return vec![t];
     }
-    t
+    let mut bare = MessageThread {
+        messages: Vec::new(),
+        ..t.clone()
+    };
+    fit_fields(&mut bare);
+    let base = bare.encoded_len();
+    let mut out: Vec<MessageThread> = Vec::new();
+    let mut part = bare.clone();
+    let mut size = base;
+    for m in t.messages {
+        let Some(m) = fit_message(m, PART_LIMIT - base) else {
+            continue;
+        };
+        let len = field_len(m.encoded_len());
+        if size + len > PART_LIMIT && !part.messages.is_empty() {
+            out.push(std::mem::replace(&mut part, bare.clone()));
+            size = base;
+        }
+        size += len;
+        part.messages.push(m);
+    }
+    if !part.messages.is_empty() || out.is_empty() {
+        out.push(part);
+    }
+    out
+}
+
+/// A message's size as a field: its tag and length too.
+fn field_len(len: usize) -> usize {
+    1 + prost::encoding::encoded_len_varint(len as u64) + len
+}
+
+/// One message within `room`: its previews go first, then its text is cut; None if even that
+/// won't do (a phone's bug), rather than a sync that can't be sent.
+fn fit_message(mut m: TextMessage, room: usize) -> Option<TextMessage> {
+    if field_len(m.encoded_len()) <= room {
+        return Some(m);
+    }
+    for p in &mut m.pictures {
+        p.preview.clear();
+    }
+    if field_len(m.encoded_len()) <= room {
+        return Some(m);
+    }
+    m.text = m.text.chars().take(MAX_TEXT_IN_SYNC).collect();
+    (field_len(m.encoded_len()) <= room).then_some(m)
+}
+
+/// A message's text in a sync when nothing else made it fit: what the computer keeps of one.
+const MAX_TEXT_IN_SYNC: usize = 10_000;
+
+/// A thread's own fields, cut so the thread fits with room for messages.
+fn fit_fields(t: &mut MessageThread) {
+    if t.encoded_len() <= PART_LIMIT / 2 {
+        return;
+    }
+    t.title = t.title.chars().take(200).collect();
+    t.addresses.truncate(20);
+    for a in &mut t.addresses {
+        *a = a.chars().take(64).collect();
+    }
+    t.app_name = t.app_name.chars().take(200).collect();
+    t.app_id = t.app_id.chars().take(200).collect();
+    t.id = t.id.chars().take(200).collect();
 }

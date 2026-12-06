@@ -19,7 +19,7 @@ impl Core {
         let Some(phone) = self.phone.clone() else {
             return;
         };
-        let rules = catalogue::rules(&payload);
+        let rules = catalogue::rules_from_computer(&payload);
         // Paused on the phone: nothing but control goes, and nothing is kept for later
         if self.paused() && rules.paused {
             return;

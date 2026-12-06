@@ -195,6 +195,7 @@ impl Session {
             Due::ClipboardPoll => self.features.clipboard.poll(&mut self.core).await,
             Due::ReconnectEnded => self.core.end_reconnect(),
             Due::MessageExpired(id) => self.features.messages.expired(&id),
+            Due::PictureOverdue(id) => self.features.messages.picture_overdue(&id),
         }
     }
 
