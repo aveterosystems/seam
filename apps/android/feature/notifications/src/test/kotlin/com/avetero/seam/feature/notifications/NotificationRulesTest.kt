@@ -60,4 +60,20 @@ class NotificationRulesTest {
         assertFalse("once", r.removed("k"))
         assertEquals("and it can come back", Mirror.Full, r.decide(msg))
     }
+
+    @Test fun sr_19_01_whatTheMacWasSentOutlivesARestartButNotThePairing() {
+        var saved = emptyList<String>()
+        val r = NotificationRules("x") { saved = it }
+        r.decide(msg)
+        r.decide(msg.copy(key = "gone"))
+        r.removed("gone")
+        assertEquals(listOf("k"), saved)
+        val again = NotificationRules("x", saved) { saved = it }
+        assertTrue("the Mac may still reply to it", again.mirrored("k"))
+        assertFalse(again.mirrored("gone"))
+        assertEquals("its words weren't kept: a re-post goes again", Mirror.Full, again.decide(msg))
+        again.clear()
+        assertFalse("a new Mac acts on nothing the old one was sent", again.mirrored("k"))
+        assertEquals(emptyList<String>(), saved)
+    }
 }
