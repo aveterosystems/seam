@@ -57,7 +57,7 @@ internal class Wakefulness(
     }
 
     /** After carrying [payload]: a reply window if the Mac may answer it. */
-    fun touchAfter(payload: Payload) = touch(windowFor(payload))
+    fun touchAfter(payload: Payload) = touch(windowFor(payload, now()))
 
     /**
      * Look again when the activity window ends, if it hasn't. A queued copy that can't go yet is
@@ -85,14 +85,23 @@ internal class Wakefulness(
         /** The longest the CPU is ever held awake for an idle check: a minute plus a margin. */
         const val CPU_HOLD_MS = CPU_WAKE_BEFORE_MS + 5_000L
 
-        fun windowFor(payload: Payload): Long = when {
+        /**
+         * A text that arrived in the last [FRESH_MS] the computer can answer: the reply goes at once,
+         * not when the phone next wakes. Not for an answer to the computer's ask (older messages, or
+         * everything), nor a change to an old text (read on the phone, a status): nothing new to answer.
+         */
+        fun windowFor(payload: Payload, now: Long): Long = when {
             payload.hasNotification() && payload.notification.canReply -> REPLY_WINDOW_MS
-            // A new text the computer can answer: the reply goes at once, not when the phone next wakes
-            payload.hasMessageSync() && !payload.messageSync.full && payload.messageSync.threadsList.any { t ->
-                t.reply != ReplyKind.REPLY_KIND_UNSPECIFIED && t.messagesList.lastOrNull()?.outgoing == false
-            } -> REPLY_WINDOW_MS
+            payload.hasMessageSync() && !payload.messageSync.full && !payload.messageSync.hasAnswers() &&
+                payload.messageSync.threadsList.any { t ->
+                    val last = t.messagesList.lastOrNull()
+                    t.reply != ReplyKind.REPLY_KIND_UNSPECIFIED && last != null && !last.outgoing && now - last.at < FRESH_MS
+                } -> REPLY_WINDOW_MS
             else -> IDLE_MS
         }
+
+        /** How recent an incoming text must be to open the reply window. */
+        const val FRESH_MS = 2 * 60_000L
     }
 }
 

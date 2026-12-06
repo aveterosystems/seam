@@ -44,9 +44,12 @@ internal class SmsStore(private val resolver: ContentResolver) {
     fun signatures(limit: Int): Map<Long, String> = query(conversations, arrayOf("_id", "date", "message_count", "read"), null, "date DESC")
         { c -> c.getLong(0) to "${c.getLong(1)}/${c.getInt(2)}/${c.getInt(3)}" }.take(limit).toMap()
 
-    /** An incoming SMS with this text within two minutes of [at]: the default SMS app's notification repeats it. */
-    fun hasIncoming(body: String, at: Long): Boolean = query(
-        Telephony.Sms.Inbox.CONTENT_URI, arrayOf("_id"), "body = ? AND date BETWEEN ? AND ?", null,
+    /**
+     * An SMS with this text within two minutes of [at], received or (for [outgoing]) sent: the default
+     * SMS app's notification repeats it, the owner's own replies included.
+     */
+    fun has(body: String, at: Long, outgoing: Boolean): Boolean = query(
+        if (outgoing) Telephony.Sms.Sent.CONTENT_URI else Telephony.Sms.Inbox.CONTENT_URI, arrayOf("_id"), "body = ? AND date BETWEEN ? AND ?", null,
         arrayOf(body, (at - 120_000).toString(), (at + 120_000).toString()),
     ) { it.getLong(0) }.isNotEmpty()
 
@@ -66,7 +69,8 @@ internal class SmsStore(private val resolver: ContentResolver) {
 
     private fun sms(thread: Long, before: Long, limit: Int): List<StoredText> = query(
         Telephony.Sms.CONTENT_URI, arrayOf("_id", "address", "body", "date", "type", "read", "status"),
-        "thread_id = ?" + if (before > 0) " AND date < ?" else "", "date DESC LIMIT $limit",
+        // Drafts aren't texts: they were never sent
+        "thread_id = ? AND type != ${Telephony.Sms.MESSAGE_TYPE_DRAFT}" + if (before > 0) " AND date < ?" else "", "date DESC LIMIT $limit",
         listOfNotNull(thread.toString(), before.takeIf { it > 0 }?.toString()).toTypedArray(),
     ) { c ->
         val type = c.getInt(4)
@@ -78,7 +82,7 @@ internal class SmsStore(private val resolver: ContentResolver) {
 
     private fun mms(thread: Long, before: Long, limit: Int): List<StoredText> = query(
         Telephony.Mms.CONTENT_URI, arrayOf("_id", "date", "msg_box", "read"),
-        "thread_id = ?" + if (before > 0) " AND date < ?" else "", "date DESC LIMIT $limit",
+        "thread_id = ? AND msg_box != ${Telephony.Mms.MESSAGE_BOX_DRAFTS}" + if (before > 0) " AND date < ?" else "", "date DESC LIMIT $limit",
         listOfNotNull(thread.toString(), before.takeIf { it > 0 }?.let { (it / 1000).toString() }).toTypedArray(),
     ) { c -> listOf(c.getLong(0), c.getLong(1), c.getLong(2), c.getLong(3)) }.map { (id, date, box, read) ->
         val outgoing = box.toInt() != Telephony.Mms.MESSAGE_BOX_INBOX

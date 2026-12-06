@@ -78,4 +78,22 @@ class ChatLogTest {
     @Test fun blankMessagesAreIgnored() {
         assertNull(ChatLog().add(event(ChatMessage("Jo", " ", 1))))
     }
+
+    @Test fun anAppTurnedOffSinceGivesNothingMoreEvenWhatWasKept() {
+        val log = ChatLog()
+        val id = log.add(event(hi))!!
+        val off = { _: String -> false }
+        assertNull(log.thread(id, 0, off))
+        assertEquals(emptyList<Any>(), log.threads({ 0 }, off))
+        assertEquals("still kept on the phone, for when it's On again", 1, log.threads({ 0 }).size)
+    }
+
+    @Test fun aNotificationReusedForAnotherConversationRepliesOnlyToThatOne() {
+        val log = ChatLog()
+        val jo = log.add(event(hi, key = "shared", conversation = "jo"))!!
+        val sam = log.add(event(ChatMessage("Sam", "Hi", 2_000), key = "shared", conversation = "sam"))!!
+        assertEquals("shared", log.replyKey(sam))
+        assertNull("its reply would reach Sam", log.replyKey(jo))
+        assertEquals(ReplyKind.REPLY_KIND_UNSPECIFIED, log.thread(jo, 0)!!.reply)
+    }
 }

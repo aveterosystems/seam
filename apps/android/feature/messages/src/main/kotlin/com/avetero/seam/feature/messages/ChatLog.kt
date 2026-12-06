@@ -48,6 +48,9 @@ class ChatLog(private val maxThreads: Int = 50, private val maxMessages: Int = 2
         val c = chat ?: Chat(e).also { chats[id] = it }
         var changed = chat == null || c.meta.canReply != e.canReply || c.meta.key != e.key || c.meta.title != e.title
         c.meta = e
+        // An app that reuses one notification for several conversations: its reply now answers this
+        // one, so no other conversation may reply through it
+        for ((other, o) in chats) if (other != id && o.meta.key == e.key && o.meta.canReply) o.meta = o.meta.copy(canReply = false)
         for (m in fresh) {
             val mid = "n:${m.at}:${Integer.toHexString((m.from + "\u0000" + m.text).hashCode())}"
             if (c.messages.any { it.id == mid }) continue
@@ -87,9 +90,11 @@ class ChatLog(private val maxThreads: Int = 50, private val maxMessages: Int = 2
 
     fun has(threadId: String) = threadId in chats
 
-    fun thread(id: String, readThrough: Long): MessageThread? {
+    /** Null for an app that [shares] no longer allows (turned Off or Sender only since): what was kept stays here. */
+    fun thread(id: String, readThrough: Long, shares: (String) -> Boolean = { true }): MessageThread? {
         val c = chats[id] ?: return null
         val m = c.meta
+        if (!shares(m.appId)) return null
         return MessageThread.newBuilder()
             .setId(id)
             .setTitle(m.title)
@@ -103,7 +108,8 @@ class ChatLog(private val maxThreads: Int = 50, private val maxMessages: Int = 2
             .build()
     }
 
-    fun threads(readThrough: (String) -> Long): List<MessageThread> = chats.keys.mapNotNull { thread(it, readThrough(it)) }
+    fun threads(readThrough: (String) -> Long, shares: (String) -> Boolean = { true }): List<MessageThread> =
+        chats.keys.mapNotNull { thread(it, readThrough(it), shares) }
 
     fun clear() = chats.clear()
 

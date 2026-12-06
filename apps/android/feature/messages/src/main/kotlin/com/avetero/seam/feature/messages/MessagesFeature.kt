@@ -13,7 +13,9 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Telephony
 import android.service.notification.StatusBarNotification
+import android.net.Uri
 import android.telephony.SmsManager
+import android.telephony.SmsMessage
 import com.avetero.seam.crypto.messageLimits
 import com.avetero.seam.crypto.messageSyncPages
 import com.avetero.seam.feature.notifications.ChatSink
@@ -29,6 +31,7 @@ import com.avetero.seam.protocol.v1.SendStatus
 import com.avetero.seam.session.Feature
 import com.avetero.seam.session.SessionApi
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Messages, the phone's side: its conversations for the computer (the SMS store in the full build
@@ -58,6 +61,7 @@ class MessagesFeature(
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, SentText>) = size > MAX_SENT
     }
     private val partsDone = HashMap<String, Int>()
+    private val requestCodes = AtomicInteger((System.currentTimeMillis() and 0xFFFFFF).toInt())
     private val names = HashMap<String, String?>()
     /** Each SMS conversation's newest date, count and read state, as last sent. */
     private var signatures: Map<Long, String> = emptyMap()
@@ -91,13 +95,13 @@ class MessagesFeature(
         worker.execute {
             // The default SMS app repeats texts Seam already reads from the store: those stay SMS
             val smsApp = source().sms && event.appId == Telephony.Sms.getDefaultSmsPackage(app)
-            val id = chats.add(event) { m -> smsApp && !m.outgoing && store.hasIncoming(m.text, m.at) } ?: return@execute
-            changed(chats.thread(id, readThrough(id)))
+            val id = chats.add(event) { m -> smsApp && store.has(m.text, m.at, m.outgoing) } ?: return@execute
+            changed(chats.thread(id, readThrough(id), notifications::sharesChats))
         }
     }
 
     override fun removed(key: String) {
-        worker.execute { chats.removed(key)?.let { changed(chats.thread(it, readThrough(it))) } }
+        worker.execute { chats.removed(key)?.let { changed(chats.thread(it, readThrough(it), notifications::sharesChats)) } }
     }
 
     // MARK: Requests
@@ -108,7 +112,8 @@ class MessagesFeature(
         val thread = if (sms != null && source().sms) {
             store.thread(sms, r.before, limits.messagesPerPage.toInt())?.let { smsThread(it) }
         } else {
-            chats.thread(r.threadId, readThrough(r.threadId))
+            // An app turned Off or Sender only since gives nothing more, even what was kept
+            chats.thread(r.threadId, readThrough(r.threadId), notifications::sharesChats)
         }
         push(MessageSync.newBuilder().apply { thread?.let { addThreads(it) } }.setAnswers(r).build())
     }
@@ -120,7 +125,7 @@ class MessagesFeature(
         names.clear()
         val (stored, more) = if (source.sms) store.threads(limits.threadsPerSync.toInt(), limits.messagesPerPage.toInt()) else emptyList<StoredThread>() to false
         if (source.sms) signatures = store.signatures(limits.threadsPerSync.toInt())
-        push(Threads.full(stored.map(::smsThread), chats.threads(::readThrough), more, source))
+        push(Threads.full(stored.map(::smsThread), chats.threads(::readThrough, notifications::sharesChats), more, source))
     }
 
     /** The SMS store changed: what's new goes to the computer as a change. */
@@ -151,6 +156,8 @@ class MessagesFeature(
     // MARK: Sending
 
     private fun send(s: MessageSend) {
+        // Sent again (a Retry, or a resend after a lost ack): only a text that failed goes again
+        sent[s.clientId]?.let { if (it.status != SendStatus.SEND_STATUS_FAILED) return resend(it.threadId) }
         val text = s.text.trim()
         if (s.threadId.startsWith("app:")) return sendChat(s.threadId, s.clientId, text)
         val source = source()
@@ -158,15 +165,17 @@ class MessagesFeature(
         val thread = existing ?: s.addressesList.singleOrNull()?.let { runCatching { Telephony.Threads.getOrCreateThreadId(app, it) }.getOrNull() }
             ?: return // a group, or nowhere to put it: the computer says Not sent when its hour is up
         val address = (if (existing != null) store.addresses(thread) else s.addressesList).singleOrNull()
-        val ok = source.canSendSms && address != null && text.isNotEmpty() && text.length <= limits.maxText.toInt()
+        val ok = source.canSendSms && address != null && text.isNotEmpty() && text.codePointCount(0, text.length) <= limits.maxText.toInt()
         sent[s.clientId] = SentText(s.clientId, thread, address.orEmpty(), text, System.currentTimeMillis(),
             if (ok) SendStatus.SEND_STATUS_SENDING else SendStatus.SEND_STATUS_FAILED)
         if (ok) runCatching {
             val sms = app.getSystemService(SmsManager::class.java)
             val parts = sms.divideMessage(text)
             fun intents(action: String) = ArrayList(parts.indices.map { i ->
-                val intent = Intent(action).setPackage(app.packageName).putExtra(CLIENT_ID, s.clientId).putExtra(PARTS, parts.size)
-                PendingIntent.getBroadcast(app, (s.clientId + action + i).hashCode(), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_ONE_SHOT)
+                // The data makes each one distinct: two texts never share a PendingIntent, whatever their codes
+                val intent = Intent(action, Uri.parse("seam-text://${s.clientId}/$i")).setPackage(app.packageName)
+                    .putExtra(CLIENT_ID, s.clientId).putExtra(PARTS, parts.size)
+                PendingIntent.getBroadcast(app, requestCodes.incrementAndGet(), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_ONE_SHOT)
             })
             sms.sendMultipartTextMessage(address, null, parts, intents(ACTION_SENT), intents(ACTION_DELIVERED))
         }.onFailure { setStatus(s.clientId, SendStatus.SEND_STATUS_FAILED) }
@@ -181,7 +190,7 @@ class MessagesFeature(
             worker.execute {
                 if (!chats.has(threadId)) return@execute
                 chats.sent(threadId, clientId, text, System.currentTimeMillis(), ok)
-                changed(chats.thread(threadId, readThrough(threadId)))
+                changed(chats.thread(threadId, readThrough(threadId), notifications::sharesChats))
             }
         }
     }
@@ -190,11 +199,14 @@ class MessagesFeature(
         override fun onReceive(context: Context, intent: Intent) {
             val id = intent.getStringExtra(CLIENT_ID) ?: return
             val parts = intent.getIntExtra(PARTS, 1)
-            val ok = resultCode == android.app.Activity.RESULT_OK
             val delivered = intent.action == ACTION_DELIVERED
+            val ok = if (delivered) deliveredOk(intent) ?: return else resultCode == android.app.Activity.RESULT_OK
             worker.execute {
                 val key = "${intent.action}/$id"
-                if (!ok) return@execute setStatus(id, SendStatus.SEND_STATUS_FAILED)
+                if (!ok) {
+                    partsDone.keys.removeAll { it.endsWith("/$id") } // a retry counts its parts afresh
+                    return@execute setStatus(id, SendStatus.SEND_STATUS_FAILED)
+                }
                 val done = (partsDone[key] ?: 0) + 1
                 partsDone[key] = done
                 if (done < parts) return@execute
@@ -203,6 +215,25 @@ class MessagesFeature(
             }
         }
     }
+
+    /**
+     * A delivery report's own status, not the broadcast's result: true delivered, false failed,
+     * null still trying (a temporary error; another report follows). GSM's TP-Status: below 0x20
+     * done, 0x20-0x3F still trying, 0x40 and up failed. A CDMA report has no such status here.
+     */
+    private fun deliveredOk(intent: Intent): Boolean? {
+        val pdu = intent.getByteArrayExtra("pdu") ?: return resultOk()
+        val format = intent.getStringExtra("format") ?: return resultOk()
+        if (format != SmsMessage.FORMAT_3GPP) return resultOk()
+        val status = runCatching { SmsMessage.createFromPdu(pdu, format)?.status }.getOrNull() ?: return resultOk()
+        return when {
+            status < 0x20 -> true
+            status < 0x40 -> null
+            else -> false
+        }
+    }
+
+    private fun resultOk(): Boolean = statusReceiver.resultCode == android.app.Activity.RESULT_OK
 
     private fun setStatus(clientId: String, status: SendStatus) {
         val s = sent[clientId] ?: return
@@ -265,7 +296,8 @@ class MessagesFeature(
     init {
         notifications.chats = this
         val filter = IntentFilter().apply { addAction(ACTION_SENT); addAction(ACTION_DELIVERED) }
-        app.registerReceiver(statusReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        // Not exported from Android 13; before it, only holders of Seam's signature permission may send
+        app.registerReceiver(statusReceiver, filter, "${app.packageName}.permission.MESSAGE_STATUS", null, Context.RECEIVER_NOT_EXPORTED)
         observe()
     }
 

@@ -66,5 +66,6 @@ class NotificationPrefsTest {
         assertFalse("an app it doesn't list", p.sharesChats("new", now = 0))
         assertFalse("notifications off", p.copy(enabled = false).sharesChats("on", now = 0))
         assertFalse("paused", p.copy(pausedUntil = 100).sharesChats("on", now = 50))
+        assertFalse("a notification the app marks secret", p.sharesChats("on", now = 0, secret = true))
     }
 }

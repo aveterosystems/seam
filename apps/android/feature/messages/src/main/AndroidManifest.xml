@@ -1,3 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The SMS permissions are the full flavour's (app/src/full): the Play build has no SMS -->
-<manifest />
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Only Seam itself may report a text's Sent or Delivered: before Android 13 a receiver
+         registered at run time is open to every app, so it takes this permission instead -->
+    <permission
+        android:name="${applicationId}.permission.MESSAGE_STATUS"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="${applicationId}.permission.MESSAGE_STATUS" />
+</manifest>

@@ -101,7 +101,8 @@ class NotificationsFeature(context: Context, private val session: SessionApi) : 
 
     internal fun posted(sbn: StatusBarNotification, rankingMap: RankingMap) {
         val n = sbn.notification
-        if (store.state.value.sharesChats(sbn.packageName, System.currentTimeMillis())) {
+        // A notification the app marks secret shows only its sender when mirrored: its words never become a chat
+        if (store.state.value.sharesChats(sbn.packageName, System.currentTimeMillis(), secret = n.visibility == Notification.VISIBILITY_SECRET)) {
             chats?.posted(sbn, label(sbn.packageName), replyAction(n) != null)
         }
         val extras = n.extras
@@ -232,6 +233,9 @@ class NotificationsFeature(context: Context, private val session: SessionApi) : 
      * Messages' reply through a chat's notification: only while it's up, from an app still On, and
      * only through its own reply action. False when it couldn't go. Main thread.
      */
+    /** Whether Messages may share this app's chats now: it's On, and notifications aren't off or paused. */
+    fun sharesChats(app: String): Boolean = store.state.value.sharesChats(app, System.currentTimeMillis())
+
     fun replyTo(key: String, text: String): Boolean {
         val sbn = runCatching { MirrorService.active?.getActiveNotifications(arrayOf(key)) }.getOrNull()?.firstOrNull() ?: return false
         if (!store.state.value.sharesChats(sbn.packageName, System.currentTimeMillis())) return false
