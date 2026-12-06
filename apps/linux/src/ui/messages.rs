@@ -7,17 +7,21 @@
 pub mod composer;
 pub mod new;
 pub mod thread;
+pub mod viewer;
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use adw::prelude::*;
 use gtk::glib;
-use seam_computer::features::messages::{Command, Summary};
+use seam_computer::features::messages::{Command, OutgoingPicture, Summary};
 
 use crate::app::Controller;
 use crate::model::SystemTime;
-use crate::model::messages::{self as looks, AvatarLook, Composer, Opening, RowLook, Screen};
+use crate::model::messages::pictures::Prepared;
+use crate::model::messages::{
+    self as looks, AvatarLook, Composer, Item, Opening, PictureLook, RowLook, Screen,
+};
 use crate::ui::widgets::status_page;
 
 pub struct Page {
@@ -55,6 +59,8 @@ pub struct Page {
     quiet: Cell<bool>,
     /// The window is phone-narrow (one column all the way out).
     narrow: Cell<bool>,
+    /// A picture open whole.
+    viewer: RefCell<Option<Rc<viewer::Viewer>>>,
     controller: std::rc::Weak<Controller>,
 }
 
@@ -137,7 +143,7 @@ impl Page {
 
         // The conversation, New Message, or neither chosen yet
         let thread = thread::Thread::new();
-        let composer = composer::Composer::new();
+        let composer = composer::Composer::new(c);
         let new = new::NewMessage::new(c);
         let none = adw::StatusPage::builder()
             .title("No Conversation Selected")
@@ -223,8 +229,10 @@ impl Page {
             active: Cell::new(false),
             quiet: Cell::new(false),
             narrow: Cell::new(false),
+            viewer: RefCell::default(),
             controller: Rc::downgrade(c),
         });
+        page.accept_drops(&thread_view);
         page.connect(c);
         page
     }
@@ -329,10 +337,26 @@ impl Page {
             }
         });
         let weak = Rc::downgrade(self);
-        self.composer.connect_send(move |text| {
+        self.composer.connect_send(move |text, picture| {
             if let Some(p) = weak.upgrade() {
-                p.send(text);
+                p.send(text, picture);
             }
+        });
+        let weak = Rc::downgrade(self);
+        self.thread.connect_picture(move |look, drawn| {
+            if let Some(p) = weak.upgrade() {
+                p.open_picture(look, drawn);
+            }
+        });
+        // A bubble's picture: the phone's preview, or one written here from its own bytes
+        let weak = Rc::downgrade(self);
+        self.thread.set_draw(move |look| {
+            if !look.preview.is_empty() {
+                return crate::os::pictures::texture(&look.preview);
+            }
+            let c = weak.upgrade()?.controller.upgrade()?;
+            let whole = look.from_here.then(|| c.picture(&look.id)).flatten()?;
+            crate::os::pictures::texture(&whole.data)
         });
         let weak = Rc::downgrade(self);
         self.thread.connect_act(move |act| {
@@ -450,10 +474,116 @@ impl Page {
         self.new.focus();
     }
 
-    fn send(&self, text: String) {
+    /// Pictures dropped anywhere on the conversation go into the composer's chip.
+    fn accept_drops(self: &Rc<Self>, area: &impl IsA<gtk::Widget>) {
+        let drop = gtk::DropTarget::new(glib::Type::INVALID, gtk::gdk::DragAction::COPY);
+        drop.set_types(&[
+            gtk::gdk::FileList::static_type(),
+            gtk::gdk::Texture::static_type(),
+        ]);
+        let weak = Rc::downgrade(self);
+        // Where no picture can go (a chat app's reply, a closed composer) nothing is taken
+        drop.connect_accept(move |_, _| {
+            weak.upgrade().is_some_and(|p| {
+                p.composer.can_attach()
+                    && p.composer.widget.is_visible()
+                    && p.composer.widget.visible_child_name().as_deref() == Some("field")
+            })
+        });
+        let weak = Rc::downgrade(self);
+        drop.connect_drop(move |_, value, _, _| {
+            let Some(p) = weak.upgrade() else {
+                return false;
+            };
+            if let Ok(files) = value.get::<gtk::gdk::FileList>() {
+                match files.files().into_iter().next() {
+                    Some(f) => p.composer.attach_file(f),
+                    None => return false,
+                }
+            } else if let Ok(t) = value.get::<gtk::gdk::Texture>() {
+                p.composer.attach_texture(&t);
+            } else {
+                return false;
+            }
+            p.composer.focus();
+            true
+        });
+        area.as_ref().add_css_class("picture-drop");
+        area.as_ref().add_controller(drop);
+    }
+
+    /// Opens a picture whole: the viewer opens at once, and the phone is asked for it unless
+    /// it's here already.
+    fn open_picture(self: &Rc<Self>, look: &PictureLook, drawn: Option<gtk::gdk::Texture>) {
         let Some(c) = self.controller.upgrade() else {
             return;
         };
+        let Some(thread_id) = self.opening.borrow().wanted().map(str::to_string) else {
+            return;
+        };
+        let time = c
+            .model()
+            .message_items(crate::ui::now_ms(), &SystemTime)
+            .into_iter()
+            .find_map(|i| match i {
+                Item::Bubble(b) if b.pictures.iter().any(|p| p.id == look.id) => Some(b.time),
+                _ => None,
+            })
+            .unwrap_or_default();
+        let v = viewer::Viewer::new(&c, &thread_id, look, &time, drawn);
+        if c.model().full_picture(&look.id) != looks::pictures::Full::Ready && !look.from_here {
+            v.ask();
+        }
+        let weak = Rc::downgrade(self);
+        v.dialog.connect_closed(move |_| {
+            if let Some(p) = weak.upgrade() {
+                p.viewer.borrow_mut().take();
+            }
+        });
+        v.dialog.present(Some(&self.widget));
+        *self.viewer.borrow_mut() = Some(v);
+    }
+
+    /// Debug screenshots: opens a picture of the conversation showing, by its id.
+    #[cfg(debug_assertions)]
+    pub fn open_picture_by_id(self: &Rc<Self>, id: &str) {
+        if let Some((look, drawn)) = self.thread.find_picture(id) {
+            self.open_picture(&look, drawn);
+        }
+    }
+
+    /// Debug screenshots: a made-up picture in the composer, with a few words.
+    #[cfg(debug_assertions)]
+    pub fn attach_demo(&self, words: &str) {
+        self.composer
+            .attach_bytes(crate::demo::picture_file(crate::demo::Scene::Lake));
+        self.composer.set_text(words);
+    }
+
+    fn send(&self, text: String, picture: Option<Prepared>) {
+        let Some(c) = self.controller.upgrade() else {
+            return;
+        };
+        // Words alone, or a picture with or without them
+        let command =
+            |thread_id: Option<String>, addresses: Vec<String>, text: String| match &picture {
+                Some(p) => Command::SendPicture {
+                    thread_id,
+                    addresses,
+                    text,
+                    picture: OutgoingPicture {
+                        data: p.data.clone(),
+                        mime: "image/jpeg".into(),
+                        width: p.width,
+                        height: p.height,
+                    },
+                },
+                None => Command::Send {
+                    thread_id,
+                    addresses,
+                    text,
+                },
+            };
         if self.new_mode.get() {
             let Some(number) = self.new.recipient() else {
                 return;
@@ -465,22 +595,14 @@ impl Page {
             match existing {
                 Some(id) => {
                     self.open(&id);
-                    c.messages(Command::Send {
-                        thread_id: Some(id),
-                        addresses: Vec::new(),
-                        text,
-                    });
+                    c.messages(command(Some(id), Vec::new(), text));
                 }
                 None => {
                     // The core opens the conversation it starts, and follows it once it syncs back
                     let stale = c.model().messages.open.clone();
                     self.opening.borrow_mut().start(stale);
                     c.messages(Command::Open(None));
-                    c.messages(Command::Send {
-                        thread_id: None,
-                        addresses,
-                        text,
-                    });
+                    c.messages(command(None, addresses, text));
                 }
             }
             self.composer.clear();
@@ -499,11 +621,7 @@ impl Page {
             .find(|s| s.thread.id == id)
             .map(|s| s.thread.addresses.clone());
         let Some(addresses) = addresses else { return };
-        c.messages(Command::Send {
-            thread_id: Some(id),
-            addresses,
-            text,
-        });
+        c.messages(command(Some(id), addresses, text));
         self.composer.clear();
     }
 
@@ -642,6 +760,7 @@ impl Page {
                 "Text message · sent from your phone's number"
             });
             self.composer.show_field("Text message");
+            self.composer.set_can_attach(m.can_attach(None));
             self.composer.widget.set_visible(true);
             self.new.render(&m);
         } else if let Some(t) = thread {
@@ -660,6 +779,7 @@ impl Page {
             } else {
                 looks::thread_line(&t, &m.phone_name(false))
             });
+            self.composer.set_can_attach(m.can_attach(Some(&t)));
             match m.composer(&t) {
                 Composer::Field { placeholder } => self.composer.show_field(&if paused {
                     format!("Paused on {}", m.phone_name(false))
@@ -689,6 +809,21 @@ impl Page {
             self.title.set_subtitle("");
             self.composer.widget.set_visible(false);
             self.thread.reset();
+        }
+        // The picture open whole follows the core; it closes with its conversation
+        let viewer = self.viewer.borrow().clone();
+        if let Some(v) = viewer {
+            let still_here = m
+                .messages
+                .bubbles
+                .iter()
+                .any(|b| b.message.pictures.iter().any(|p| p.id == v.picture_id()));
+            drop(m);
+            if still_here {
+                v.update(c);
+            } else {
+                v.dialog.close();
+            }
         }
     }
 }

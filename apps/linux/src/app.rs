@@ -39,6 +39,9 @@ pub enum Msg {
     /// Debug: a Messages command for the demo, played as late as the core would apply it.
     #[cfg(debug_assertions)]
     DemoMessages(messages::Command),
+    /// Debug: a whole picture the demo was asked for has come.
+    #[cfg(debug_assertions)]
+    DemoPicture(String),
 }
 
 // A copy's text never prints (rule 6)
@@ -55,6 +58,8 @@ impl std::fmt::Debug for Msg {
             Msg::ClipboardDoor(d) => f.debug_tuple("ClipboardDoor").field(d).finish(),
             #[cfg(debug_assertions)]
             Msg::DemoMessages(c) => f.debug_tuple("DemoMessages").field(c).finish(),
+            #[cfg(debug_assertions)]
+            Msg::DemoPicture(_) => f.write_str("DemoPicture(..)"),
         }
     }
 }
@@ -285,8 +290,24 @@ impl Controller {
             }
             #[cfg(debug_assertions)]
             Msg::DemoMessages(command) => {
+                // A whole picture takes a moment to come from the "phone"
+                if let messages::Command::OpenPicture { picture_id, .. } = &command {
+                    let (tx, id) = (self.tx.clone(), picture_id.clone());
+                    glib::timeout_add_local_once(
+                        std::time::Duration::from_millis(1200),
+                        move || {
+                            let _ = tx.send_blocking(Msg::DemoPicture(id));
+                        },
+                    );
+                }
                 let changed = crate::demo::messages(&mut self.model.borrow_mut(), command);
                 if changed {
+                    self.notify();
+                }
+            }
+            #[cfg(debug_assertions)]
+            Msg::DemoPicture(id) => {
+                if crate::demo::picture_arrives(&mut self.model.borrow_mut(), &id) {
                     self.notify();
                 }
             }
@@ -548,6 +569,15 @@ impl Controller {
             return;
         }
         self.feature(Command::Messages(command));
+    }
+
+    /// A whole picture, when the view says it's ready: from the phone, or written here.
+    pub fn picture(&self, id: &str) -> Option<messages::FullPicture> {
+        #[cfg(debug_assertions)]
+        if self.demo.get() {
+            return crate::demo::picture(id);
+        }
+        self.computer.borrow().as_ref()?.picture(id)
     }
 
     pub fn ask_phone_status(&self) {

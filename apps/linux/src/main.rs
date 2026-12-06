@@ -69,7 +69,7 @@ fn main() -> glib::ExitCode {
         actions(app, &c, &w);
         c.start();
         tray::start(&c);
-        // Debug screenshots: SEAM_OPEN=messages[:<thread id>[+new]|:new[=<to>]|:search=<words>] | clipboard | prefs:<page> | setup | phone-setup opens that at launch
+        // Debug screenshots: SEAM_OPEN=messages[:<thread id>[+new|+picture=<id>|+attach[=<words>]]|:new[=<to>]|:search=<words>] | clipboard | prefs:<page> | setup | phone-setup opens that at launch
         #[cfg(debug_assertions)]
         if let Ok(what) = std::env::var("SEAM_OPEN") {
             let (app, w) = (app.clone(), w.clone());
@@ -84,6 +84,21 @@ fn main() -> glib::ExitCode {
                 }
                 Some(("messages", search)) if search.starts_with("search=") => {
                     w.search_messages(&search["search=".len()..])
+                }
+                // A conversation, then a picture in it opened whole, or one in its composer
+                Some(("messages", then)) if then.contains("+picture=") => {
+                    let (id, picture) = then.split_once("+picture=").unwrap_or_default();
+                    w.open_conversation(id);
+                    let (w, picture) = (w.clone(), picture.to_string());
+                    glib::timeout_add_local_once(
+                        std::time::Duration::from_millis(400),
+                        move || w.open_picture(&picture),
+                    );
+                }
+                Some(("messages", then)) if then.contains("+attach") => {
+                    let (id, words) = then.split_once("+attach").unwrap_or_default();
+                    w.open_conversation(id);
+                    w.attach_demo(words.trim_start_matches('='));
                 }
                 // A conversation, then New Message before the core has caught up
                 Some(("messages", then_new)) if then_new.ends_with("+new") => {

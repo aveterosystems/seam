@@ -529,6 +529,18 @@ impl Window {
         self.messages.fill_to(to);
     }
 
+    /// Opens a picture of the conversation showing, whole (debug screenshots).
+    #[cfg(debug_assertions)]
+    pub fn open_picture(&self, id: &str) {
+        self.messages.open_picture_by_id(id);
+    }
+
+    /// A made-up picture in the composer (debug screenshots).
+    #[cfg(debug_assertions)]
+    pub fn attach_demo(&self, words: &str) {
+        self.messages.attach_demo(words);
+    }
+
     /// Searches Messages' list (debug screenshots).
     pub fn search_messages(&self, words: &str) {
         self.show_page("messages");

@@ -14,7 +14,9 @@ use super::{Empty, Model, Page};
 pub use seam_core::features::messages::CAPABILITY;
 
 mod opening;
+pub mod pictures;
 pub use opening::Opening;
+pub use pictures::PictureLook;
 
 /// A clock that also names weekdays, for "Monday" in the list and between bubbles.
 pub trait Calendar: TimeWords {
@@ -112,11 +114,17 @@ pub struct BubbleLook {
     /// The message's id (a text written here: its client id).
     pub id: String,
     pub text: String,
-    /// "Photo" when the message had one (attachments themselves aren't sent).
+    /// "Photo" when the message had one the phone couldn't show (or a video, a file).
     pub attachment: Option<String>,
+    /// Under that: where to see it ("Open it on Pixel 9").
+    pub attachment_hint: Option<String>,
+    /// The pictures it carries, drawn above its words.
+    pub pictures: Vec<PictureLook>,
     pub outgoing: bool,
     /// Who sent it, over the first of their run in a group.
     pub sender: Option<String>,
+    /// Who sent it in a group, on every bubble (for what screen readers hear).
+    pub sender_name: Option<String>,
     /// The last of a run from one side: the bubble's corner points to its side.
     pub last_in_run: bool,
     /// The clock time, for the tooltip.
@@ -239,6 +247,40 @@ impl Model {
         source_note(self.messages.source.as_ref()?)
     }
 
+    /// The composer offers a picture: the phone sends pictures, and this is a text conversation
+    /// with one number (None: New Message, which is to one number). A chat app's reply takes
+    /// words only, and a group text goes from the phone.
+    pub fn can_attach(&self, t: Option<&MessageThread>) -> bool {
+        let phone_can = self
+            .phone_capabilities
+            .iter()
+            .any(|c| c == pictures::CAPABILITY)
+            && self.can_start_conversation();
+        phone_can
+            && t.is_none_or(|t| {
+                t.reply() == ReplyKind::Sms && t.app_id.is_empty() && t.addresses.len() <= 1
+            })
+    }
+
+    /// Where a whole picture is: asked for, here, or it couldn't come.
+    pub fn full_picture(&self, id: &str) -> pictures::Full {
+        pictures::full(self.messages.pictures.get(id).copied())
+    }
+
+    /// Why a whole picture didn't come, and what to do.
+    pub fn picture_failed_words(&self, now_ms: i64) -> (String, String) {
+        let name = self.phone_name(false);
+        let look = self.link(now_ms);
+        let detail = if look.kind == seam_looks::LinkKind::Paused {
+            format!("Seam is paused on {name}. Resume it there, then try again.")
+        } else if !look.connected {
+            format!("{name} isn't connected. Try again once it's back.")
+        } else {
+            format!("{name} didn't send it in time. It may no longer be on the phone.")
+        };
+        ("Couldn't Get This Picture".into(), detail)
+    }
+
     /// New Message needs the phone to send texts.
     pub fn can_start_conversation(&self) -> bool {
         self.messages.source.is_some_and(|s| s.can_send_sms)
@@ -318,11 +360,22 @@ impl Model {
                 Item::Note(format!("Earlier messages are in {} on {phone}", app_or(t))),
             );
         }
+        let title = self
+            .open_thread()
+            .filter(|t| !t.group)
+            .map(|t| t.title.clone())
+            .unwrap_or_default();
         for i in &mut out {
-            if let Item::Bubble(b) = i
-                && let Some(a) = &mut b.attachment
-            {
-                *a = format!("{a} · on {phone}");
+            if let Item::Bubble(b) = i {
+                if b.attachment.is_some() {
+                    b.attachment_hint = Some(format!("Open it on {phone}"));
+                }
+                // "Photo from Sam": the sender in a group, the conversation's name otherwise
+                let from = b.sender_name.clone().unwrap_or_else(|| title.clone());
+                let count = b.pictures.len();
+                for (n, p) in b.pictures.iter_mut().enumerate() {
+                    p.label = pictures::label(b.outgoing, &from, n, count);
+                }
             }
         }
         // Still paused, Retry would only stop again: it comes back once Seam is resumed
@@ -447,6 +500,7 @@ pub fn preview(m: &TextMessage) -> String {
     let what = match (text.is_empty(), m.attachment.is_empty()) {
         (false, _) => text,
         (true, false) => m.attachment.clone(),
+        (true, true) if !m.pictures.is_empty() => "Photo".into(),
         (true, true) => String::new(),
     };
     if m.outgoing && !what.is_empty() {
@@ -568,10 +622,31 @@ pub fn items(bubbles: &[Bubble], group: bool, now_ms: i64, time: &dyn Calendar) 
             None if Some(i) == last_synced_outgoing => sent_status(m.status()),
             None => None,
         };
+        // The phone names a picture's kind too, for computers older than pictures: shown, the
+        // picture says it
+        let shown_pictures = !m.pictures.is_empty();
+        let attachment = (!m.attachment.is_empty() && !(shown_pictures && m.attachment == "Photo"))
+            .then(|| m.attachment.clone());
         out.push(Item::Bubble(Box::new(BubbleLook {
             id: m.id.clone(),
             text: m.text.clone(),
-            attachment: (!m.attachment.is_empty()).then(|| m.attachment.clone()),
+            attachment,
+            attachment_hint: None,
+            pictures: m
+                .pictures
+                .iter()
+                .map(|p| PictureLook {
+                    id: p.id.clone(),
+                    message_id: m.id.clone(),
+                    width: p.width,
+                    height: p.height,
+                    preview: p.preview.clone(),
+                    // Written here and not synced back yet: its bytes are here, keyed by its client id
+                    from_here: !m.client_id.is_empty() && p.id == m.client_id,
+                    label: String::new(),
+                })
+                .collect(),
+            sender_name: (group && !m.outgoing && !m.from.is_empty()).then(|| m.from.clone()),
             outgoing: m.outgoing,
             sender: (group && !m.outgoing && starts_run && !m.from.is_empty())
                 .then(|| m.from.clone()),
