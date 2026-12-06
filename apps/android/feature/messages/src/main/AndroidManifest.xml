@@ -7,4 +7,13 @@
         android:name="${applicationId}.permission.MESSAGE_STATUS"
         android:protectionLevel="signature" />
     <uses-permission android:name="${applicationId}.permission.MESSAGE_STATUS" />
+
+    <application>
+        <!-- A picture sent as an MMS: Android's MMS service reads Seam's PDU from here, by grant only -->
+        <provider
+            android:name="com.avetero.seam.feature.messages.MmsPduProvider"
+            android:authorities="${applicationId}.mms"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+    </application>
 </manifest>

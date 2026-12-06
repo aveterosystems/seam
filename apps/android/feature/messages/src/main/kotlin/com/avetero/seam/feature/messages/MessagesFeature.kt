@@ -16,6 +16,7 @@ import android.service.notification.StatusBarNotification
 import android.net.Uri
 import android.telephony.SmsManager
 import android.telephony.SmsMessage
+import com.avetero.seam.crypto.PictureOutcome
 import com.avetero.seam.crypto.messageLimits
 import com.avetero.seam.crypto.messageSyncPages
 import com.avetero.seam.feature.notifications.ChatSink
@@ -46,13 +47,17 @@ class MessagesFeature(
     private val smsAvailable: Boolean,
     private val notifications: NotificationsFeature,
 ) : Feature, ChatSink {
-    override val handles = setOf(Payload.BodyCase.MESSAGE_REQUEST, Payload.BodyCase.MESSAGE_SEND, Payload.BodyCase.MESSAGE_READ)
+    override val handles = setOf(
+        Payload.BodyCase.MESSAGE_REQUEST, Payload.BodyCase.MESSAGE_SEND, Payload.BodyCase.MESSAGE_READ,
+        Payload.BodyCase.PICTURE_REQUEST, Payload.BodyCase.PICTURE_PIECE,
+    )
 
     private val app = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "seam-messages") }
     private val store = SmsStore(app.contentResolver)
     private val chats = ChatLog()
+    private val pictures = PhonePictures(app, session, store)
     /** Read marks (thread ids and times only) and whether the computer has asked for conversations. */
     private val prefs = app.getSharedPreferences("messages", Context.MODE_PRIVATE)
     private val limits = messageLimits()
@@ -72,6 +77,9 @@ class MessagesFeature(
             Payload.BodyCase.MESSAGE_REQUEST -> payload.messageRequest.let { worker.execute { request(it) } }
             Payload.BodyCase.MESSAGE_SEND -> payload.messageSend.let { worker.execute { send(it) } }
             Payload.BodyCase.MESSAGE_READ -> payload.messageRead.let { worker.execute { read(it) } }
+            // Paused: no picture is read or kept, and an ask goes unanswered
+            Payload.BodyCase.PICTURE_REQUEST -> payload.pictureRequest.let { worker.execute { if (!pausedNow()) pictures.request(it) } }
+            Payload.BodyCase.PICTURE_PIECE -> payload.picturePiece.toByteArray().let { worker.execute { if (!pausedNow()) piece(it) } }
             else -> Unit
         }
     }
@@ -79,12 +87,24 @@ class MessagesFeature(
     override fun reset() {
         worker.execute {
             chats.clear()
+            pictures.clear()
             sent.clear()
             names.clear()
             signatures = emptyMap()
             prefs.edit().clear().apply()
         }
     }
+
+    /** Seam was paused on the phone: every picture kept here goes. */
+    fun paused() {
+        worker.execute {
+            pictures.clear()
+            chats.dropPictures()
+        }
+    }
+
+    /** Paused now, and nothing of a picture kept from before it. */
+    private fun pausedNow(): Boolean = session.pausedNow().also { if (it) { pictures.clear(); chats.dropPictures() } }
 
     // MARK: Chats
 
@@ -93,6 +113,9 @@ class MessagesFeature(
         if (session.pausedNow()) return
         val event = runCatching { ChatReader.read(sbn, appName, canReply) }.getOrNull() ?: return
         worker.execute {
+            // Read once, now: the app's grant to its pictures can go with the notification
+            val event = ChatPictures.load(app, event)
+            for (m in event.messages) m.picture?.let { pictures.cache.put(it.id, it.full, it.mime) }
             // The default SMS app repeats texts Seam already reads from the store: those stay SMS
             val smsApp = source().sms && event.appId == Telephony.Sms.getDefaultSmsPackage(app)
             val id = chats.add(event) { m -> smsApp && store.has(m.text, m.at, m.outgoing) } ?: return@execute
@@ -159,16 +182,23 @@ class MessagesFeature(
         // Sent again (a Retry, or a resend after a lost ack): only a text that failed goes again
         sent[s.clientId]?.let { if (it.status != SendStatus.SEND_STATUS_FAILED) return resend(it.threadId) }
         val text = s.text.trim()
-        if (s.threadId.startsWith("app:")) return sendChat(s.threadId, s.clientId, text)
+        // A notification's reply takes words only: a picture can't go that way
+        if (s.threadId.startsWith("app:")) return sendChat(s.threadId, s.clientId, text, picture = s.hasPicture())
         val source = source()
         val existing = Threads.smsId(s.threadId)
         val thread = existing ?: s.addressesList.singleOrNull()?.let { runCatching { Telephony.Threads.getOrCreateThreadId(app, it) }.getOrNull() }
             ?: return // a group, or nowhere to put it: the computer says Not sent when its hour is up
         val address = (if (existing != null) store.addresses(thread) else s.addressesList).singleOrNull()
-        val ok = source.canSendSms && address != null && text.isNotEmpty() && text.codePointCount(0, text.length) <= limits.maxText.toInt()
+        val ok = source.canSendSms && address != null && (text.isNotEmpty() || s.hasPicture()) && text.codePointCount(0, text.length) <= limits.maxText.toInt()
         sent[s.clientId] = SentText(s.clientId, thread, address.orEmpty(), text, System.currentTimeMillis(),
             if (ok) SendStatus.SEND_STATUS_SENDING else SendStatus.SEND_STATUS_FAILED)
-        if (ok) runCatching {
+        if (ok && s.hasPicture()) {
+            when (val o = pictures.meta(s.clientId, s.picture.toByteArray(), address!!, text, System.currentTimeMillis())) {
+                is PictureOutcome.Ready -> sendMms(o, address, text)
+                is PictureOutcome.Waiting -> expireLater()
+                is PictureOutcome.Failed -> setStatus(s.clientId, SendStatus.SEND_STATUS_FAILED)
+            }
+        } else if (ok) runCatching {
             val sms = app.getSystemService(SmsManager::class.java)
             val parts = sms.divideMessage(text)
             fun intents(action: String) = ArrayList(parts.indices.map { i ->
@@ -182,11 +212,41 @@ class MessagesFeature(
         resend(thread)
     }
 
-    /** A reply through the chat's notification, while it's up; Failed when it's gone. */
-    private fun sendChat(threadId: String, clientId: String, text: String) {
+    /** The last piece of a picture the computer is sending came: it goes now. */
+    private fun piece(bytes: ByteArray) {
+        val (ready, to) = pictures.piece(bytes, System.currentTimeMillis()) ?: return
+        sendMms(ready, to.first, to.second)
+    }
+
+    private fun sendMms(ready: PictureOutcome.Ready, address: String, text: String) {
+        val id = ready.clientId
+        val (ok, picture) = pictures.sendMms(id, address, text, ready.data, ready.mime) { pdu ->
+            val intent = Intent(ACTION_MMS_SENT, Uri.parse("seam-mms://$id")).setPackage(app.packageName)
+                .putExtra(CLIENT_ID, id).putExtra(PDU, pdu)
+            PendingIntent.getBroadcast(app, requestCodes.incrementAndGet(), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_ONE_SHOT)
+        }
+        sent[id]?.let { sent[id] = it.copy(picture = picture) }
+        if (!ok) setStatus(id, SendStatus.SEND_STATUS_FAILED) else sent[id]?.let { resend(it.threadId) }
+    }
+
+    /** Sends whose pieces stopped coming are Failed once the core's wait is up. */
+    private val expiry = Runnable {
+        worker.execute {
+            for (id in pictures.expire(System.currentTimeMillis())) setStatus(id, SendStatus.SEND_STATUS_FAILED)
+            if (pictures.anyWaiting) expireLater()
+        }
+    }
+
+    private fun expireLater() {
+        main.removeCallbacks(expiry)
+        main.postDelayed(expiry, EXPIRE_CHECK_MS)
+    }
+
+    /** A reply through the chat's notification, while it's up; Failed when it's gone, or when it carries a picture. */
+    private fun sendChat(threadId: String, clientId: String, text: String, picture: Boolean = false) {
         val key = chats.replyKey(threadId)
         main.post {
-            val ok = key != null && text.isNotEmpty() && notifications.replyTo(key, text)
+            val ok = !picture && key != null && text.isNotEmpty() && notifications.replyTo(key, text)
             worker.execute {
                 if (!chats.has(threadId)) return@execute
                 chats.sent(threadId, clientId, text, System.currentTimeMillis(), ok)
@@ -198,6 +258,7 @@ class MessagesFeature(
     private val statusReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             val id = intent.getStringExtra(CLIENT_ID) ?: return
+            intent.getStringExtra(PDU)?.let { worker.execute { pictures.sentReport(it) } }
             val parts = intent.getIntExtra(PARTS, 1)
             val delivered = intent.action == ACTION_DELIVERED
             val ok = if (delivered) deliveredOk(intent) ?: return else resultCode == android.app.Activity.RESULT_OK
@@ -295,7 +356,7 @@ class MessagesFeature(
     // Last: it hands out the receiver and observer declared above
     init {
         notifications.chats = this
-        val filter = IntentFilter().apply { addAction(ACTION_SENT); addAction(ACTION_DELIVERED) }
+        val filter = IntentFilter().apply { addAction(ACTION_SENT); addAction(ACTION_DELIVERED); addAction(ACTION_MMS_SENT) }
         // Not exported from Android 13; before it, only holders of Seam's signature permission may send
         app.registerReceiver(statusReceiver, filter, "${app.packageName}.permission.MESSAGE_STATUS", null, Context.RECEIVER_NOT_EXPORTED)
         observe()
@@ -304,6 +365,9 @@ class MessagesFeature(
     private companion object {
         const val ACTION_SENT = "com.avetero.seam.messages.SENT"
         const val ACTION_DELIVERED = "com.avetero.seam.messages.DELIVERED"
+        const val ACTION_MMS_SENT = "com.avetero.seam.messages.MMS_SENT"
+        const val PDU = "pdu_file"
+        const val EXPIRE_CHECK_MS = 30_000L
         const val CLIENT_ID = "client_id"
         const val PARTS = "parts"
         const val ASKED = "asked"

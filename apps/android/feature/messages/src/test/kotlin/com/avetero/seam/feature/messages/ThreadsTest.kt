@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.avetero.seam.feature.messages
 
+import com.avetero.seam.protocol.v1.MessagePicture
 import com.avetero.seam.protocol.v1.MessageSource
 import com.avetero.seam.protocol.v1.MessageThread
 import com.avetero.seam.protocol.v1.ReplyKind
@@ -100,5 +101,25 @@ class ThreadsTest {
         assertTrue(sync.hasAnswers())
         assertEquals("", sync.answers.threadId)
         assertEquals(source, sync.source)
+    }
+
+    @Test fun anMmsCarriesItsPicturesAndASentPictureShowsUntilTheStoreHasIt() {
+        val pic = MessagePicture.newBuilder().setId("mp9").setMime("image/jpeg").setWidth(320).setHeight(240).build()
+        val mms = StoredText("m3", sam, "Look", 10, outgoing = false, pictures = listOf(pic))
+        assertEquals(listOf(pic), Threads.sms(thread(mms), names = { null }, readThrough = 0, canSend = true).messagesList.single().picturesList)
+        val mine = MessagePicture.newBuilder().setId("c1").setMime("image/jpeg").build()
+        val sent = SentText("c1", 7, sam, "", 20, SendStatus.SEND_STATUS_SENDING, picture = mine)
+        val shown = Threads.sms(thread(mms), names = { null }, readThrough = 0, canSend = true, sent = listOf(sent)).messagesList.last()
+        assertEquals("c:c1", shown.id)
+        assertEquals(listOf(mine), shown.picturesList)
+    }
+
+    @Test fun pictureAndMessageIdsRoundTripAndNothingElseParses() {
+        assertEquals("mp42", Threads.mmsPictureId(42))
+        assertEquals(42L, Threads.mmsPart("mp42"))
+        assertEquals(null, Threads.mmsPart("n:1:abc:ff"))
+        assertEquals(null, Threads.mmsPart("mpx"))
+        assertEquals(7L, Threads.mmsId("m7"))
+        assertEquals(null, Threads.mmsId("s7"))
     }
 }

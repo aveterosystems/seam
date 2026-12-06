@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.avetero.seam.feature.messages
 
+import com.avetero.seam.protocol.v1.MessagePicture
 import com.avetero.seam.protocol.v1.MessageRequest
 import com.avetero.seam.protocol.v1.MessageSource
 import com.avetero.seam.protocol.v1.MessageSync
@@ -21,15 +22,25 @@ data class StoredText(
     /** Read on the phone. */
     val read: Boolean = true,
     val status: SendStatus = SendStatus.SEND_STATUS_UNSPECIFIED,
-    /** "Photo", "Video", "Audio" or "File". */
+    /** "Photo", "Video", "Audio" or "File": what isn't shown as a picture. */
     val attachment: String = "",
+    val pictures: List<MessagePicture> = emptyList(),
 )
 
 /** A conversation in the SMS store, with its latest page of messages, oldest first. */
 data class StoredThread(val id: Long, val addresses: List<String>, val messages: List<StoredText>, val older: Boolean)
 
 /** A text sent from the computer that the store may not show yet. */
-data class SentText(val clientId: String, val threadId: Long, val address: String, val text: String, val at: Long, val status: SendStatus)
+data class SentText(
+    val clientId: String,
+    val threadId: Long,
+    val address: String,
+    val text: String,
+    val at: Long,
+    val status: SendStatus,
+    /** Its picture once it arrived whole, shown until the store's copy is there; its id is the client id. */
+    val picture: MessagePicture? = null,
+)
 
 /** Builds the protocol's threads from what the phone has: plain values in, so it's testable without Android. */
 object Threads {
@@ -67,12 +78,14 @@ object Threads {
                 .setStatus(s?.status ?: m.status)
                 .setClientId(s?.clientId.orEmpty())
                 .setAttachment(m.attachment)
+                .addAllPictures(m.pictures)
                 .build()
         }.toMutableList()
         // Sent from the computer but not in the store yet (or never, if it failed): shown as it stands
         for (s in mine) if (s !in matched.values) {
             messages += TextMessage.newBuilder().setId("c:${s.clientId}").setText(s.text).setAt(s.at).setOutgoing(true)
-                .setStatus(s.status).setClientId(s.clientId).build()
+                .setStatus(s.status).setClientId(s.clientId)
+                .apply { s.picture?.let { addPictures(it) } }.build()
         }
         messages.sortWith(compareBy({ it.at }, { it.id }))
         return MessageThread.newBuilder()
@@ -84,7 +97,7 @@ object Threads {
             .setUnread(t.messages.count { !it.outgoing && !it.read && it.at > readThrough })
             .setOlder(t.older)
             .setGroup(group)
-            // Group texts need MMS, which Seam doesn't send
+            // Group texts go from the phone: Seam sends to one number only
             .setReply(if (canSend && !group && t.addresses.isNotEmpty()) ReplyKind.REPLY_KIND_SMS else ReplyKind.REPLY_KIND_UNSPECIFIED)
             .build()
     }
@@ -101,6 +114,13 @@ object Threads {
             .setSource(source)
             .setAnswers(MessageRequest.getDefaultInstance())
             .build()
+
+    /** An MMS image part's picture id, and back: "mp<part id>". */
+    fun mmsPictureId(part: Long) = "mp$part"
+    fun mmsPart(pictureId: String): Long? = pictureId.removePrefix("mp").takeIf { pictureId.startsWith("mp") }?.toLongOrNull()
+
+    /** An MMS's message id ("m<id>") as its store id. */
+    fun mmsId(messageId: String): Long? = messageId.removePrefix("m").takeIf { messageId.startsWith("m") }?.toLongOrNull()
 
     /** The send's thread id as a number, or null when it isn't an SMS thread. */
     fun smsId(threadId: String): Long? = threadId.removePrefix("sms:").takeIf { threadId.startsWith("sms:") }?.toLongOrNull()
