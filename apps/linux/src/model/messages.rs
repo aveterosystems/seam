@@ -99,7 +99,7 @@ pub struct AvatarLook {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Item {
     Time(String),
-    Bubble(BubbleLook),
+    Bubble(Box<BubbleLook>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -117,6 +117,9 @@ pub struct BubbleLook {
     /// The clock time, for the tooltip.
     pub time: String,
     pub status: Option<StatusLook>,
+    /// Written here and not gone yet (waiting, or not sent): drawn quieter, and said so, even
+    /// when the line under a later one speaks for it.
+    pub unsent: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -186,7 +189,7 @@ impl Model {
                 icon: "software-update-available-symbolic",
                 title: "Update Seam on Your Phone".into(),
                 detail: format!(
-                    "Update Seam on {} to see your texts here.",
+                    "The Seam on {} is older than Messages. Update it from where you installed it, and your texts show here.",
                     self.phone_name(false)
                 ),
                 action: None,
@@ -271,10 +274,10 @@ impl Model {
                 placeholder: format!("Reply through {app}"),
             },
             ReplyKind::Unspecified if t.group && t.app_id.is_empty() => {
-                Composer::Closed(format!("Reply to this group on {phone}."))
+                Composer::Closed("Group texts can't be sent from this computer.".into())
             }
             ReplyKind::Unspecified if !t.app_id.is_empty() => Composer::Closed(format!(
-                "{app}'s notification is gone, so reply in {app} on {phone}."
+                "{app}'s notification is gone, so there's nothing to reply through."
             )),
             ReplyKind::Unspecified => Composer::Closed(format!(
                 "This conversation can't be answered from this computer. Reply on {phone}."
@@ -528,13 +531,17 @@ pub fn items(bubbles: &[Bubble], group: bool, now_ms: i64, time: &dyn Calendar) 
         let same_next = bubbles
             .get(i + 1)
             .is_some_and(|n| n.local == b.local && !matches!(b.local, Some(Local::NotSent(_))));
+        let unsent = b
+            .local
+            .filter(|l| *l != Local::Sending)
+            .map(|l| local_status(l, &m.client_id).words);
         let status = match b.local {
             Some(_) if same_next => None,
             Some(l) => Some(local_status(l, &m.client_id)),
             None if Some(i) == last_synced_outgoing => sent_status(m.status()),
             None => None,
         };
-        out.push(Item::Bubble(BubbleLook {
+        out.push(Item::Bubble(Box::new(BubbleLook {
             id: m.id.clone(),
             text: m.text.clone(),
             attachment: (!m.attachment.is_empty()).then(|| m.attachment.clone()),
@@ -544,7 +551,8 @@ pub fn items(bubbles: &[Bubble], group: bool, now_ms: i64, time: &dyn Calendar) 
             last_in_run: next_breaks || status.is_some(),
             time: time.time(m.at),
             status,
-        }));
+            unsent,
+        })));
     }
     out
 }

@@ -296,10 +296,7 @@ impl Thread {
         if b.last_in_run {
             inner.add_css_class("tail");
         }
-        if b.status
-            .as_ref()
-            .is_some_and(|s| s.kind != StatusKind::Quiet)
-        {
+        if b.unsent.is_some() {
             inner.add_css_class("unsent");
         }
         if let Some(kind) = &b.attachment {
@@ -338,8 +335,8 @@ impl Thread {
         if !b.text.is_empty() {
             spoken.push_str(&format!(", {}", b.text));
         }
-        if let Some(s) = &b.status {
-            spoken.push_str(&format!(", {}", s.words));
+        if let Some(s) = b.status.as_ref().map(|s| &s.words).or(b.unsent.as_ref()) {
+            spoken.push_str(&format!(", {s}"));
         }
         column.update_property(&[gtk::accessible::Property::Label(
             spoken.trim_start_matches(", "),

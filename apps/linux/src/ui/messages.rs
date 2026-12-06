@@ -579,7 +579,9 @@ impl Page {
         let index = open
             .as_ref()
             .and_then(|id| self.rows.borrow().iter().position(|(l, _)| &l.id == id));
-        match index {
+        // One pane showing the list: nothing in it is "open", so nothing looks selected
+        let list_only = self.split.is_collapsed() && !self.split.shows_content();
+        match index.filter(|_| !list_only) {
             Some(i) => {
                 let row = self.list.row_at_index(i as i32);
                 if self.list.selected_row() != row {

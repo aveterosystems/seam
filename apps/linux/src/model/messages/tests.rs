@@ -98,8 +98,8 @@ fn messages_shows_only_for_a_phone_that_speaks_it() {
     assert!(!m.messages_supported());
     assert_eq!(m.messages_screen(), Screen::Unsupported);
     assert_eq!(
-        m.messages_empty(NOW).unwrap().detail,
-        "Update Seam on Pixel 9 to see your texts here."
+        m.messages_empty(NOW).unwrap().title,
+        "Update Seam on Your Phone"
     );
 }
 
