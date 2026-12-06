@@ -9,6 +9,9 @@
   --seam-ok: #1C7C3A;
   --seam-warn: #9A5200;
   --seam-paused: #32628D;
+  /* Your bubbles: teal with white text, 5.1:1 */
+  --seam-bubble: #0B7F6F;
+  --seam-bubble-ink: #FFFFFF;
 }
 
 /* Dark: style-dark.css, swapped in from code when libadwaita turns dark. */
@@ -137,4 +140,88 @@ row:focus-within .row-actions,
   padding: 8px 12px;
   border-radius: 10px;
   background: color-mix(in srgb, var(--window-fg-color) 5%, transparent);
+}
+
+/* Messages: bubbles. Yours in Seam teal at the end, theirs in a neutral fill at the start; a
+   run's last bubble points its corner to its side. */
+.bubble {
+  padding: 8px 13px;
+  border-radius: 18px;
+}
+.bubble.incoming {
+  background: color-mix(in srgb, var(--window-fg-color) 8%, var(--view-bg-color));
+  color: var(--window-fg-color);
+}
+.bubble.outgoing {
+  background: var(--seam-bubble);
+  color: var(--seam-bubble-ink);
+}
+.bubble.incoming.tail {
+  border-bottom-left-radius: 6px;
+}
+.bubble.outgoing.tail {
+  border-bottom-right-radius: 6px;
+}
+/* Waiting or not sent: still yours, quieter, until it goes */
+.bubble.outgoing.unsent {
+  background: var(--seam-teal-soft);
+  color: var(--seam-teal-ink);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--seam-teal) 45%, transparent);
+}
+.bubble label selection {
+  background: alpha(currentColor, 0.25);
+}
+.bubble .attachment {
+  font-style: italic;
+}
+
+.not-sent {
+  color: var(--error-color);
+}
+
+.status-action {
+  padding: 0 8px;
+  min-height: 24px;
+  font-size: 0.85em;
+}
+
+/* The composer's field, drawn as libadwaita draws an entry */
+.composer {
+  border-radius: 20px;
+  background: alpha(currentColor, 0.08);
+}
+.composer-text,
+.composer-text > text {
+  background: none;
+}
+
+/* The conversation list */
+.conversations > row {
+  padding: 0 6px;
+}
+.conversation-title {
+  font-weight: 500;
+}
+.unread-preview {
+  color: var(--window-fg-color);
+  font-weight: 600;
+}
+.unread-time {
+  color: var(--seam-teal-ink);
+  font-weight: 700;
+}
+.unread-badge {
+  min-width: 20px;
+  min-height: 20px;
+  padding: 0 6px;
+  border-radius: 9999px;
+  background: var(--seam-bubble);
+  color: var(--seam-bubble-ink);
+  font-size: 0.8em;
+  font-weight: 700;
+}
+.avatar-badge {
+  border-radius: 6px;
+  background: var(--view-bg-color);
+  box-shadow: 0 0 0 2px var(--sidebar-bg-color, var(--window-bg-color));
 }

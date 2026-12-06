@@ -1,0 +1,748 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+//! Messages (board M04): the phone's conversations, a list beside the open one, as GNOME's chat
+//! apps lay them out (an inner `AdwNavigationSplitView` that collapses to one pane when narrow).
+//! The list has search and New Message; the conversation has its header line, bubbles and the
+//! composer, or why there's none. Nothing here is saved: it all comes from the phone each run.
+
+pub mod composer;
+pub mod new;
+pub mod thread;
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
+use adw::prelude::*;
+use gtk::glib;
+use seam_computer::features::messages::{Command, Summary};
+
+use crate::app::Controller;
+use crate::model::SystemTime;
+use crate::model::messages::{self as looks, AvatarLook, Composer, RowLook, Screen};
+use crate::ui::widgets::status_page;
+
+pub struct Page {
+    /// The split, or a whole-page state (an older phone, getting them, none).
+    pub widget: gtk::Stack,
+    status: adw::StatusPage,
+    status_button: gtk::Button,
+    split: adw::NavigationSplitView,
+    search: gtk::SearchEntry,
+    compose: gtk::Button,
+    note: adw::Banner,
+    list: gtk::ListBox,
+    list_stack: gtk::Stack,
+    no_results: adw::StatusPage,
+    /// What the list shows now, in its order.
+    rows: Rc<RefCell<Vec<(RowLook, Summary)>>>,
+    title: adw::WindowTitle,
+    banner: adw::Banner,
+    pane: gtk::Stack,
+    thread: Rc<thread::Thread>,
+    composer: Rc<composer::Composer>,
+    new: Rc<new::NewMessage>,
+    /// New Message is open in the conversation's place.
+    new_mode: Cell<bool>,
+    /// The conversation the user has open here (None: the list, or none chosen).
+    wanted: RefCell<Option<String>>,
+    /// The page is on screen: only then is a conversation open, and so read.
+    active: Cell<bool>,
+    /// A selection made from code, not by the user.
+    quiet: Cell<bool>,
+    controller: std::rc::Weak<Controller>,
+}
+
+impl Page {
+    pub fn new(c: &Rc<Controller>) -> Rc<Self> {
+        // The list: search, the calm note, then the conversations
+        let search = gtk::SearchEntry::builder()
+            .placeholder_text("Search conversations")
+            .hexpand(true)
+            .build();
+        let search_bar = gtk::Box::builder()
+            .margin_top(2)
+            .margin_bottom(8)
+            .margin_start(10)
+            .margin_end(10)
+            .build();
+        search_bar.append(&search);
+        let note = adw::Banner::builder()
+            .use_markup(false)
+            .revealed(false)
+            .build();
+        let list = gtk::ListBox::builder()
+            .selection_mode(gtk::SelectionMode::Single)
+            .build();
+        list.add_css_class("navigation-sidebar");
+        list.add_css_class("conversations");
+        list.update_property(&[gtk::accessible::Property::Label("Conversations")]);
+        let list_scroll = gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .child(&list)
+            .vexpand(true)
+            .build();
+        let no_results = adw::StatusPage::builder()
+            .icon_name("system-search-symbolic")
+            .title("No Results")
+            .description("Try a name, a number or words from a text.")
+            .vexpand(true)
+            .build();
+        no_results.add_css_class("compact");
+        let list_stack = gtk::Stack::builder()
+            .transition_type(gtk::StackTransitionType::Crossfade)
+            .transition_duration(crate::ui::motion::FADE_MS)
+            .build();
+        list_stack.add_named(&list_scroll, Some("list"));
+        list_stack.add_named(&no_results, Some("none"));
+        let compose = gtk::Button::from_icon_name("document-edit-symbolic");
+        compose.set_tooltip_text(Some("New Message"));
+        compose.update_property(&[gtk::accessible::Property::Label("New Message")]);
+        let list_header = adw::HeaderBar::builder()
+            .title_widget(&adw::WindowTitle::new("Messages", ""))
+            .build();
+        list_header.pack_end(&compose);
+        let list_view = adw::ToolbarView::new();
+        list_view.add_top_bar(&list_header);
+        list_view.add_top_bar(&search_bar);
+        list_view.add_top_bar(&note);
+        list_view.set_content(Some(&list_stack));
+        let list_page = adw::NavigationPage::builder()
+            .title("Messages")
+            .tag("list")
+            .child(&list_view)
+            .build();
+
+        // The conversation, New Message, or neither chosen yet
+        let thread = thread::Thread::new();
+        let composer = composer::Composer::new();
+        let new = new::NewMessage::new(c);
+        let none = adw::StatusPage::builder()
+            .icon_name("chat-message-new-symbolic")
+            .title("No Conversation Selected")
+            .description("Choose one from the list to read and reply.")
+            .vexpand(true)
+            .build();
+        none.add_css_class("compact");
+        let pane = gtk::Stack::builder()
+            .transition_type(gtk::StackTransitionType::Crossfade)
+            .transition_duration(crate::ui::motion::FADE_MS)
+            .vexpand(true)
+            .build();
+        pane.add_named(&none, Some("none"));
+        pane.add_named(&thread.widget, Some("thread"));
+        pane.add_named(&new.widget, Some("new"));
+        let title = adw::WindowTitle::new("", "");
+        let thread_header = adw::HeaderBar::builder().title_widget(&title).build();
+        // Paused or away: what happens to what's written here
+        let banner = adw::Banner::builder()
+            .use_markup(false)
+            .revealed(false)
+            .build();
+        let thread_view = adw::ToolbarView::new();
+        thread_view.add_top_bar(&thread_header);
+        thread_view.add_top_bar(&banner);
+        thread_view.add_bottom_bar(&composer.widget);
+        thread_view.set_bottom_bar_style(adw::ToolbarStyle::Raised);
+        thread_view.set_content(Some(&pane));
+        let thread_page = adw::NavigationPage::builder()
+            .title("Conversation")
+            .tag("thread")
+            .child(&thread_view)
+            .build();
+        let split = adw::NavigationSplitView::builder()
+            .sidebar(&list_page)
+            .content(&thread_page)
+            .min_sidebar_width(270.0)
+            .max_sidebar_width(360.0)
+            .sidebar_width_fraction(0.4)
+            .build();
+
+        // A whole-page state, with the page's own header
+        let (status, status_button) = status_page();
+        let status_view = adw::ToolbarView::new();
+        status_view.add_top_bar(
+            &adw::HeaderBar::builder()
+                .title_widget(&adw::WindowTitle::new("Messages", ""))
+                .build(),
+        );
+        status_view.set_content(Some(&status));
+        let widget = gtk::Stack::builder()
+            .transition_type(gtk::StackTransitionType::Crossfade)
+            .transition_duration(crate::ui::motion::FADE_MS)
+            .build();
+        widget.add_named(&split, Some("split"));
+        widget.add_named(&status_view, Some("status"));
+
+        let page = Rc::new(Self {
+            widget,
+            status,
+            status_button,
+            split,
+            search,
+            compose,
+            note,
+            list,
+            list_stack,
+            no_results,
+            rows: Rc::default(),
+            title,
+            banner,
+            pane,
+            thread,
+            composer,
+            new,
+            new_mode: Cell::new(false),
+            wanted: RefCell::default(),
+            active: Cell::new(false),
+            quiet: Cell::new(false),
+            controller: Rc::downgrade(c),
+        });
+        page.connect(c);
+        page
+    }
+
+    fn connect(self: &Rc<Self>, c: &Rc<Controller>) {
+        let rows = self.rows.clone();
+        let search = self.search.clone();
+        self.list.set_filter_func(move |row| {
+            let q = search.text();
+            let rows = rows.borrow();
+            rows.get(row.index() as usize)
+                .is_none_or(|(look, s)| looks::matches(look, s, &q))
+        });
+        let weak = Rc::downgrade(self);
+        self.search.connect_search_changed(move |_| {
+            if let Some(p) = weak.upgrade() {
+                p.list.invalidate_filter();
+                p.show_results();
+            }
+        });
+        let weak = Rc::downgrade(self);
+        self.search.connect_stop_search(move |s| {
+            s.set_text("");
+            if let Some(p) = weak.upgrade() {
+                p.list.grab_focus();
+            }
+        });
+        // Ctrl+F searches, as in every GNOME app with a list
+        let keys = gtk::ShortcutController::new();
+        keys.set_scope(gtk::ShortcutScope::Managed);
+        let s = self.search.clone();
+        keys.add_shortcut(gtk::Shortcut::new(
+            gtk::ShortcutTrigger::parse_string("<Control>f"),
+            Some(gtk::CallbackAction::new(move |_, _| {
+                s.grab_focus();
+                glib::Propagation::Stop
+            })),
+        ));
+        let weak = Rc::downgrade(self);
+        keys.add_shortcut(gtk::Shortcut::new(
+            gtk::ShortcutTrigger::parse_string("<Control>n"),
+            Some(gtk::CallbackAction::new(move |_, _| {
+                if let Some(p) = weak.upgrade()
+                    && p.compose.is_visible()
+                    && p.compose.is_sensitive()
+                {
+                    p.start_new();
+                }
+                glib::Propagation::Stop
+            })),
+        ));
+        self.widget.add_controller(keys);
+
+        let weak = Rc::downgrade(self);
+        self.list.connect_row_activated(move |_, row| {
+            let Some(p) = weak.upgrade() else { return };
+            if p.quiet.get() {
+                return;
+            }
+            let id = p
+                .rows
+                .borrow()
+                .get(row.index() as usize)
+                .map(|(l, _)| l.id.clone());
+            if let Some(id) = id {
+                p.open(&id);
+            }
+        });
+        let weak = Rc::downgrade(self);
+        self.compose.connect_clicked(move |_| {
+            if let Some(p) = weak.upgrade() {
+                p.start_new();
+            }
+        });
+        let weak = Rc::downgrade(self);
+        self.status_button.connect_clicked(move |_| {
+            if let Some(p) = weak.upgrade() {
+                p.start_new();
+            }
+        });
+        // Back to the list when narrow: nothing is open, so nothing new is marked read
+        let weak = Rc::downgrade(self);
+        self.split.connect_show_content_notify(move |s| {
+            let Some(p) = weak.upgrade() else { return };
+            if s.is_collapsed() && !s.shows_content() && !p.quiet.get() {
+                p.new_mode.set(false);
+                p.wanted.borrow_mut().take();
+                p.list.unselect_all();
+                p.sync_open();
+            }
+        });
+        let weak = Rc::downgrade(self);
+        self.composer.connect_send(move |text| {
+            if let Some(p) = weak.upgrade() {
+                p.send(text);
+            }
+        });
+        let weak = Rc::downgrade(self);
+        self.thread.connect_act(move |act| {
+            let (Some(p), Some(c)) = (
+                weak.upgrade(),
+                weak.upgrade().and_then(|p| p.controller.upgrade()),
+            ) else {
+                return;
+            };
+            let _ = p;
+            c.messages(match act {
+                thread::Act::Retry(id) => Command::Retry(id),
+                thread::Act::Delete(id) => Command::Discard(id),
+            });
+        });
+        let weak = Rc::downgrade(self);
+        self.thread.connect_top(move || {
+            if let Some(c) = weak.upgrade().and_then(|p| p.controller.upgrade()) {
+                c.messages(Command::LoadOlder);
+            }
+        });
+        let weak = Rc::downgrade(self);
+        self.new.connect_changed(move || {
+            if let Some(p) = weak.upgrade() {
+                p.composer.focus();
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+        c.watch(move |c| {
+            if let Some(p) = weak.upgrade() {
+                p.render(c);
+            }
+        });
+        // "Yesterday" becomes a weekday at midnight, "09:40" stays: once a minute is enough
+        let weak = Rc::downgrade(self);
+        glib::timeout_add_seconds_local(60, move || match weak.upgrade() {
+            Some(p) => {
+                if let Some(c) = p.controller.upgrade() {
+                    p.render(&c);
+                }
+                glib::ControlFlow::Continue
+            }
+            None => glib::ControlFlow::Break,
+        });
+    }
+
+    /// The list beside the conversation, for the window's breakpoints.
+    pub fn split(&self) -> adw::NavigationSplitView {
+        self.split.clone()
+    }
+
+    pub fn fill_to(&self, to: &str) {
+        self.new.fill(to);
+    }
+
+    pub fn search(&self, words: &str) {
+        self.search.set_text(words);
+    }
+
+    /// The page came on screen or left it (the sidebar, the window closing).
+    pub fn set_active(&self, active: bool) {
+        if self.active.replace(active) != active {
+            self.sync_open();
+        }
+    }
+
+    /// Tells the core which conversation is on screen, so it's marked read and followed.
+    fn sync_open(&self) {
+        let Some(c) = self.controller.upgrade() else {
+            return;
+        };
+        let want = if self.active.get() {
+            self.wanted.borrow().clone()
+        } else {
+            None
+        };
+        if c.model().messages.open != want {
+            c.messages(Command::Open(want));
+        }
+    }
+
+    pub fn open(&self, id: &str) {
+        self.new_mode.set(false);
+        *self.wanted.borrow_mut() = Some(id.to_string());
+        self.sync_open();
+        self.split.set_show_content(true);
+        self.composer.clear();
+    }
+
+    pub fn start_new(self: &Rc<Self>) {
+        self.new_mode.set(true);
+        self.wanted.borrow_mut().take();
+        self.quiet.set(true);
+        self.list.unselect_all();
+        self.quiet.set(false);
+        self.sync_open();
+        self.new.reset();
+        if let Some(c) = self.controller.upgrade() {
+            self.render(&c);
+        }
+        self.split.set_show_content(true);
+        self.new.focus();
+    }
+
+    fn send(&self, text: String) {
+        let Some(c) = self.controller.upgrade() else {
+            return;
+        };
+        if self.new_mode.get() {
+            let Some(addresses) = self.new.recipients() else {
+                return;
+            };
+            // Already a conversation with these numbers: the text goes there
+            let existing = c.model().thread_for(&addresses);
+            self.new_mode.set(false);
+            match existing {
+                Some(id) => {
+                    self.open(&id);
+                    c.messages(Command::Send {
+                        thread_id: Some(id),
+                        addresses: Vec::new(),
+                        text,
+                    });
+                }
+                None => {
+                    // The core opens the conversation it starts, and follows it once it syncs back
+                    self.wanted.borrow_mut().take();
+                    c.messages(Command::Open(None));
+                    c.messages(Command::Send {
+                        thread_id: None,
+                        addresses,
+                        text,
+                    });
+                }
+            }
+            self.composer.clear();
+            return;
+        }
+        let Some(t) = c.model().open_thread().cloned() else {
+            return;
+        };
+        c.messages(Command::Send {
+            thread_id: Some(t.id.clone()),
+            addresses: t.addresses.clone(),
+            text,
+        });
+        self.composer.clear();
+    }
+
+    fn show_results(&self) {
+        let rows = self.rows.borrow();
+        let q = self.search.text();
+        let any = rows.iter().any(|(l, s)| looks::matches(l, s, &q));
+        self.list_stack
+            .set_visible_child_name(if any || rows.is_empty() {
+                "list"
+            } else {
+                "none"
+            });
+        self.no_results.set_description(Some(&format!(
+            "Nothing matches “{}”. Try a name, a number or words from a text.",
+            q.trim()
+        )));
+    }
+
+    fn render(self: &Rc<Self>, c: &Controller) {
+        let m = c.model();
+        let now = crate::ui::now_ms();
+        let paused = m.messages_paused(now);
+
+        // Whole-page states, unless New Message is open from one
+        let screen = m.messages_screen();
+        let empty = m.messages_empty(now);
+        match (&empty, self.new_mode.get() && screen == Screen::Empty) {
+            (Some(e), false) => {
+                self.status.set_icon_name(Some(e.icon));
+                self.status.set_title(&e.title);
+                self.status.set_description(Some(&e.detail));
+                let can_new = screen == Screen::Empty && m.can_start_conversation();
+                self.status_button.set_label("New Message");
+                self.status_button.set_visible(can_new);
+                self.status_button.set_sensitive(!paused);
+                // Getting them: a spinner in the icon's place
+                if screen == Screen::Getting && m.link(now).connected {
+                    if self.status.paintable().is_none() {
+                        let spin = adw::SpinnerPaintable::new(Some(&self.status));
+                        self.status.set_paintable(Some(&spin));
+                    }
+                } else {
+                    self.status.set_paintable(None::<&gtk::gdk::Paintable>);
+                }
+                self.widget.set_visible_child_name("status");
+            }
+            _ => self.widget.set_visible_child_name("split"),
+        }
+
+        // The list
+        let mut rows: Vec<(RowLook, Summary)> = m
+            .message_rows(now, &SystemTime)
+            .into_iter()
+            .zip(m.messages.threads.iter().cloned())
+            .collect();
+        rows.retain(|(l, _)| !l.id.is_empty());
+        let changed = {
+            let shown = self.rows.borrow();
+            shown.len() != rows.len() || shown.iter().zip(&rows).any(|(a, b)| a.0 != b.0)
+        };
+        if changed {
+            self.quiet.set(true);
+            while let Some(child) = self.list.first_child() {
+                self.list.remove(&child);
+            }
+            for (look, _) in &rows {
+                self.list.append(&row(c, look));
+            }
+            *self.rows.borrow_mut() = rows;
+            self.quiet.set(false);
+            self.show_results();
+        }
+        match m.messages_note() {
+            Some(words) => {
+                self.note.set_title(words);
+                self.note.set_revealed(true);
+            }
+            None => self.note.set_revealed(false),
+        }
+        self.compose.set_visible(m.can_start_conversation());
+        self.compose.set_sensitive(!paused);
+
+        // The core follows a conversation started here to its real thread
+        if self.active.get()
+            && m.messages.open.is_some()
+            && m.messages.open != *self.wanted.borrow()
+        {
+            *self.wanted.borrow_mut() = m.messages.open.clone();
+        }
+        let open = if self.active.get() {
+            m.messages.open.clone()
+        } else {
+            self.wanted.borrow().clone()
+        };
+        self.quiet.set(true);
+        let index = open
+            .as_ref()
+            .and_then(|id| self.rows.borrow().iter().position(|(l, _)| &l.id == id));
+        match index {
+            Some(i) => {
+                let row = self.list.row_at_index(i as i32);
+                if self.list.selected_row() != row {
+                    self.list.select_row(row.as_ref());
+                }
+            }
+            None => self.list.unselect_all(),
+        }
+        self.quiet.set(false);
+
+        // The conversation pane
+        match m.messages_status(now) {
+            Some(words) => {
+                self.banner.set_title(&words);
+                self.banner.set_revealed(true);
+            }
+            None => self.banner.set_revealed(false),
+        }
+        self.composer.set_paused(paused);
+        let thread = open.as_ref().and_then(|id| {
+            m.messages
+                .threads
+                .iter()
+                .find(|s| &s.thread.id == id)
+                .map(|s| s.thread.clone())
+        });
+        if self.new_mode.get() && thread.is_none() {
+            self.pane.set_visible_child_name("new");
+            self.title.set_title("New Message");
+            self.title
+                .set_subtitle("Text message · sent from your phone's number");
+            self.composer.show_field("Text message");
+            self.composer.widget.set_visible(true);
+            self.new.render(&m);
+        } else if let Some(t) = thread {
+            self.new_mode.set(false);
+            self.pane.set_visible_child_name("thread");
+            let name = if t.title.trim().is_empty() {
+                t.addresses.join(", ")
+            } else {
+                t.title.clone()
+            };
+            self.title.set_title(&name);
+            self.title.set_subtitle(&looks::thread_line(&t));
+            match m.composer(&t) {
+                Composer::Field { placeholder } => self.composer.show_field(if paused {
+                    "Paused on your phone"
+                } else {
+                    &placeholder
+                }),
+                Composer::Closed(reason) => self.composer.show_reason(&reason),
+            }
+            self.composer.widget.set_visible(true);
+            let items = if m.messages.open.as_deref() == Some(t.id.as_str()) {
+                m.message_items(now, &SystemTime)
+            } else {
+                Vec::new()
+            };
+            self.thread
+                .show(&t.id, items, t.older, m.messages.loading_older);
+        } else {
+            self.pane.set_visible_child_name("none");
+            self.title.set_title("");
+            self.title.set_subtitle("");
+            self.composer.widget.set_visible(false);
+            self.thread.reset();
+        }
+    }
+}
+
+/// A conversation in the list: its avatar, name and time, then the last text (or what waits).
+fn row(c: &Controller, look: &RowLook) -> gtk::ListBoxRow {
+    let unread = look.unread > 0;
+    let title = gtk::Label::builder()
+        .label(&look.title)
+        .xalign(0.0)
+        .hexpand(true)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .build();
+    title.add_css_class(if unread {
+        "heading"
+    } else {
+        "conversation-title"
+    });
+    let time = gtk::Label::builder().label(&look.time).build();
+    time.add_css_class("caption");
+    time.add_css_class("numeric");
+    time.add_css_class(if unread { "unread-time" } else { "secondary" });
+    let top = gtk::Box::builder().spacing(8).build();
+    top.append(&title);
+    top.append(&time);
+
+    let bottom = gtk::Box::builder().spacing(6).build();
+    match look.state {
+        Some(state) => {
+            let icon = gtk::Image::from_icon_name(state.icon());
+            icon.set_pixel_size(14);
+            icon.set_accessible_role(gtk::AccessibleRole::Presentation);
+            let words = gtk::Label::builder()
+                .label(state.words())
+                .xalign(0.0)
+                .hexpand(true)
+                .ellipsize(gtk::pango::EllipsizeMode::End)
+                .build();
+            let class = match state {
+                looks::RowState::NotSent => "not-sent",
+                looks::RowState::Waiting => "secondary",
+            };
+            icon.add_css_class(class);
+            words.add_css_class(class);
+            bottom.append(&icon);
+            bottom.append(&words);
+        }
+        None => {
+            let preview = gtk::Label::builder()
+                .label(&look.preview)
+                .xalign(0.0)
+                .hexpand(true)
+                .ellipsize(gtk::pango::EllipsizeMode::End)
+                .build();
+            preview.add_css_class(if unread {
+                "unread-preview"
+            } else {
+                "secondary"
+            });
+            bottom.append(&preview);
+        }
+    }
+    if unread {
+        let badge = gtk::Label::builder()
+            .label(if look.unread > 99 {
+                "99+".to_string()
+            } else {
+                look.unread.to_string()
+            })
+            .valign(gtk::Align::Center)
+            .build();
+        badge.add_css_class("unread-badge");
+        badge.add_css_class("numeric");
+        bottom.append(&badge);
+    }
+    let column = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(3)
+        .valign(gtk::Align::Center)
+        .hexpand(true)
+        .build();
+    column.append(&top);
+    column.append(&bottom);
+    let body = gtk::Box::builder()
+        .spacing(12)
+        .margin_top(7)
+        .margin_bottom(7)
+        .margin_start(4)
+        .margin_end(4)
+        .build();
+    body.append(&avatar(c, &look.avatar, look.app_id.as_deref()));
+    body.append(&column);
+    let row = gtk::ListBoxRow::builder().child(&body).build();
+    row.update_property(&[gtk::accessible::Property::Label(&look.spoken)]);
+    row
+}
+
+/// The disc, with a chat app's icon on its corner, just outside the initials.
+fn avatar(c: &Controller, look: &AvatarLook, app_id: Option<&str>) -> gtk::Widget {
+    let a = adw::Avatar::new(40, Some(&look.text), look.initials);
+    if let Some(icon) = look.icon {
+        a.set_icon_name(Some(icon));
+    }
+    a.set_halign(gtk::Align::Start);
+    a.set_valign(gtk::Align::Start);
+    // A little larger than the disc, so a badge sits on its edge rather than over the initials;
+    // every row keeps that width, so the names line up
+    let overlay = gtk::Overlay::builder()
+        .child(&a)
+        .width_request(44)
+        .height_request(44)
+        .valign(gtk::Align::Center)
+        .build();
+    let Some(app) = app_id else {
+        return overlay.upcast();
+    };
+    let badge = match c.icon(app) {
+        Some(texture) => {
+            let i = gtk::Image::from_paintable(Some(&texture));
+            i.set_pixel_size(16);
+            i
+        }
+        None => {
+            let i = gtk::Image::from_icon_name("chat-message-new-symbolic");
+            i.set_pixel_size(10);
+            i
+        }
+    };
+    let frame = gtk::Box::builder()
+        .width_request(16)
+        .height_request(16)
+        .halign(gtk::Align::End)
+        .valign(gtk::Align::End)
+        .overflow(gtk::Overflow::Hidden)
+        .homogeneous(true)
+        .build();
+    frame.add_css_class("avatar-badge");
+    frame.append(&badge);
+    overlay.add_overlay(&frame);
+    overlay.upcast()
+}

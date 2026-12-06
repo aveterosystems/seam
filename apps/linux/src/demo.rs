@@ -3,7 +3,9 @@
 //! without a phone. Nothing is saved or sent: Seam never starts. Invented names, no real data.
 //!
 //! States: connected (default), tor, offline, paused, connecting, empty, off, unpaired, confirm,
-//! error, automatic (the clipboard door open). Otherwise the door is as this desktop has it
+//! error, automatic (the clipboard door open). Messages: msg-getting, msg-sms-off, msg-play,
+//! msg-empty, msg-unsupported, msg-waiting (the phone idle, texts waiting), msg-notsent,
+//! msg-older (older messages loading). Otherwise the door is as this desktop has it
 //! before one opens; SEAM_DEMO_DOOR=refused shows the extension refusing Seam.
 
 use seam_computer::computer::Health;
@@ -18,7 +20,10 @@ use seam_core::proto::v1::{
 use seam_looks::link::{self, LinkInput, Pause};
 
 use crate::model::{Icons, Model};
+
+mod messages;
 use crate::os::doors::ClipboardDoor;
+pub use messages::command as messages;
 
 const MIN: i64 = 60_000;
 
@@ -47,21 +52,24 @@ pub fn model(state: &str) -> Model {
             ..Default::default()
         }),
         status_at: Some(now - 12 * MIN),
+        phone_capabilities: vec!["notifications.v1".into(), messages::CAPABILITY.into()],
+        messages: messages::view(state, now),
         ..Model::default()
     };
     let mut input = LinkInput::new();
     input.route = Some(link::Path::Lan);
     match state {
         "tor" => input.route = Some(link::Path::Tor),
-        "offline" => {
+        "offline" | "msg-waiting" | "msg-notsent" => {
             input.route = None;
-            m.last_seen = Some(now - 12 * MIN);
+            m.last_seen = Some(now - if state == "msg-notsent" { 130 } else { 12 } * MIN);
             m.waiting = 3;
             if let Some(s) = &mut m.status {
                 s.charging = false;
                 s.battery_pct = 12;
             }
         }
+        "msg-unsupported" => m.phone_capabilities = vec!["notifications.v1".into()],
         "paused" => {
             input.pause = Some(Pause {
                 until_ms: now + 90 * MIN,
@@ -209,6 +217,7 @@ pub fn icons() -> Icons {
         ("calendar", [66, 133, 244]),
         ("delivery", [230, 140, 40]),
         ("mail", [200, 70, 70]),
+        ("talk", [58, 118, 240]),
     ] {
         out.insert(id.into(), square_png(rgb));
     }

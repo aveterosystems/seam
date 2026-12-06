@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 use seam_computer::computer::{Health, Snapshot};
-use seam_computer::features::{Views, clipboard, notifications, status};
+use seam_computer::features::{Views, clipboard, messages, notifications, status};
 use seam_computer::pairing::{PairingFailure, PairingState};
 use seam_computer::session::{Phone, Reconnect, State, Warning};
 use seam_computer::tor::TorState;
@@ -9,7 +9,7 @@ use seam_core::proto::v1::{Notification, NotificationSettings};
 
 use super::*;
 
-fn phone() -> Phone {
+pub(super) fn phone() -> Phone {
     Phone {
         id: "p".into(),
         name: "Pixel 9".into(),
@@ -18,7 +18,7 @@ fn phone() -> Phone {
     }
 }
 
-fn session() -> State {
+pub(super) fn session() -> State {
     State {
         phone: Some(phone()),
         route: Some(Path::Lan),
@@ -33,10 +33,11 @@ fn session() -> State {
         last_seen: None,
         wifi: true,
         tor: true,
+        phone_capabilities: vec![],
     }
 }
 
-fn views(shown: Vec<Notification>, settings: Option<NotificationSettings>) -> Views {
+pub(super) fn views(shown: Vec<Notification>, settings: Option<NotificationSettings>) -> Views {
     Views {
         clipboard: clipboard::View {
             sync_on: true,
@@ -52,10 +53,15 @@ fn views(shown: Vec<Notification>, settings: Option<NotificationSettings>) -> Vi
             status: None,
             at: None,
         },
+        messages: messages::View::default(),
     }
 }
 
-fn snapshot(health: Health, session: Option<State>, features: Option<Views>) -> Snapshot {
+pub(super) fn snapshot(
+    health: Health,
+    session: Option<State>,
+    features: Option<Views>,
+) -> Snapshot {
     Snapshot {
         health,
         opens: 1,
