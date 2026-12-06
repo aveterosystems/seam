@@ -30,8 +30,8 @@ const INTRO_BURST: u32 = 10;
 /// A running onion service. Dropping it takes the service down.
 pub struct HostedService {
     address: OnionAddress,
-    // Kept alive while hosted: dropping it stops the service
-    _running: Arc<RunningOnionService>,
+    // Kept alive while hosted: dropping it stops the service. None once unpublished
+    running: Option<Arc<RunningOnionService>>,
     requests: Pin<Box<dyn Stream<Item = StreamRequest> + Send>>,
 }
 
@@ -102,7 +102,7 @@ impl TorNode {
         }
         Ok(HostedService {
             address: expected,
-            _running: running,
+            running: Some(running),
             requests: Box::pin(handle_rend_requests(requests)),
         })
     }
@@ -140,6 +140,12 @@ fn watch_status(running: &Arc<RunningOnionService>) {
 impl HostedService {
     pub fn address(&self) -> OnionAddress {
         self.address
+    }
+
+    /// Stops the service: nobody can reach it from now on. Streams already open keep their
+    /// circuits until this is dropped, so what was just written to one can still arrive.
+    pub fn unpublish(&mut self) {
+        self.running = None;
     }
 
     /// The next incoming stream to Seam's port. Streams to any other port, or of any other

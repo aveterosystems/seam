@@ -389,6 +389,16 @@ pub fn notification_mode_explanation(mode: i32, can_reply: bool, names: LookName
 }
 
 #[uniffi::export]
+pub fn quiet_title() -> String {
+    looks::notifications::QUIET_TITLE.into()
+}
+
+#[uniffi::export]
+pub fn quiet_explanation(names: LookNames) -> String {
+    looks::notifications::quiet_explanation(&(&names).into())
+}
+
+#[uniffi::export]
 pub fn sender_only_footnote() -> String {
     looks::notifications::SENDER_ONLY_FOOTNOTE.into()
 }

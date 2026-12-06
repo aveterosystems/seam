@@ -82,6 +82,14 @@ class PairingQrTest {
         assertEquals(33, qr.identityKey.size)
     }
 
+    @Test fun readsTheExpiryIfThereIsOne() {
+        assertEquals(1_796_000_000_000L, PairingQr.parse(url().replace("&n=", "&e=1796000000&n="))!!.expiresAt)
+        assertEquals("an older Mac's code", 0L, PairingQr.parse(url())!!.expiresAt)
+        for (e in listOf("-5", "0", "soon", "99999999999999999999", "253402300800")) {
+            assertEquals(e, 0L, PairingQr.parse(url().replace("&n=", "&e=$e&n="))!!.expiresAt)
+        }
+    }
+
     @Test fun refusesAnythingElse() {
         assertNull(PairingQr.parse("https://example.com"))
         assertNull(PairingQr.parse(url(v = "3")))

@@ -34,6 +34,14 @@ _Avoid_: remote, internet, relay mode
 Same Wi‑Fi allowed only on networks you chose; elsewhere the computer stays hidden and the phone uses Away.
 _Avoid_: trusted networks, network allowlist
 
+**Pairing code**:
+The QR code the computer shows and the phone scans to pair. It lasts five minutes.
+_Avoid_: QR, invite
+
+**Verification code**:
+The six digits both devices show while pairing, and later in settings, to check they paired with each other.
+_Avoid_: safety code, code check, pairing code (that's the QR code)
+
 ## Features
 
 **Feature**:

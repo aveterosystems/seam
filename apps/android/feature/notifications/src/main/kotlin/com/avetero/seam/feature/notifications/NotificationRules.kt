@@ -23,11 +23,24 @@ data class Posted(
 
 enum class Mirror { Skip, Full, TitleOnly }
 
-/** Which notifications go to the Mac, and which removals the Mac needs to hear about. Main thread only. */
-class NotificationRules(private val ownApp: String) {
+/**
+ * Which notifications go to the Mac, and which removals the Mac needs to hear about. Main thread only.
+ * [saved] and [save] keep the mirrored keys (never their words) across restarts, so the Mac can still
+ * act on what it was sent before one.
+ */
+class NotificationRules(
+    private val ownApp: String,
+    saved: List<String> = emptyList(),
+    private val save: (List<String>) -> Unit = {},
+) {
     // What each mirrored key last sent: a re-post with the same words is an update the Mac already shows
     private val mirrored = object : LinkedHashMap<String, String>() {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>) = size > MAX_TRACKED
+    }
+
+    init {
+        // Their words weren't kept: a re-post after a restart goes to the Mac again
+        saved.takeLast(MAX_TRACKED).forEach { mirrored[it] = "" }
     }
 
     /** Worth a banner at all, whatever the settings: not a status, not Seam's own, not empty. */
@@ -40,6 +53,7 @@ class NotificationRules(private val ownApp: String) {
         val before = mirrored[p.key]
         if (before == words || (before != null && p.alertOnce)) return Mirror.Skip
         mirrored[p.key] = words
+        if (before == null) save(mirrored.keys.toList())
         return if (p.secret || mode == AppMode.TitleOnly) Mirror.TitleOnly else Mirror.Full
     }
 
@@ -47,7 +61,13 @@ class NotificationRules(private val ownApp: String) {
     fun mirrored(key: String): Boolean = key in mirrored
 
     /** It left the phone: true if the Mac has it and should drop it too. */
-    fun removed(key: String): Boolean = mirrored.remove(key) != null
+    fun removed(key: String): Boolean = (mirrored.remove(key) != null).also { if (it) save(mirrored.keys.toList()) }
+
+    /** A different Mac, or none: it may act on nothing the last one was sent. */
+    fun clear() {
+        mirrored.clear()
+        save(emptyList())
+    }
 
     companion object {
         const val MAX_TRACKED = 500

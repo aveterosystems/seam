@@ -188,3 +188,44 @@ async fn only_the_paired_phone_reaches_the_mac() {
         out.lines().count()
     );
 }
+
+/// Unpairing writes a goodbye to the phone and stops the service in the same step. Arti closes a
+/// stream's circuit with its service, so the goodbye only arrives if the streams outlive it.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "uses the live Tor network"]
+async fn a_goodbye_written_as_the_service_stops_still_arrives() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mac, phone) = tokio::join!(node(&dir, "mac"), node(&dir, "phone"));
+    let phone_key = DiscoveryKey::generate().unwrap();
+    let mut service = mac
+        .host(&ServiceKey::generate().unwrap(), &[phone_key.public()])
+        .unwrap();
+    let address = service.address();
+    let published = Instant::now();
+    let (mac_side, mut phone_side) = tokio::join!(service.accept(), async {
+        loop {
+            match phone.connect(address, &phone_key).await {
+                Ok(s) => break s,
+                Err(e) if published.elapsed() < Duration::from_secs(300) => {
+                    eprintln!("phone: not yet ({e}), retrying");
+                    tokio::time::sleep(Duration::from_secs(5)).await;
+                }
+                Err(e) => panic!("phone never reached the Mac: {e}"),
+            }
+        }
+    });
+    let mut mac_side = mac_side.expect("a stream");
+    mac_side.write_all(b"goodbye").await.unwrap();
+    mac_side.flush().await.unwrap();
+    // Dropping the service here instead loses the goodbye most of the time
+    service.unpublish();
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(2)).await; // seam-computer's CLOSE_GRACE
+        drop(service);
+    });
+    drop(mac_side);
+    let mut got = Vec::new();
+    let _ = tokio::time::timeout(Duration::from_secs(30), phone_side.read_to_end(&mut got)).await;
+    eprintln!("phone read {:?}", String::from_utf8_lossy(&got));
+    assert_eq!(got, b"goodbye");
+}

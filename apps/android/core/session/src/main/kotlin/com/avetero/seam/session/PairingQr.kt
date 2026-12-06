@@ -16,6 +16,8 @@ class PairingQr(
     /** The Mac's channel key: pins the pairing channel to this Mac. */
     val relayKey: ByteArray,
     val macName: String,
+    /** When the code stops working (unix ms); 0 if the Mac didn't say. */
+    val expiresAt: Long = 0,
 ) {
     companion object {
         /**
@@ -35,6 +37,8 @@ class PairingQr(
                 identityKey = b64("i", 33),
                 relayKey = b64("k", 32),
                 macName = q["n"].orEmpty().take(128).ifBlank { "Computer" },
+                // Optional (older Macs leave it out); nonsense is ignored rather than trusted
+                expiresAt = q["e"]?.toLongOrNull()?.takeIf { it in 1..MAX_UNIX_S }?.times(1000) ?: 0,
             )
         }.getOrNull()
 
@@ -50,6 +54,9 @@ class PairingQr(
                 if (i <= 0) null else it.substring(0, i) to URLDecoder.decode(it.substring(i + 1), "UTF-8")
             }.toMap()
         }
+
+        /** Year 9999: any later expiry is nonsense. */
+        private const val MAX_UNIX_S = 253_402_300_799L
 
         /** A v3 onion address: 56 base32 characters. */
         private val ONION = Regex("[a-z2-7]{56}\\.onion")

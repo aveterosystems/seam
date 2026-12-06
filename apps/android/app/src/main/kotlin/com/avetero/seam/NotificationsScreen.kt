@@ -74,6 +74,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.avetero.seam.crypto.notificationModeExplanation
 import com.avetero.seam.crypto.notificationModeWord
 import com.avetero.seam.crypto.notificationsPhoneCount
+import com.avetero.seam.crypto.quietExplanation
+import com.avetero.seam.crypto.quietTitle
 import com.avetero.seam.crypto.senderOnlyFootnote
 import com.avetero.seam.feature.notifications.AppEntry
 import com.avetero.seam.feature.notifications.AppMode
@@ -211,7 +213,7 @@ fun NotificationsScreen(feature: NotificationsFeature, onBack: () -> Unit) {
                 Box(apart.then(stilled)) {
                     Section(null) {
                         SwitchItem("Dismiss on both", "Clear on one, gone on both", prefs.dismissBoth, feature::setDismissBoth, lead = painterResource(R.drawable.ic_dismiss_both), enabled = live)
-                        SwitchItem("Quiet while in use", "Silent on your computer while you use this phone", prefs.quietWhileUsingPhone, feature::setQuietWhileUsingPhone, lead = painterResource(R.drawable.ic_bedtime), enabled = live)
+                        SwitchItem(quietTitle(), quietExplanation(PhoneNames), prefs.quietWhileUsingPhone, feature::setQuietWhileUsingPhone, lead = painterResource(R.drawable.ic_bedtime), enabled = live)
                     }
                 }
             }

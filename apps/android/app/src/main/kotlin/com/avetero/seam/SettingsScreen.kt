@@ -143,8 +143,8 @@ private fun EncryptedItem(code: String?) {
     var shown by remember { mutableStateOf(false) }
     val subtitle = when {
         code == null -> "Keys made on this phone, sealed by its security chip"
-        shown -> "Code ${code.chunked(3).joinToString(" ")}"
-        else -> "Tap to see the pairing code"
+        shown -> "Verification code ${codeGroups(code).joinToString(" ")}"
+        else -> "Tap to see the verification code"
     }
     val title = "End-to-end encrypted"
     if (code == null) return Item(title, subtitle, lead = painterResource(R.drawable.ic_shield))
@@ -225,5 +225,8 @@ private fun intervalLabel(ms: Long) = when (ms) {
     else -> "Every week"
 }
 
-/** "482913" as TalkBack should say it: "Code 4 8 2, 9 1 3", digit by digit in its two groups. */
-internal fun spokenCode(code: String): String = "Code " + code.chunked(3).joinToString(", ") { it.toList().joinToString(" ") }
+/** "482 913" (the core's form) as its two groups of digits, whatever spacing it comes with. */
+internal fun codeGroups(code: String): List<String> = code.filter(Char::isDigit).chunked(3)
+
+/** "482 913" as TalkBack should say it: "Verification code 4 8 2, 9 1 3", digit by digit in its two groups. */
+internal fun spokenCode(code: String): String = "Verification code " + codeGroups(code).joinToString(", ") { it.toList().joinToString(" ") }

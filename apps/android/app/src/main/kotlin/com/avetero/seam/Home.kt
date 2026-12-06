@@ -269,7 +269,8 @@ internal fun StatusChip(look: LinkLook, explains: Boolean = true, background: Co
             Text(
                 words, inlineContent = dotSlot, style = style, color = ink, textAlign = textAlign, maxLines = 2,
                 // Two lines hug the longer one, so the chip doesn't stay full width
-                modifier = Modifier.hugLines(words, style, 2, listOf(AnnotatedString.Range(dotPlace, 0, 1))),
+                // The chip already speaks look.sentence; the dot's slot would add "�" to it
+                modifier = Modifier.hugLines(words, style, 2, listOf(AnnotatedString.Range(dotPlace, 0, 1))).clearAndSetSemantics {},
             )
         }
         val icon = look.icon?.drawable
