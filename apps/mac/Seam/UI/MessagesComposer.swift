@@ -66,7 +66,7 @@ struct Composer: View {
                 .padding(.horizontal, 14).padding(.vertical, 10)
                 // A new message's composer waits for a number
                 .disabled(!ready)
-                .opacity(ready ? 1 : 0.5)
+                .opacity(ready ? 1 : 0.4)
                 .animation(Motion.fade, value: ready)
             }
         }
@@ -113,21 +113,22 @@ struct NewMessageView: View {
         VStack(spacing: 0) {
             HStack(spacing: 6) {
                 Text("To:").foregroundStyle(.secondary)
+                // An inline field, as Messages' own "To:" is: the destination, not a box
                 TextField("Name or number", text: $to)
                     .textFieldStyle(.plain)
-                    .padding(.horizontal, 8).padding(.vertical, 3)
-                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(SeamStyle.Win.fill2))
                     .focused($focused)
                     .onExitCommand(perform: close)
                 Button("Cancel", action: close)
             }
-            .padding(.horizontal, 16).padding(.vertical, 13)
+            // The conversation header's height, so the rule under it doesn't jump between the two
+            .frame(minHeight: 32)
+            .padding(.horizontal, 16).padding(.vertical, 10)
             Divider()
             if suggestions.isEmpty {
                 Text(MessageLooks.addresses(to).isEmpty ? "Type a number, or a name you've texted before." : "Sent as a text from your phone's number.")
-                    .font(.callout).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .padding(.horizontal, 16).padding(.vertical, 6)
             } else {
                 VStack(spacing: 0) {
                     ForEach(suggestions) { row in
