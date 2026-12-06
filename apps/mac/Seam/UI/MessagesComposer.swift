@@ -112,24 +112,26 @@ struct NewMessageView: View {
         let suggestions = MessageLooks.suggestions(messages.threads, to)
         VStack(spacing: 0) {
             HStack(spacing: 6) {
-                Text("To:").foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 6) {
+                Text("To:").fontWeight(.medium).foregroundStyle(SeamStyle.Win.fg2)
                 // An inline field, as Messages' own "To:" is: the destination, not a box
                 TextField("Name or number", text: $to)
                     .textFieldStyle(.plain)
                     .focused($focused)
                     .onExitCommand(perform: close)
+                }
+                // Under the To: line, as a conversation's subtitle sits under its name
+                Text("Sent as a text from your phone's number").font(.callout).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
                 Button("Cancel", action: close)
             }
             // The conversation header's height, so the rule under it doesn't jump between the two
             .frame(minHeight: 32)
             .padding(.horizontal, 16).padding(.vertical, 10)
             Divider()
-            if suggestions.isEmpty {
-                Text(MessageLooks.addresses(to).isEmpty ? "Type a number, or a name you've texted before." : "Sent as a text from your phone's number.")
-                    .font(.caption).foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 16).padding(.vertical, 6)
-            } else {
+            if !suggestions.isEmpty {
                 VStack(spacing: 0) {
                     ForEach(suggestions) { row in
                         Button { messages.openThread(row.id); close() } label: {
