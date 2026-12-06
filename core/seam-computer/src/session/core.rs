@@ -348,6 +348,16 @@ impl Core {
         }
         self.up.clear();
         self.paired_at = None;
+        // The next phone starts as never seen ("Waiting", not "Last seen …"), and a finished
+        // pairing goes back to Idle so the app shows a new code (one in progress is left alone)
+        self.last_seen = None;
+        self.was_connected = false;
+        if matches!(
+            self.flow.state(),
+            crate::pairing::PairingState::Paired { .. }
+        ) {
+            self.flow.cancel();
+        }
         self.set_pause(None); // nobody left to resume it (and saves the date with it)
         self.outbox.clear();
         self.hellos.clear();
