@@ -491,3 +491,56 @@ fn nothing_from_the_phone_stays_after_its_features_go() {
     let after = m.apply(&snapshot(Health::Ready, Some(session()), None), false);
     assert!(after.messages.threads.is_empty());
 }
+
+#[test]
+fn a_text_stopped_by_the_pause_is_calm_and_retry_waits_for_the_resume() {
+    let off = local_status(Local::NotSent(NotSent::Off), "c");
+    assert_eq!(off.kind, StatusKind::Paused);
+    let mut s = session();
+    s.phone_capabilities = vec![CAPABILITY.into()];
+    s.paused_until = Some(NOW + HOUR);
+    let mut mine = text("c", NOW, true, "hi");
+    mine.client_id = "c".into();
+    let mut f = views(vec![], None);
+    f.messages = View {
+        source: Some(source(true, true)),
+        threads: vec![Summary {
+            local: Some(Local::NotSent(NotSent::Off)),
+            ..summary(sms("1", "Ana", "1"), Some(mine.clone()))
+        }],
+        open: Some("sms:1".into()),
+        bubbles: vec![Bubble {
+            message: mine,
+            local: Some(Local::NotSent(NotSent::Off)),
+        }],
+        ..Default::default()
+    };
+    let m = Model::default().apply(&snapshot(Health::Ready, Some(s), Some(f)), false);
+    assert_eq!(m.message_rows(NOW, &Utc)[0].state, Some(RowState::Paused));
+    let status = m
+        .message_items(NOW, &Utc)
+        .into_iter()
+        .find_map(|i| match i {
+            Item::Bubble(b) => b.status,
+            Item::Time(_) => None,
+        })
+        .unwrap();
+    assert_eq!(status.retry, None, "it would only stop again while paused");
+    assert_eq!(status.delete.as_deref(), Some("c"));
+}
+
+#[test]
+fn an_older_phone_keeps_messages_in_the_sidebar_to_say_update() {
+    let mut old = session();
+    old.phone_capabilities = vec!["notifications.v1".into()];
+    let m = Model::default().apply(&snapshot(Health::Ready, Some(old), None), false);
+    assert!(m.messages_shown());
+    // Not heard from yet: nothing to say about it
+    let m = Model::default().apply(&snapshot(Health::Ready, Some(session()), None), false);
+    assert!(!m.messages_shown());
+}
+
+#[test]
+fn the_narrow_header_says_how_a_reply_goes_in_a_word() {
+    assert_eq!(thread_line_short(&sms("1", "Ana", "1")), "Text message");
+}

@@ -374,6 +374,14 @@ impl Thread {
                 row.append(&icon);
                 words.add_css_class("secondary");
             }
+            StatusKind::Paused => {
+                let icon = gtk::Image::from_icon_name("media-playback-pause-symbolic");
+                icon.set_pixel_size(12);
+                icon.add_css_class("paused-label");
+                icon.set_accessible_role(gtk::AccessibleRole::Presentation);
+                row.append(&icon);
+                words.add_css_class("paused-label");
+            }
             StatusKind::NotSent => words.add_css_class("not-sent"),
         }
         row.append(&words);

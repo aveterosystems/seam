@@ -37,9 +37,7 @@ impl NewMessage {
         to_list.add_css_class("boxed-list");
         to_list.append(&to);
         let to_group = adw::PreferencesGroup::builder()
-            .description(
-                "Phone numbers, separated by commas. Sent as a text from your phone's number.",
-            )
+            .description("Phone numbers, separated by commas")
             .build();
         to_group.add(&to_list);
         let error = gtk::Label::builder()

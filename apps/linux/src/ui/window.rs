@@ -462,6 +462,7 @@ impl Window {
             })]);
             clip_off.set_visible(!m.clipboard_sync);
             let supported = m.messages_supported();
+            let shown = m.messages_shown();
             let total = m.messages_unread();
             unread.set_label(&total.to_string());
             unread.set_visible(total > 0);
@@ -470,7 +471,7 @@ impl Window {
             } else {
                 format!("{total} unread")
             })]);
-            w.messages_row.set_visible(supported);
+            w.messages_row.set_visible(shown);
             let on_messages = w.views.visible_child_name().as_deref() == Some("messages");
             for banner in [&banner, &pairing_banner] {
                 match (&m.startup_error, &m.warning) {
@@ -527,16 +528,17 @@ impl Window {
 
     fn update_header(&self, c: &Controller) {
         let m = c.model();
-        self.title
-            .set_subtitle(&if self.split.is_collapsed() && m.phone.is_some() {
-                format!(
-                    "{} · {}",
-                    m.phone_name(true),
-                    m.card_line(crate::ui::now_ms())
-                )
-            } else {
-                String::new()
-            });
+        let subtitle = if self.split.is_collapsed() && m.phone.is_some() {
+            format!(
+                "{} · {}",
+                m.phone_name(true),
+                m.card_line(crate::ui::now_ms())
+            )
+        } else {
+            String::new()
+        };
+        self.title.set_subtitle(&subtitle);
+        self.messages.set_subtitle(&subtitle);
         let clipboard = self.pages.visible_child_name().as_deref() == Some("clipboard");
         // Nothing to clear: no button, rather than a greyed one
         let (what, visible) = if clipboard {

@@ -63,6 +63,8 @@ pub struct RowLook {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RowState {
     Waiting,
+    /// Not sent because Seam was paused on the phone: the user's own choice, so calm.
+    Paused,
     NotSent,
 }
 
@@ -70,6 +72,7 @@ impl RowState {
     pub fn words(self) -> &'static str {
         match self {
             RowState::Waiting => "Waiting to send",
+            RowState::Paused => "Not sent while paused",
             RowState::NotSent => "Not sent",
         }
     }
@@ -77,6 +80,7 @@ impl RowState {
     pub fn icon(self) -> &'static str {
         match self {
             RowState::Waiting => "document-open-recent-symbolic",
+            RowState::Paused => "media-playback-pause-symbolic",
             RowState::NotSent => "dialog-warning-symbolic",
         }
     }
@@ -130,6 +134,8 @@ pub enum StatusKind {
     Quiet,
     /// Will send when your phone is back.
     Waiting,
+    /// Not sent while Seam was paused on the phone: calm, the user's own choice.
+    Paused,
     /// Not sent: the user decides what happens to it.
     NotSent,
 }
@@ -142,9 +148,15 @@ pub enum Composer {
 }
 
 impl Model {
-    /// The phone speaks Messages: only then does the sidebar show it.
+    /// The phone speaks Messages.
     pub fn messages_supported(&self) -> bool {
         self.phone_capabilities.iter().any(|c| c == CAPABILITY)
+    }
+
+    /// The sidebar shows Messages for a phone that speaks it, and for one that has said what it
+    /// can do without it (an older Seam), so "Update Seam on your phone" has a place to be.
+    pub fn messages_shown(&self) -> bool {
+        self.phone.is_some() && !self.phone_capabilities.is_empty()
     }
 
     /// The sidebar's count.
@@ -245,11 +257,12 @@ impl Model {
         } else {
             &t.app_name
         };
+        let phone = self.phone_name(false);
         match t.reply() {
             ReplyKind::Sms if self.messages.source.is_some_and(|s| !s.can_send_sms) => {
-                Composer::Closed(
-                    "Allow Seam to send texts on your phone to reply from this computer.".into(),
-                )
+                Composer::Closed(format!(
+                    "Allow Seam to send texts on {phone} to reply from this computer."
+                ))
             }
             ReplyKind::Sms => Composer::Field {
                 placeholder: "Text message".into(),
@@ -257,23 +270,33 @@ impl Model {
             ReplyKind::Notification => Composer::Field {
                 placeholder: format!("Reply through {app}"),
             },
-            ReplyKind::Unspecified if t.group && t.app_id.is_empty() => Composer::Closed(
-                "Group texts can't be sent from this computer. Reply on your phone.".into(),
-            ),
-            ReplyKind::Unspecified if !t.app_id.is_empty() => Composer::Closed(format!(
-                "{app}'s notification is gone, so reply in {app} on your phone."
+            ReplyKind::Unspecified if t.group && t.app_id.is_empty() => Composer::Closed(format!(
+                "Group texts can't be sent from this computer. Reply on {phone}."
             )),
-            ReplyKind::Unspecified => Composer::Closed(
-                "This conversation can't be answered from this computer. Reply on your phone."
-                    .into(),
-            ),
+            ReplyKind::Unspecified if !t.app_id.is_empty() => Composer::Closed(format!(
+                "{app}'s notification is gone, so reply in {app} on {phone}."
+            )),
+            ReplyKind::Unspecified => Composer::Closed(format!(
+                "This conversation can't be answered from this computer. Reply on {phone}."
+            )),
         }
     }
 
     /// The open conversation, oldest first, with times between bubbles.
     pub fn message_items(&self, now_ms: i64, time: &dyn Calendar) -> Vec<Item> {
         let group = self.open_thread().is_some_and(|t| t.group);
-        items(&self.messages.bubbles, group, now_ms, time)
+        let mut out = items(&self.messages.bubbles, group, now_ms, time);
+        // Still paused, Retry would only stop again: it comes back once Seam is resumed
+        if self.messages_paused(now_ms) {
+            for i in &mut out {
+                if let Item::Bubble(b) = i
+                    && let Some(s) = &mut b.status
+                {
+                    s.retry = None;
+                }
+            }
+        }
+        out
     }
 
     /// The thread pane's banner while the phone can't be reached.
@@ -316,6 +339,17 @@ pub fn source_note(s: &MessageSource) -> Option<&'static str> {
         Some("Allow texts in Seam on your phone to see all your conversations")
     } else {
         None
+    }
+}
+
+/// The header's line when narrow: how a reply goes, in a word or two.
+pub fn thread_line_short(t: &MessageThread) -> String {
+    match t.reply() {
+        ReplyKind::Sms => "Text message".into(),
+        ReplyKind::Notification => format!("{} · via notification", app_or(t)),
+        ReplyKind::Unspecified if t.group && t.app_id.is_empty() => "Group text".into(),
+        ReplyKind::Unspecified if !t.app_id.is_empty() => app_or(t).into(),
+        ReplyKind::Unspecified => "Text message".into(),
     }
 }
 
@@ -428,6 +462,7 @@ fn row(s: &Summary, now_ms: i64, time: &dyn Calendar) -> RowLook {
         .map_or(t.updated_at, |m| m.at.max(t.updated_at));
     let preview = s.last.as_ref().map(preview).unwrap_or_default();
     let state = match s.local {
+        Some(Local::NotSent(NotSent::Off)) => Some(RowState::Paused),
         Some(Local::NotSent(_)) => Some(RowState::NotSent),
         Some(Local::Waiting) => Some(RowState::Waiting),
         _ => None,
@@ -539,7 +574,11 @@ pub fn local_status(l: Local, client_id: &str) -> StatusLook {
                     format!("Not sent: longer than {} characters", thousands(MAX_TEXT))
                 }
             },
-            kind: StatusKind::NotSent,
+            kind: if why == NotSent::Off {
+                StatusKind::Paused
+            } else {
+                StatusKind::NotSent
+            },
             // Too long fails the same way again: it can only go
             retry: (why != NotSent::TooLong).then(|| client_id.to_string()),
             delete: id,

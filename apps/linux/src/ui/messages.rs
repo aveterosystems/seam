@@ -28,7 +28,12 @@ pub struct Page {
     split: adw::NavigationSplitView,
     search: gtk::SearchEntry,
     compose: gtk::Button,
-    note: adw::Banner,
+    /// A calm line over the list when some conversations can't be shown.
+    note: gtk::Revealer,
+    note_label: gtk::Label,
+    /// "Messages", with the phone and its state under it when the window is narrow.
+    list_title: adw::WindowTitle,
+    status_title: adw::WindowTitle,
     list: gtk::ListBox,
     list_stack: gtk::Stack,
     no_results: adw::StatusPage,
@@ -65,9 +70,27 @@ impl Page {
             .margin_end(10)
             .build();
         search_bar.append(&search);
-        let note = adw::Banner::builder()
-            .use_markup(false)
-            .revealed(false)
+        // A quiet note in the list's own words, not a bold banner: nothing is wrong
+        let note_label = gtk::Label::builder()
+            .xalign(0.0)
+            .wrap(true)
+            .hexpand(true)
+            .build();
+        note_label.add_css_class("caption");
+        let note_icon = gtk::Image::from_icon_name("dialog-information-symbolic");
+        note_icon.set_valign(gtk::Align::Start);
+        let note_box = gtk::Box::builder()
+            .spacing(8)
+            .margin_start(10)
+            .margin_end(10)
+            .margin_bottom(8)
+            .build();
+        note_box.add_css_class("list-note");
+        note_box.append(&note_icon);
+        note_box.append(&note_label);
+        let note = gtk::Revealer::builder()
+            .transition_type(gtk::RevealerTransitionType::SlideDown)
+            .child(&note_box)
             .build();
         let list = gtk::ListBox::builder()
             .selection_mode(gtk::SelectionMode::Single)
@@ -83,7 +106,7 @@ impl Page {
         let no_results = adw::StatusPage::builder()
             .icon_name("system-search-symbolic")
             .title("No Results")
-            .description("Try a name, a number or words from a text.")
+            .description("Try a name, a number or words from a conversation's latest text.")
             .vexpand(true)
             .build();
         no_results.add_css_class("compact");
@@ -96,9 +119,8 @@ impl Page {
         let compose = gtk::Button::from_icon_name("document-edit-symbolic");
         compose.set_tooltip_text(Some("New Message"));
         compose.update_property(&[gtk::accessible::Property::Label("New Message")]);
-        let list_header = adw::HeaderBar::builder()
-            .title_widget(&adw::WindowTitle::new("Messages", ""))
-            .build();
+        let list_title = adw::WindowTitle::new("Messages", "");
+        let list_header = adw::HeaderBar::builder().title_widget(&list_title).build();
         list_header.pack_end(&compose);
         let list_view = adw::ToolbarView::new();
         list_view.add_top_bar(&list_header);
@@ -159,9 +181,10 @@ impl Page {
         // A whole-page state, with the page's own header
         let (status, status_button) = status_page();
         let status_view = adw::ToolbarView::new();
+        let status_title = adw::WindowTitle::new("Messages", "");
         status_view.add_top_bar(
             &adw::HeaderBar::builder()
-                .title_widget(&adw::WindowTitle::new("Messages", ""))
+                .title_widget(&status_title)
                 .build(),
         );
         status_view.set_content(Some(&status));
@@ -180,6 +203,9 @@ impl Page {
             search,
             compose,
             note,
+            note_label,
+            list_title,
+            status_title,
             list,
             list_stack,
             no_results,
@@ -276,6 +302,15 @@ impl Page {
                 p.start_new();
             }
         });
+        // The header's line is shorter when collapsed
+        let weak = Rc::downgrade(self);
+        self.split.connect_collapsed_notify(move |_| {
+            if let Some(p) = weak.upgrade()
+                && let Some(c) = p.controller.upgrade()
+            {
+                p.render(&c);
+            }
+        });
         // Back to the list when narrow: nothing is open, so nothing new is marked read
         let weak = Rc::downgrade(self);
         self.split.connect_show_content_notify(move |s| {
@@ -346,6 +381,12 @@ impl Page {
 
     pub fn fill_to(&self, to: &str) {
         self.new.fill(to);
+    }
+
+    /// The phone and its state, under the list's title while the sidebar is out of sight.
+    pub fn set_subtitle(&self, subtitle: &str) {
+        self.list_title.set_subtitle(subtitle);
+        self.status_title.set_subtitle(subtitle);
     }
 
     pub fn search(&self, words: &str) {
@@ -453,7 +494,7 @@ impl Page {
                 "none"
             });
         self.no_results.set_description(Some(&format!(
-            "Nothing matches “{}”. Try a name, a number or words from a text.",
+            "Nothing matches “{}”. Try a name, a number or words from a conversation's latest text.",
             q.trim()
         )));
     }
@@ -514,10 +555,10 @@ impl Page {
         }
         match m.messages_note() {
             Some(words) => {
-                self.note.set_title(words);
-                self.note.set_revealed(true);
+                self.note_label.set_label(words);
+                self.note.set_reveal_child(true);
             }
-            None => self.note.set_revealed(false),
+            None => self.note.set_reveal_child(false),
         }
         self.compose.set_visible(m.can_start_conversation());
         self.compose.set_sensitive(!paused);
@@ -582,12 +623,17 @@ impl Page {
                 t.title.clone()
             };
             self.title.set_title(&name);
-            self.title.set_subtitle(&looks::thread_line(&t));
+            // Narrow, the long line would be cut mid-word: a short one says the same
+            self.title.set_subtitle(&if self.split.is_collapsed() {
+                looks::thread_line_short(&t)
+            } else {
+                looks::thread_line(&t)
+            });
             match m.composer(&t) {
-                Composer::Field { placeholder } => self.composer.show_field(if paused {
-                    "Paused on your phone"
+                Composer::Field { placeholder } => self.composer.show_field(&if paused {
+                    format!("Paused on {}", m.phone_name(false))
                 } else {
-                    &placeholder
+                    placeholder
                 }),
                 Composer::Closed(reason) => self.composer.show_reason(&reason),
             }
@@ -645,6 +691,7 @@ fn row(c: &Controller, look: &RowLook) -> gtk::ListBoxRow {
                 .build();
             let class = match state {
                 looks::RowState::NotSent => "not-sent",
+                looks::RowState::Paused => "paused-label",
                 looks::RowState::Waiting => "secondary",
             };
             icon.add_css_class(class);

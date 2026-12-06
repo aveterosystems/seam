@@ -225,3 +225,13 @@ row:focus-within .row-actions,
   background: var(--view-bg-color);
   box-shadow: 0 0 0 2px var(--sidebar-bg-color, var(--window-bg-color));
 }
+
+/* A calm note over the conversation list (some conversations can't be shown) */
+.list-note {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: alpha(currentColor, 0.05);
+}
+.list-note image {
+  color: var(--accent-color);
+}
