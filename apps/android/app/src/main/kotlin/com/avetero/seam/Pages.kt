@@ -125,7 +125,8 @@ fun Pages(stack: List<Page>, onPop: () -> Unit, content: @Composable (Page, back
         Box(
             Modifier.fillMaxSize().graphicsLayer {
                 if (page == peeking && !reduced) {
-                    val p = peek.value
+                    // The spring back to 0 overshoots (about 8%): a negative corner crashes Compose
+                    val p = peek.value.coerceAtLeast(0f)
                     scaleX = 1 - 0.1f * p
                     scaleY = 1 - 0.1f * p
                     translationX = size.width * 0.06f * p
