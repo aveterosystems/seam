@@ -98,8 +98,8 @@ fn messages_shows_only_for_a_phone_that_speaks_it() {
     assert!(!m.messages_supported());
     assert_eq!(m.messages_screen(), Screen::Unsupported);
     assert_eq!(
-        m.messages_empty(NOW).unwrap().title,
-        "Update Seam on Your Phone"
+        m.messages_empty(NOW).unwrap().detail,
+        "Update Seam on your phone to see your texts here."
     );
 }
 
@@ -269,7 +269,7 @@ fn the_composer_closes_with_a_reason_where_it_cant_reply() {
     let mut group = sms("2", "Ana, Ben", "1");
     group.group = true;
     group.reply = ReplyKind::Unspecified.into();
-    assert!(matches!(m.composer(&group), Composer::Closed(_)));
+    assert!(matches!(m.composer(&group), Composer::Closed { .. }));
     // Texts it can read but not send: why, and what to do
     let m = model(View {
         source: Some(MessageSource {
@@ -281,7 +281,7 @@ fn the_composer_closes_with_a_reason_where_it_cant_reply() {
     });
     assert!(matches!(
         m.composer(&sms("1", "Ana", "1")),
-        Composer::Closed(_)
+        Composer::Closed { .. }
     ));
     assert!(!m.can_start_conversation());
 }

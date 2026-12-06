@@ -350,8 +350,9 @@ impl Window {
             }
         });
         let (weak_w, weak_c) = (Rc::downgrade(&w), Rc::downgrade(c));
-        w.split.connect_collapsed_notify(move |_| {
+        w.split.connect_collapsed_notify(move |s| {
             if let (Some(w), Some(c)) = (weak_w.upgrade(), weak_c.upgrade()) {
+                w.messages.set_narrow(s.is_collapsed());
                 w.update_header(&c);
             }
         });

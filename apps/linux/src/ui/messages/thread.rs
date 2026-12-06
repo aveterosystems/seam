@@ -379,7 +379,14 @@ impl Thread {
                 row.append(&icon);
                 words.add_css_class("paused-label");
             }
-            StatusKind::NotSent => words.add_css_class("not-sent"),
+            StatusKind::NotSent => {
+                let icon = gtk::Image::from_icon_name("dialog-warning-symbolic");
+                icon.set_pixel_size(12);
+                icon.add_css_class("not-sent");
+                icon.set_accessible_role(gtk::AccessibleRole::Presentation);
+                row.append(&icon);
+                words.add_css_class("not-sent");
+            }
         }
         row.append(&words);
         let button = |label: &str, act: Act| {

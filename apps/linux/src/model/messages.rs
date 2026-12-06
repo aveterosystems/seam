@@ -146,8 +146,14 @@ pub enum StatusKind {
 /// Where the composer goes: a field, or the reason there's none.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Composer {
-    Field { placeholder: String },
-    Closed(String),
+    Field {
+        placeholder: String,
+    },
+    /// Why there's none, and (when the header's short line can't say it) where to reply.
+    Closed {
+        reason: String,
+        next: Option<String>,
+    },
 }
 
 impl Model {
@@ -187,11 +193,8 @@ impl Model {
             Screen::List => return None,
             Screen::Unsupported => Empty {
                 icon: "software-update-available-symbolic",
-                title: "Update Seam on Your Phone".into(),
-                detail: format!(
-                    "The Seam on {} is older than Messages. Update it from where you installed it, and your texts show here.",
-                    self.phone_name(false)
-                ),
+                title: "Messages Needs a Newer Seam".into(),
+                detail: "Update Seam on your phone to see your texts here.".into(),
                 action: None,
             },
             // Away or paused, the phone can't answer yet: say whose move it is
@@ -261,11 +264,16 @@ impl Model {
             &t.app_name
         };
         let phone = self.phone_name(false);
+        // "Pixel 9" never breaks across the footer's lines
+        let kept = phone.replace(' ', "\u{a0}");
         match t.reply() {
             ReplyKind::Sms if self.messages.source.is_some_and(|s| !s.can_send_sms) => {
-                Composer::Closed(format!(
-                    "Allow Seam to send texts on {phone} to reply from this computer."
-                ))
+                Composer::Closed {
+                    reason: format!(
+                        "Allow Seam to send texts on {phone} to reply from this computer."
+                    ),
+                    next: None,
+                }
             }
             ReplyKind::Sms => Composer::Field {
                 placeholder: "Text message".into(),
@@ -273,15 +281,18 @@ impl Model {
             ReplyKind::Notification => Composer::Field {
                 placeholder: format!("Reply through {app}"),
             },
-            ReplyKind::Unspecified if t.group && t.app_id.is_empty() => {
-                Composer::Closed("Group texts can't be sent from this computer.".into())
-            }
-            ReplyKind::Unspecified if !t.app_id.is_empty() => Composer::Closed(format!(
-                "{app}'s notification is gone, so there's nothing to reply through."
-            )),
-            ReplyKind::Unspecified => Composer::Closed(format!(
-                "This conversation can't be answered from this computer. Reply on {phone}."
-            )),
+            ReplyKind::Unspecified if t.group && t.app_id.is_empty() => Composer::Closed {
+                reason: "Group texts can't be sent from this computer.".into(),
+                next: Some(format!("Reply on {kept}.")),
+            },
+            ReplyKind::Unspecified if !t.app_id.is_empty() => Composer::Closed {
+                reason: "This chat's notification is gone.".into(),
+                next: Some(format!("Reply in {app} on {kept}.")),
+            },
+            ReplyKind::Unspecified => Composer::Closed {
+                reason: "This conversation can't be answered from this computer.".into(),
+                next: Some(format!("Reply on {kept}.")),
+            },
         }
     }
 

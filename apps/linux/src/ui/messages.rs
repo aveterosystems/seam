@@ -53,6 +53,8 @@ pub struct Page {
     active: Cell<bool>,
     /// A selection made from code, not by the user.
     quiet: Cell<bool>,
+    /// The window is phone-narrow (one column all the way out).
+    narrow: Cell<bool>,
     controller: std::rc::Weak<Controller>,
 }
 
@@ -138,7 +140,6 @@ impl Page {
         let composer = composer::Composer::new();
         let new = new::NewMessage::new(c);
         let none = adw::StatusPage::builder()
-            .icon_name("chat-message-new-symbolic")
             .title("No Conversation Selected")
             .description("Choose one from the list to read and reply.")
             .vexpand(true)
@@ -150,6 +151,7 @@ impl Page {
             .vexpand(true)
             .build();
         pane.add_named(&none, Some("none"));
+        pane.add_named(&gtk::Box::new(gtk::Orientation::Vertical, 0), Some("blank"));
         pane.add_named(&thread.widget, Some("thread"));
         pane.add_named(&new.widget, Some("new"));
         let title = adw::WindowTitle::new("", "");
@@ -220,6 +222,7 @@ impl Page {
             wanted: RefCell::default(),
             active: Cell::new(false),
             quiet: Cell::new(false),
+            narrow: Cell::new(false),
             controller: Rc::downgrade(c),
         });
         page.connect(c);
@@ -240,6 +243,9 @@ impl Page {
             if let Some(p) = weak.upgrade() {
                 p.list.invalidate_filter();
                 p.show_results();
+                if let Some(c) = p.controller.upgrade() {
+                    p.render(&c);
+                }
             }
         });
         let weak = Rc::downgrade(self);
@@ -381,6 +387,15 @@ impl Page {
 
     pub fn fill_to(&self, to: &str) {
         self.new.fill(to);
+    }
+
+    /// The window went phone-narrow or back: the header's line and the footer share the words.
+    pub fn set_narrow(self: &Rc<Self>, narrow: bool) {
+        if self.narrow.replace(narrow) != narrow
+            && let Some(c) = self.controller.upgrade()
+        {
+            self.render(&c);
+        }
     }
 
     /// The phone and its state, under the list's title while the sidebar is out of sight.
@@ -625,8 +640,10 @@ impl Page {
                 t.title.clone()
             };
             self.title.set_title(&name);
-            // Narrow, the long line would be cut mid-word: a short one says the same
-            self.title.set_subtitle(&if self.split.is_collapsed() {
+            // Phone-narrow, the long line would be cut mid-word: a short one, and the footer says
+            // where to reply instead
+            let tight = self.narrow.get();
+            self.title.set_subtitle(&if tight {
                 looks::thread_line_short(&t)
             } else {
                 looks::thread_line(&t, &m.phone_name(false))
@@ -637,7 +654,10 @@ impl Page {
                 } else {
                     placeholder
                 }),
-                Composer::Closed(reason) => self.composer.show_reason(&reason),
+                Composer::Closed { reason, next } => self.composer.show_reason(&match next {
+                    Some(next) if tight => format!("{reason} {next}"),
+                    _ => reason,
+                }),
             }
             self.composer.widget.set_visible(true);
             let items = if m.messages.open.as_deref() == Some(t.id.as_str()) {
@@ -648,7 +668,10 @@ impl Page {
             self.thread
                 .show(&t.id, items, t.older, m.messages.loading_older);
         } else {
-            self.pane.set_visible_child_name("none");
+            // Searching with nothing found: the list says so, and this side stays quiet
+            let found = self.list_stack.visible_child_name().as_deref() != Some("none");
+            self.pane
+                .set_visible_child_name(if found { "none" } else { "blank" });
             self.title.set_title("");
             self.title.set_subtitle("");
             self.composer.widget.set_visible(false);
