@@ -38,10 +38,14 @@ impl Viewer {
         time: &str,
         preview: Option<gdk::Texture>,
     ) -> Rc<Self> {
-        // The preview, large and quiet, under the wait: the picture is already in its place
+        // The preview, large and quiet, under the wait: the picture is already in its place. It
+        // covers the whole page and reaches past a clipped edge (the CSS's negative margin), so
+        // the blur's soft rim falls outside and no pale frame is left
         let backdrop = gtk::Picture::builder()
-            .content_fit(gtk::ContentFit::Contain)
+            .content_fit(gtk::ContentFit::Cover)
             .can_shrink(true)
+            .hexpand(true)
+            .vexpand(true)
             .build();
         backdrop.set_paintable(preview.as_ref());
         backdrop.add_css_class("viewer-backdrop");
@@ -63,7 +67,9 @@ impl Viewer {
         pill.add_css_class("viewer-wait");
         pill.append(&spinner);
         pill.append(&waiting);
-        let loading = gtk::Overlay::builder().child(&backdrop).build();
+        let clip = gtk::Box::builder().overflow(gtk::Overflow::Hidden).build();
+        clip.append(&backdrop);
+        let loading = gtk::Overlay::builder().child(&clip).build();
         loading.add_overlay(&pill);
 
         let full = gtk::Picture::builder()

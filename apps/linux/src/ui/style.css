@@ -171,19 +171,10 @@ row:focus-within .row-actions,
 .bubble label selection {
   background: alpha(currentColor, 0.25);
 }
-/* What the phone had and couldn't show here (a chat app's "Photo", a video): its kind in a soft
-   disc, and where to see it */
-.bubble .attachment {
-  padding: 2px 2px 2px 0;
-}
+/* What the phone had and couldn't show here (a chat app's "Photo", a video): information, not a
+   control, so no disc or fill. Its kind beside a plain glyph, and where to see it, dimmer */
 .bubble .attachment-icon {
-  min-width: 32px;
-  min-height: 32px;
-  border-radius: 9999px;
-  background: alpha(currentColor, 0.1);
-}
-.bubble .attachment-kind {
-  font-weight: 600;
+  opacity: 0.7;
 }
 .bubble .attachment-hint {
   opacity: 0.75;
@@ -219,14 +210,18 @@ row:focus-within .row-actions,
 .picture-bubble.unsent {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--seam-teal) 45%, transparent);
 }
-.picture-placeholder {
+/* The glyph is faint; its words take .secondary and keep 4.5:1 */
+.picture-placeholder image {
   color: alpha(var(--window-fg-color), 0.55);
 }
 
-/* The viewer: the picture on the dialog's own background; the wait over a quiet preview */
+/* The viewer: the picture on the dialog's own background; the wait over the preview, softened.
+   It's drawn past its clipped box so the blur's pale rim is cut off, and strong enough to keep
+   its colours */
 .viewer-backdrop {
-  opacity: 0.35;
-  filter: blur(6px);
+  margin: -24px;
+  opacity: 0.7;
+  filter: blur(10px);
 }
 .viewer-wait {
   padding: 18px 22px;

@@ -22,7 +22,7 @@ pub struct PictureLook {
     pub preview: Vec<u8>,
     /// Written here: its own bytes are here, whole.
     pub from_here: bool,
-    /// "Photo from Sam", for screen readers and the viewer's title.
+    /// "Picture from Sam", for screen readers and the viewer's title.
     pub label: String,
 }
 
@@ -66,12 +66,12 @@ pub fn scaled(width: u32, height: u32, side: u32) -> (u32, u32) {
     (s(width), s(height))
 }
 
-/// What a picture is called: "Photo from Sam", "Photo you sent"; one of several says which.
+/// What a picture is called: "Picture from Sam", "Picture you sent"; one of several says which.
 pub fn label(outgoing: bool, from: &str, index: usize, count: usize) -> String {
     let which = if count > 1 {
-        format!("Photo {} of {count}", index + 1)
+        format!("Picture {} of {count}", index + 1)
     } else {
-        "Photo".into()
+        "Picture".into()
     };
     match (outgoing, from.trim()) {
         (true, _) => format!("{which} you sent"),
@@ -185,8 +185,8 @@ pub fn send_tooltip(text: &str, attached: &Attached, paused: bool) -> &'static s
 pub fn chip_words(attached: &Attached) -> Option<(&'static str, Option<String>)> {
     match attached {
         Attached::None => None,
-        Attached::Preparing => Some(("Photo", Some("Getting it ready…".into()))),
-        Attached::Ready(p) => Some(("Photo", Some(size_words(p.data.len())))),
+        Attached::Preparing => Some(("Picture", Some("Getting it ready…".into()))),
+        Attached::Ready(p) => Some(("Picture", Some(size_words(p.data.len())))),
     }
 }
 
@@ -215,11 +215,11 @@ pub fn full(state: Option<PictureState>) -> Full {
 /// A file name to suggest when saving, by its kind.
 pub fn file_name(mime: &str) -> &'static str {
     match mime {
-        "image/png" => "Photo.png",
-        "image/gif" => "Photo.gif",
-        "image/webp" => "Photo.webp",
-        "image/heic" | "image/heif" => "Photo.heic",
-        _ => "Photo.jpg",
+        "image/png" => "Picture.png",
+        "image/gif" => "Picture.gif",
+        "image/webp" => "Picture.webp",
+        "image/heic" | "image/heif" => "Picture.heic",
+        _ => "Picture.jpg",
     }
 }
 

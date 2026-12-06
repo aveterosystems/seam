@@ -80,6 +80,10 @@ _Avoid_: remote input, realtime feature
 The computer makes the phone ring at full volume, even on silent.
 _Avoid_: ping, locate
 
+**Picture**:
+An image in a conversation, sent or received as part of a text. Seam's own screens call it a picture everywhere ("Picture from Sam", "Add Picture", "Couldn't Get This Picture"); a chat app's own label for an attachment ("Photo") is shown as the phone gives it.
+_Avoid_: image, MMS, photo (outside a Photo request)
+
 **Photo request**:
 The computer asks for a photo, the phone opens its camera, you take the shot on the phone, and the photo arrives on the computer. Seam never captures without you.
 _Avoid_: remote camera, take photo

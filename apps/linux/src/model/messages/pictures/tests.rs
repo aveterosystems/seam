@@ -27,10 +27,10 @@ fn scaling_keeps_the_shape_and_never_enlarges() {
 
 #[test]
 fn a_picture_says_who_sent_it() {
-    assert_eq!(label(false, "Sam", 0, 1), "Photo from Sam");
-    assert_eq!(label(true, "", 0, 1), "Photo you sent");
-    assert_eq!(label(false, " ", 0, 1), "Photo");
-    assert_eq!(label(false, "Sam", 1, 3), "Photo 2 of 3 from Sam");
+    assert_eq!(label(false, "Sam", 0, 1), "Picture from Sam");
+    assert_eq!(label(true, "", 0, 1), "Picture you sent");
+    assert_eq!(label(false, " ", 0, 1), "Picture");
+    assert_eq!(label(false, "Sam", 1, 3), "Picture 2 of 3 from Sam");
 }
 
 /// A fake encoder: bytes in proportion to the pixels and the quality, recording each try.
@@ -149,7 +149,7 @@ fn the_chip_says_what_will_go() {
     assert_eq!(chip_words(&Attached::None), None);
     assert_eq!(
         chip_words(&Attached::Preparing),
-        Some(("Photo", Some("Getting it ready…".into())))
+        Some(("Picture", Some("Getting it ready…".into())))
     );
     let ready = Attached::Ready(Prepared {
         data: vec![0; 241_500],
@@ -157,7 +157,7 @@ fn the_chip_says_what_will_go() {
         height: 1200,
         too_big: false,
     });
-    assert_eq!(chip_words(&ready), Some(("Photo", Some("242 KB".into()))));
+    assert_eq!(chip_words(&ready), Some(("Picture", Some("242 KB".into()))));
 }
 
 #[test]
@@ -170,9 +170,9 @@ fn a_picture_not_in_the_view_yet_is_on_its_way() {
 
 #[test]
 fn a_saved_picture_is_named_by_its_kind() {
-    assert_eq!(file_name("image/jpeg"), "Photo.jpg");
-    assert_eq!(file_name("image/png"), "Photo.png");
-    assert_eq!(file_name("application/octet-stream"), "Photo.jpg");
+    assert_eq!(file_name("image/jpeg"), "Picture.jpg");
+    assert_eq!(file_name("image/png"), "Picture.png");
+    assert_eq!(file_name("application/octet-stream"), "Picture.jpg");
 }
 
 #[test]

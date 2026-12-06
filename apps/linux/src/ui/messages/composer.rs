@@ -88,7 +88,7 @@ impl Composer {
         send.set_tooltip_text(Some("Send"));
         send.update_property(&[gtk::accessible::Property::Label("Send")]);
         send.set_sensitive(false);
-        let attach = gtk::Button::from_icon_name("image-x-generic-symbolic");
+        let attach = gtk::Button::from_icon_name("mail-attachment-symbolic");
         attach.add_css_class("circular");
         attach.add_css_class("flat");
         attach.set_valign(gtk::Align::End);

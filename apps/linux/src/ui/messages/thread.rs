@@ -353,22 +353,23 @@ impl Thread {
             inner.add_css_class("unsent");
         }
         if let Some(kind) = &b.attachment {
-            // What the phone had and couldn't show here: its kind, and where to see it
-            let row = gtk::Box::builder().spacing(10).build();
-            row.add_css_class("attachment");
+            // What the phone had and couldn't show here: its kind, and where to see it. Words
+            // with a plain glyph, as a fact in the text, so nothing about it looks pressable
+            let info = gtk::Box::builder()
+                .orientation(gtk::Orientation::Vertical)
+                .spacing(2)
+                .build();
+            info.add_css_class("attachment");
+            let kind_row = gtk::Box::builder().spacing(6).build();
             let icon = gtk::Image::from_icon_name(attachment_icon(kind));
             icon.set_pixel_size(16);
             icon.set_valign(gtk::Align::Center);
             icon.add_css_class("attachment-icon");
             icon.set_accessible_role(gtk::AccessibleRole::Presentation);
-            row.append(&icon);
-            let words = gtk::Box::builder()
-                .orientation(gtk::Orientation::Vertical)
-                .valign(gtk::Align::Center)
-                .build();
+            kind_row.append(&icon);
             let l = gtk::Label::builder().label(kind).xalign(0.0).build();
-            l.add_css_class("attachment-kind");
-            words.append(&l);
+            kind_row.append(&l);
+            info.append(&kind_row);
             if let Some(hint) = &b.attachment_hint {
                 let h = gtk::Label::builder()
                     .label(hint)
@@ -377,10 +378,9 @@ impl Thread {
                     .build();
                 h.add_css_class("caption");
                 h.add_css_class("attachment-hint");
-                words.append(&h);
+                info.append(&h);
             }
-            row.append(&words);
-            inner.append(&row);
+            inner.append(&info);
         }
         if !b.text.is_empty() {
             let l = gtk::Label::builder()
@@ -458,6 +458,8 @@ impl Thread {
                 icon.set_accessible_role(gtk::AccessibleRole::Presentation);
                 let words = gtk::Label::new(Some("Open to see it"));
                 words.add_css_class("caption");
+                // Words keep 4.5:1; only the glyph is fainter
+                words.add_css_class("secondary");
                 let b = gtk::Box::builder()
                     .orientation(gtk::Orientation::Vertical)
                     .spacing(6)
