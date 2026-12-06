@@ -3,3 +3,4 @@
 //! A feature uses only the shared core, never another feature.
 
 pub mod clipboard;
+pub mod messages;

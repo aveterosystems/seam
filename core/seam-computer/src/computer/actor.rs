@@ -234,6 +234,7 @@ impl Actor {
             clipboard: Clipboard::new(self.os.pasteboard.clone(), self.sync_on.clone()),
             notifications: Notifications::new(self.os.notifications.clone()),
             status: Status::new(self.os.battery.clone()),
+            messages: crate::features::messages::Messages::new(),
         };
         let mut session = Session::new(core, features);
         let (same_wifi, tx) = (self.os.same_wifi.clone(), self.tx.clone());

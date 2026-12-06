@@ -5,6 +5,7 @@
 //! its line in each hook below.
 
 pub mod clipboard;
+pub mod messages;
 pub mod notifications;
 pub mod status;
 #[cfg(test)]
@@ -35,6 +36,8 @@ pub trait Host: Send {
     fn send_hello(&mut self);
     /// A capability this feature has turned off (`off`) or back on, left out of the Hello.
     fn set_withheld(&mut self, capability: &str, off: bool);
+    /// The phone said it can do this in its last Hello.
+    fn phone_supports(&self, capability: &str) -> bool;
     fn now_ms(&self) -> i64;
     fn after(&self, delay: Duration, due: Due) -> TimerToken;
     fn event(&mut self, event: crate::Event);
@@ -46,6 +49,7 @@ pub enum Command {
     Clipboard(clipboard::Command),
     Notifications(notifications::Command),
     Status(status::Command),
+    Messages(messages::Command),
 }
 
 /// What each feature shows.
@@ -54,6 +58,7 @@ pub struct Views {
     pub clipboard: clipboard::View,
     pub notifications: notifications::View,
     pub status: status::View,
+    pub messages: messages::View,
 }
 
 /// Every feature, in the order each hears of things.
@@ -61,6 +66,7 @@ pub struct Features {
     pub clipboard: clipboard::Clipboard,
     pub notifications: notifications::Notifications,
     pub status: status::Status,
+    pub messages: messages::Messages,
 }
 
 impl Features {
@@ -73,12 +79,19 @@ impl Features {
         self.clipboard.receive(body, host).await;
         self.notifications.receive(body, host).await;
         self.status.receive(body, host);
+        self.messages.receive(body, host);
     }
 
     /// A path to the phone came up.
     pub fn connected(&mut self, host: &mut dyn Host) {
         self.clipboard.connected(host);
         self.status.connected(host);
+        self.messages.connected(host);
+    }
+
+    /// The phone's Hello was applied: what it can do may have changed.
+    pub fn phone_hello(&mut self, host: &mut dyn Host) {
+        self.messages.phone_hello(host);
     }
 
     /// The phone was forgotten (or replaced): nothing from it may stay.
@@ -86,6 +99,7 @@ impl Features {
         self.clipboard.reset();
         self.notifications.reset().await;
         self.status.reset();
+        self.messages.reset();
     }
 
     pub async fn command(&mut self, command: Command, host: &mut dyn Host) {
@@ -93,6 +107,7 @@ impl Features {
             Command::Clipboard(c) => self.clipboard.command(c, host).await,
             Command::Notifications(c) => self.notifications.command(c, host).await,
             Command::Status(c) => self.status.command(c, host),
+            Command::Messages(c) => self.messages.command(c, host),
         }
     }
 
@@ -101,11 +116,13 @@ impl Features {
             clipboard: self.clipboard.view(),
             notifications: self.notifications.view(),
             status: self.status.view(),
+            messages: self.messages.view(),
         }
     }
 
     /// The session is being replaced: timers off.
     pub fn stop(&mut self) {
         self.clipboard.stop();
+        self.messages.stop();
     }
 }

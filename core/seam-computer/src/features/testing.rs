@@ -3,6 +3,7 @@
 //! and clock are whatever the test sets.
 
 use std::collections::BTreeSet;
+use std::sync::Mutex;
 use std::time::Duration;
 
 use seam_core::proto::v1::{Payload, payload::Body};
@@ -18,6 +19,10 @@ pub struct FakeHost {
     pub hellos: usize,
     pub withheld: BTreeSet<String>,
     pub events: Vec<Event>,
+    /// What the feature asked to be woken for, in order.
+    pub timers: Mutex<Vec<(Duration, Due)>>,
+    /// What the phone said it can do; None: everything.
+    pub phone_can: Option<Vec<String>>,
 }
 
 impl Default for FakeHost {
@@ -29,6 +34,8 @@ impl Default for FakeHost {
             hellos: 0,
             withheld: BTreeSet::new(),
             events: Vec::new(),
+            timers: Mutex::new(Vec::new()),
+            phone_can: None,
         }
     }
 }
@@ -57,10 +64,16 @@ impl Host for FakeHost {
             self.withheld.remove(capability);
         }
     }
+    fn phone_supports(&self, capability: &str) -> bool {
+        self.phone_can
+            .as_ref()
+            .is_none_or(|c| c.iter().any(|x| x == capability))
+    }
     fn now_ms(&self) -> i64 {
         self.now
     }
-    fn after(&self, _: Duration, _: Due) -> TimerToken {
+    fn after(&self, delay: Duration, due: Due) -> TimerToken {
+        crate::lock(&self.timers).push((delay, due));
         TimerToken::new(|| {})
     }
     fn event(&mut self, event: Event) {

@@ -89,8 +89,8 @@ async fn a_send_the_tor_stream_refused_waits_for_the_phone_to_reconnect() {
     assert!(rig.on_tor().is_empty());
     assert_eq!(
         rig.session.state().waiting,
-        3,
-        "both, and this computer's Hello"
+        4,
+        "both, this computer's Hello, and its ask for the phone's conversations"
     );
     rig.tor
         .failing

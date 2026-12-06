@@ -843,6 +843,10 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_seam_ffi_checksum_func_waiting_words(
     ): Int
+    external fun uniffi_seam_ffi_checksum_func_message_limits(
+    ): Int
+    external fun uniffi_seam_ffi_checksum_func_message_sync_pages(
+    ): Int
     external fun uniffi_seam_ffi_checksum_func_tor_discovery_public(
     ): Int
     external fun uniffi_seam_ffi_checksum_func_tor_new_secret(
@@ -1253,6 +1257,10 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_seam_ffi_fn_func_waiting_words(`count`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_seam_ffi_fn_func_message_limits(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_seam_ffi_fn_func_message_sync_pages(`sync`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_seam_ffi_fn_func_tor_discovery_public(`discoverySecret`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_seam_ffi_fn_func_tor_new_secret(uniffi_out_err: UniffiRustCallStatus, 
@@ -1460,6 +1468,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_seam_ffi_checksum_func_waiting_words() and 0xFFFF) != 9954) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_seam_ffi_checksum_func_message_limits() and 0xFFFF) != 22494) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_seam_ffi_checksum_func_message_sync_pages() and 0xFFFF) != 35411) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_seam_ffi_checksum_func_tor_discovery_public() and 0xFFFF) != 59638) {
@@ -7237,6 +7251,52 @@ public object FfiConverterTypeLookNames: FfiConverterRustBuffer<LookNames> {
 
 
 
+/**
+ * The limits both sides hold to.
+ */
+data class MessageLimits (
+    var `maxText`: kotlin.UInt
+    , 
+    var `threadsPerSync`: kotlin.UInt
+    , 
+    var `messagesPerPage`: kotlin.UInt
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeMessageLimits: FfiConverterRustBuffer<MessageLimits> {
+    override fun read(buf: ByteBuffer): MessageLimits {
+        return MessageLimits(
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: MessageLimits) = (
+            FfiConverterUInt.allocationSize(value.`maxText`) +
+            FfiConverterUInt.allocationSize(value.`threadsPerSync`) +
+            FfiConverterUInt.allocationSize(value.`messagesPerPage`)
+    )
+
+    override fun write(value: MessageLimits, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`maxText`, buf)
+            FfiConverterUInt.write(value.`threadsPerSync`, buf)
+            FfiConverterUInt.write(value.`messagesPerPage`, buf)
+    }
+}
+
+
+
 data class NotificationsTile (
     var `mode`: NotificationsTileMode
     , 
@@ -9362,6 +9422,31 @@ public object FfiConverterSequenceTypePeerPath: FfiConverterRustBuffer<List<Peer
     
         
         FfiConverterUInt.lower(`count`),_status)
+}
+    )
+    }
+    
+ fun `messageLimits`(): MessageLimits {
+            return FfiConverterTypeMessageLimits.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_seam_ffi_fn_func_message_limits(
+    
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * A `seam.v1.MessageSync` split into pieces that each fit one message, to send in order.
+         */
+    @Throws(SeamException::class) fun `messageSyncPages`(`sync`: kotlin.ByteArray): List<kotlin.ByteArray> {
+            return FfiConverterSequenceByteArray.lift(
+    uniffiRustCallWithError(SeamException) { _status ->
+    UniffiLib.uniffi_seam_ffi_fn_func_message_sync_pages(
+    
+        
+        FfiConverterByteArray.lower(`sync`),_status)
 }
     )
     }

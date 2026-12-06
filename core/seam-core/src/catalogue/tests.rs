@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 use super::*;
 use crate::proto::v1::{
-    Clipboard, Control, Hello, Notification, NotificationAction, NotificationSettings,
-    NotificationSettingsChange, Status, StatusRequest, Unpair,
+    Clipboard, Control, Hello, MessageRead, MessageRequest, MessageSend, MessageSync, Notification,
+    NotificationAction, NotificationSettings, NotificationSettingsChange, Status, StatusRequest,
+    Unpair,
 };
 
 fn of(body: Body) -> Rules {
@@ -66,6 +67,34 @@ fn delivery_rules_table() {
         ("dismiss", action(Dismissed(true)), 0, false, false),
         ("button", action(ButtonId("b".into())), 600, false, false),
         (
+            "sync",
+            Body::MessageSync(MessageSync::default()),
+            3600,
+            false,
+            false,
+        ),
+        (
+            "send",
+            Body::MessageSend(MessageSend::default()),
+            3600,
+            false,
+            false,
+        ),
+        (
+            "request",
+            Body::MessageRequest(MessageRequest::default()),
+            300,
+            false,
+            false,
+        ),
+        (
+            "read",
+            Body::MessageRead(MessageRead::default()),
+            3600,
+            false,
+            true,
+        ),
+        (
             "hello",
             control(control::Body::Hello(Hello::default())),
             600,
@@ -98,6 +127,8 @@ fn a_pause_stops_everything_but_control() {
         Body::Clipboard(Clipboard::default()),
         Body::Status(Status::default()),
         Body::Notification(Notification::default()),
+        Body::MessageSync(MessageSync::default()),
+        Body::MessageSend(MessageSend::default()),
         action(notification_action::Action::ReplyText("hi".into())),
     ] {
         assert!(of(body).paused);

@@ -199,6 +199,14 @@ impl Core {
             last_seen: self.last_seen,
             wifi: self.wifi,
             tor: self.tor_on,
+            phone_capabilities: match self.phone {
+                Some(_) => self
+                    .dev()
+                    .app_data()
+                    .map(|d| d.peer_capabilities)
+                    .unwrap_or_default(),
+                None => Vec::new(),
+            },
         }
     }
 

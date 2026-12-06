@@ -81,10 +81,37 @@ pub fn rules(payload: &Payload) -> Rules {
             },
             ..DEFAULT
         },
+        // A new text is worth a connection, and the last hour of them is what a computer that
+        // was away needs; older ones it asks for
+        Body::MessageSync(_) => Rules {
+            ttl_s: 3600,
+            ..DEFAULT
+        },
+        // "Not sent" after an hour, never a text that leaves long after it was written
+        Body::MessageSend(_) => Rules {
+            ttl_s: crate::features::messages::SEND_WAIT_S,
+            ..DEFAULT
+        },
+        // Asked while the window is open: stale once it's not
+        Body::MessageRequest(_) => Rules {
+            ttl_s: 300,
+            ..DEFAULT
+        },
+        // A read mark only moves a count: it rides on the next connection
+        Body::MessageRead(_) => Rules {
+            ttl_s: 3600,
+            lazy: true,
+            ..DEFAULT
+        },
         _ => DEFAULT,
     }
 }
 
 /// The capabilities every build of this core supports. An app adds the ones that depend on its
 /// platform or permissions.
-pub const CAPABILITIES: &[&str] = &["clipboard.v1", "notifications.v1", "status.v1"];
+pub const CAPABILITIES: &[&str] = &[
+    "clipboard.v1",
+    "notifications.v1",
+    "status.v1",
+    crate::features::messages::CAPABILITY,
+];

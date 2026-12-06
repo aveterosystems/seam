@@ -1345,6 +1345,17 @@ RustBuffer uniffi_seam_ffi_fn_func_until_words(int64_t until_ms, int64_t now_ms,
 RustBuffer uniffi_seam_ffi_fn_func_waiting_words(uint32_t count, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_FUNC_MESSAGE_LIMITS
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_FUNC_MESSAGE_LIMITS
+RustBuffer uniffi_seam_ffi_fn_func_message_limits(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_FUNC_MESSAGE_SYNC_PAGES
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_FUNC_MESSAGE_SYNC_PAGES
+RustBuffer uniffi_seam_ffi_fn_func_message_sync_pages(RustBuffer sync, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_FUNC_TOR_DISCOVERY_PUBLIC
 #define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_FUNC_TOR_DISCOVERY_PUBLIC
 RustBuffer uniffi_seam_ffi_fn_func_tor_discovery_public(RustBuffer discovery_secret, RustCallStatus *_Nonnull out_status
@@ -1792,6 +1803,18 @@ uint16_t uniffi_seam_ffi_checksum_func_until_words(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_FUNC_WAITING_WORDS
 #define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_FUNC_WAITING_WORDS
 uint16_t uniffi_seam_ffi_checksum_func_waiting_words(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_FUNC_MESSAGE_LIMITS
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_FUNC_MESSAGE_LIMITS
+uint16_t uniffi_seam_ffi_checksum_func_message_limits(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_FUNC_MESSAGE_SYNC_PAGES
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_FUNC_MESSAGE_SYNC_PAGES
+uint16_t uniffi_seam_ffi_checksum_func_message_sync_pages(void
     
 );
 #endif
