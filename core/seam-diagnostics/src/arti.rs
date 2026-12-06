@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! Arti's own log, into the recorder. Arti logs through `tracing`; this layer keeps its crates at
-//! info and its onion-service client and service at debug (where introductions, rendezvous and
-//! descriptor fetches and uploads are told), and drops everything else. Each line goes through
-//! the recorder's filter like any other event. Arti's safe logging must stay on as well: the app's
-//! Tor layer locks it on before Arti starts (`seam-tor`).
+//! info and up (debug lines, even the onion services', were half of every export and crowded out
+//! the app's own story), and drops everything else. Each line goes through the recorder's filter
+//! like any other event. Arti's safe logging must stay on as well: the app's Tor layer locks it on
+//! before Arti starts (`seam-tor`).
 
 use std::fmt::Write;
+use std::sync::Mutex;
 
 use tracing::field::{Field, Visit};
 use tracing::{Event, Level, Subscriber};
@@ -13,28 +14,24 @@ use tracing_subscriber::layer::{Context, Layer};
 
 use crate::Recorder;
 
-/// Where Arti tells how an onion service connection or publication went.
-const ONION_SERVICES: [&str; 2] = ["tor_hsclient", "tor_hsservice"];
-
 pub struct ArtiLayer {
     recorder: &'static Recorder,
+    /// The last line recorded: Arti repeats some warnings every second or two while Tor struggles.
+    last: Mutex<String>,
 }
 
 impl ArtiLayer {
     pub fn new(recorder: &'static Recorder) -> Self {
-        Self { recorder }
+        Self {
+            recorder,
+            last: Mutex::default(),
+        }
     }
 }
 
 fn wanted(target: &str, level: Level) -> bool {
     let krate = target.split("::").next().unwrap_or(target);
-    let arti = krate.starts_with("tor_") || krate.starts_with("arti");
-    let finest = if ONION_SERVICES.contains(&krate) {
-        Level::DEBUG
-    } else {
-        Level::INFO
-    };
-    arti && level <= finest
+    (krate.starts_with("tor_") || krate.starts_with("arti")) && level <= Level::INFO
 }
 
 impl<S: Subscriber> Layer<S> for ArtiLayer {
@@ -56,7 +53,12 @@ impl<S: Subscriber> Layer<S> for ArtiLayer {
             fields.message,
             fields.rest
         );
+        let mut last = self.last.lock().unwrap_or_else(|e| e.into_inner());
+        if *last == line {
+            return; // the same line again says nothing new
+        }
         self.recorder.record("arti", &line);
+        *last = line;
     }
 }
 
