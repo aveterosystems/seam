@@ -225,6 +225,12 @@ impl Model {
             _ if self.link(now_ms).kind == seam_looks::LinkKind::ConnectingTor => {
                 "Connecting".into()
             }
+            // Not here since pairing or since Seam started: "Waiting for your phone to connect"
+            _ if self.link(now_ms).kind == seam_looks::LinkKind::Offline
+                && self.last_seen.is_none() =>
+            {
+                "Waiting".into()
+            }
             // Only the state ("Offline"), never cut off mid-sentence; the rest is in the tooltip
             _ => {
                 let line = self.status_line(now_ms);
@@ -255,14 +261,16 @@ impl Model {
                 None => format!("{name} is paused. Nothing reaches it until it's resumed."),
             });
         }
+        // Not seen since pairing or since Seam started: waiting for it, not "offline"
+        let (away, back) = if self.last_seen.is_some() {
+            (format!("{name} is offline."), "when it's back")
+        } else {
+            (format!("Waiting for {name} to connect."), "once it does")
+        };
         Some(match page {
-            Page::Notifications => {
-                format!("{name} is offline. Replies send when it's back.")
-            }
+            Page::Notifications => format!("{away} Replies send {back}."),
             // A copy is held 10 minutes at most (the core's HOLD_MS): say so, as Preferences does
-            Page::Clipboard => {
-                format!("{name} is offline. Copies wait up to 10 minutes.")
-            }
+            Page::Clipboard => format!("{away} Copies wait up to 10 minutes."),
         })
     }
 

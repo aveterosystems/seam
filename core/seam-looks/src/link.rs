@@ -332,6 +332,11 @@ pub fn status_line(
         Some(at) if look.kind == LinkKind::Offline && names.side == Side::Computer => {
             format!("Last seen {}", words::ago(at, now_ms, time, "just now"))
         }
+        // Not here since pairing or since this app started: it hasn't gone anywhere yet, and a
+        // phone just paired takes a minute or two to first come through Tor
+        None if look.kind == LinkKind::Offline && names.side == Side::Computer => {
+            format!("Waiting for {} to connect", names.peer)
+        }
         _ => look.short(),
     }
 }
