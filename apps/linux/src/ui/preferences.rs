@@ -245,19 +245,23 @@ fn phone(c: &Rc<Controller>, ids: &mut Vec<crate::app::WatchId>) -> adw::Prefere
         dialog.present(Some(b));
     });
 
+    // "Last seen 12 min ago" moves on with the clock, as on the window's card
+    let (s, weak, weak_page) = (summary.clone(), Rc::downgrade(c), page.downgrade());
+    gtk::glib::timeout_add_seconds_local(30, move || match (weak.upgrade(), weak_page.upgrade()) {
+        (Some(c), Some(_)) => {
+            s.render(&c.model(), crate::ui::now_ms());
+            gtk::glib::ControlFlow::Continue
+        }
+        _ => gtk::glib::ControlFlow::Break,
+    });
     let weak_page = page.downgrade();
     ids.push(c.watch(move |c| {
-        let Some(page) = weak_page.upgrade() else {
+        if weak_page.upgrade().is_none() {
             return;
-        };
+        }
         let m = c.model();
         let now = crate::ui::now_ms();
         let paired = m.phone.is_some();
-        page.set_title(&if paired {
-            m.phone_name(true)
-        } else {
-            "Phone".into()
-        });
         header_row.set_visible(paired);
         none_group.set_visible(!paired);
         summary.render(&m, now);
@@ -396,6 +400,8 @@ fn notifications(c: &Rc<Controller>, ids: &mut Vec<crate::app::WatchId>) -> adw:
         .placeholder_text("Filter apps")
         .margin_bottom(12)
         .build();
+    // A placeholder isn't a name: screen readers need one of their own
+    filter.update_property(&[gtk::accessible::Property::Label("Filter apps")]);
     apps.add(&filter);
     let list = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::None)
@@ -450,6 +456,8 @@ fn notifications(c: &Rc<Controller>, ids: &mut Vec<crate::app::WatchId>) -> adw:
                     .model(&gtk::StringList::new(&MODES.map(|m| m.1)))
                     .selected(mode_index(app))
                     .build();
+                row.upcast_ref::<gtk::Widget>()
+                    .update_property(&[gtk::accessible::Property::Label(&app.app_name)]);
                 // The same icon as the notification list's, in the same slot for every app
                 let icon = crate::ui::widgets::app_icon(c.icon(&app.app_id), 24);
                 icon.set_valign(gtk::Align::Center); // centred in its row, as row prefixes are
@@ -587,12 +595,12 @@ fn clipboard(c: &Rc<Controller>, ids: &mut Vec<crate::app::WatchId>) -> adw::Pre
             "What you copy here or on {name} reaches the other"
         ));
         group.set_description(Some(&format!(
-            "Passwords and copied files are never sent. A copy made while {name} is offline is sent if it's back within 10 minutes."
+            "Passwords and files copied here are never sent. A copy made while {name} is offline is sent if it's back within 10 minutes."
         )));
         let automatic = m.clipboard_door.automatic();
         auto_row.set_subtitle(&m.automatic_clipboard_line());
         phone_row.set_subtitle(&format!(
-            "Copies from {name} arrive here without using Share"
+            "Copies on {name} arrive here on their own. Set up once with a USB cable or wireless debugging"
         ));
         on.set_visible(automatic);
         set_up.set_visible(m.clipboard_door.can_set_up());
