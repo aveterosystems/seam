@@ -163,6 +163,7 @@ Run the same for `Seam-<version>-android.apk` and the Linux files. Then check th
 |---|---|---|
 | Android | `8da099e274277f70752f943f5081a163d10a434192adee0fc630478844c7459a` | `apksigner verify --print-certs` |
 | Mac | `2049f2317d0b7caeac304b764586b661c8e9393a5a6f8328104bd07cdc05c06a` | `codesign -d --extract-certificates`, then `shasum -a 256` |
+| Linux (Flatpak repo key) | `5BDE2486390C840E44DFC6F4EC4F1E034BDA0CAB` (OpenPGP fingerprint) | `gpg --show-keys apps/linux/flatpak/seam.gpg` |
 
 The same fingerprints are kept in [`release/`](release/). On Linux, Flatpak does this check for you: the repo carries Seam's public key ([`apps/linux/flatpak/seam.gpg`](apps/linux/flatpak/seam.gpg)), and every install and update must be signed with it.
 
