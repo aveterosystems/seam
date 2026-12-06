@@ -311,6 +311,16 @@ impl Controller {
     fn heard(&self, e: &Event) {
         match e {
             Event::Problem(p) => eprintln!("seam: {p:?}"), // a code, never contents
+            // Seam's window in front: Wayland let the copy land already, so there's nothing to tap
+            Event::ClipFromPhone
+                if !self.model.borrow().clipboard_door.automatic()
+                    && self.app.active_window().is_some_and(|w| w.is_active()) =>
+            {
+                self.toast(&format!(
+                    "Copied from {}",
+                    self.model.borrow().phone_name(false)
+                ));
+            }
             Event::ClipFromPhone if !self.model.borrow().clipboard_door.automatic() => {
                 // Wayland won't let Seam write the clipboard from the background: one tap does
                 let n = gio::Notification::new("Copied from your phone");

@@ -9,6 +9,7 @@ mod os;
 mod tray;
 mod ui;
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use adw::prelude::*;
@@ -221,11 +222,24 @@ fn actions(app: &adw::Application, c: &Rc<app::Controller>, w: &Rc<ui::window::W
         Box::new(move |_| {
             ww.show_page("clipboard");
             ww.window.present();
-            // Seam has focus once presented: the clipboard takes the copy
-            let cc = cc.clone();
-            glib::timeout_add_local_once(std::time::Duration::from_millis(150), move || {
-                cc.copy_from_phone()
+            // Wayland takes the copy only once Seam has focus, which a window opening from
+            // closed can take a while to get: copy then, not after a guess
+            if ww.window.is_active() {
+                return cc.copy_from_phone();
+            }
+            let (cc, once) = (cc.clone(), Rc::new(Cell::new(None)));
+            let id = ww.window.connect_is_active_notify({
+                let once = once.clone();
+                move |w| {
+                    if w.is_active() {
+                        cc.copy_from_phone();
+                        if let Some(id) = once.take() {
+                            w.disconnect(id);
+                        }
+                    }
+                }
             });
+            once.set(Some(id));
         }),
         None,
     );
