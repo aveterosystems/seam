@@ -627,7 +627,7 @@ impl Page {
             self.title.set_subtitle(&if self.split.is_collapsed() {
                 looks::thread_line_short(&t)
             } else {
-                looks::thread_line(&t)
+                looks::thread_line(&t, &m.phone_name(false))
             });
             match m.composer(&t) {
                 Composer::Field { placeholder } => self.composer.show_field(&if paused {

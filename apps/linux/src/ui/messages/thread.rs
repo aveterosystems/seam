@@ -307,7 +307,7 @@ impl Thread {
             let icon = gtk::Image::from_icon_name(attachment_icon(kind));
             icon.set_accessible_role(gtk::AccessibleRole::Presentation);
             row.append(&icon);
-            let l = gtk::Label::new(Some(&format!("{kind} · on your phone")));
+            let l = gtk::Label::new(Some(kind));
             l.add_css_class("attachment");
             row.append(&l);
             inner.append(&row);
@@ -431,7 +431,8 @@ fn time_label(words: &str) -> gtk::Label {
 }
 
 fn attachment_icon(kind: &str) -> &'static str {
-    match kind {
+    // "Photo · on Pixel 9": the kind comes first
+    match kind.split(" · ").next().unwrap_or(kind) {
         "Photo" => "image-x-generic-symbolic",
         "Video" => "video-x-generic-symbolic",
         "Audio" => "audio-x-generic-symbolic",

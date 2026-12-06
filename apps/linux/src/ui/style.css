@@ -207,7 +207,7 @@ row:focus-within .row-actions,
   font-weight: 600;
 }
 .unread-time {
-  color: var(--seam-teal-ink);
+  color: var(--accent-color);
   font-weight: 700;
 }
 .unread-badge {
@@ -215,8 +215,8 @@ row:focus-within .row-actions,
   min-height: 20px;
   padding: 0 6px;
   border-radius: 9999px;
-  background: var(--seam-bubble);
-  color: var(--seam-bubble-ink);
+  background: var(--accent-bg-color);
+  color: var(--accent-fg-color);
   font-size: 0.8em;
   font-weight: 700;
 }

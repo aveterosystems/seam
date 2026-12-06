@@ -234,7 +234,7 @@ fn rows_show_unread_and_what_waits_or_wasnt_sent() {
 fn the_header_says_how_a_reply_goes() {
     let s = sms("1", "Ana", "1");
     assert_eq!(
-        thread_line(&s),
+        thread_line(&s, "Pixel 9"),
         "Text message · sent from your phone's number"
     );
     let chat = MessageThread {
@@ -244,13 +244,16 @@ fn the_header_says_how_a_reply_goes() {
         ..Default::default()
     };
     assert_eq!(
-        thread_line(&chat),
+        thread_line(&chat, "Pixel 9"),
         "Chat · replies through its notification"
     );
     let mut group = sms("2", "Ana, Ben", "1");
     group.group = true;
     group.reply = ReplyKind::Unspecified.into();
-    assert_eq!(thread_line(&group), "Group text · reply on your phone");
+    assert_eq!(
+        thread_line(&group, "Pixel 9"),
+        "Group text · reply on your phone"
+    );
 }
 
 #[test]
@@ -543,4 +546,32 @@ fn an_older_phone_keeps_messages_in_the_sidebar_to_say_update() {
 #[test]
 fn the_narrow_header_says_how_a_reply_goes_in_a_word() {
     assert_eq!(thread_line_short(&sms("1", "Ana", "1")), "Text message");
+}
+
+#[test]
+fn texts_waiting_together_say_so_once() {
+    let waiting = |id: &str, at: i64| {
+        let mut m = text(id, at, true, "hi");
+        m.client_id = id.into();
+        Bubble {
+            message: m,
+            local: Some(Local::Waiting),
+        }
+    };
+    let statuses: Vec<Option<String>> = items(
+        &[waiting("a", NOW - MIN), waiting("b", NOW)],
+        false,
+        NOW,
+        &Utc,
+    )
+    .into_iter()
+    .filter_map(|i| match i {
+        Item::Bubble(b) => Some(b.status.map(|s| s.words)),
+        Item::Time(_) => None,
+    })
+    .collect();
+    assert_eq!(
+        statuses,
+        [None, Some("Will send when your phone is back".into())]
+    );
 }

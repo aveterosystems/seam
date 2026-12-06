@@ -47,6 +47,9 @@ impl Composer {
         placeholder.set_accessible_role(gtk::AccessibleRole::Presentation);
         let scroll = gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Never)
+            // No scrollbar's minimum height: one line is as tall as an entry, and the field grows
+            // to 160 px before it scrolls (with the keyboard and the wheel)
+            .vscrollbar_policy(gtk::PolicyType::External)
             .propagate_natural_height(true)
             .max_content_height(160)
             .child(&view)

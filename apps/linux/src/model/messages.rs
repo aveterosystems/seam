@@ -270,9 +270,9 @@ impl Model {
             ReplyKind::Notification => Composer::Field {
                 placeholder: format!("Reply through {app}"),
             },
-            ReplyKind::Unspecified if t.group && t.app_id.is_empty() => Composer::Closed(format!(
-                "Group texts can't be sent from this computer. Reply on {phone}."
-            )),
+            ReplyKind::Unspecified if t.group && t.app_id.is_empty() => {
+                Composer::Closed(format!("Reply to this group on {phone}."))
+            }
             ReplyKind::Unspecified if !t.app_id.is_empty() => Composer::Closed(format!(
                 "{app}'s notification is gone, so reply in {app} on {phone}."
             )),
@@ -286,6 +286,15 @@ impl Model {
     pub fn message_items(&self, now_ms: i64, time: &dyn Calendar) -> Vec<Item> {
         let group = self.open_thread().is_some_and(|t| t.group);
         let mut out = items(&self.messages.bubbles, group, now_ms, time);
+        // An attachment isn't sent: it says where to see it
+        let phone = self.phone_name(false);
+        for i in &mut out {
+            if let Item::Bubble(b) = i
+                && let Some(a) = &mut b.attachment
+            {
+                *a = format!("{a} · on {phone}");
+            }
+        }
         // Still paused, Retry would only stop again: it comes back once Seam is resumed
         if self.messages_paused(now_ms) {
             for i in &mut out {
@@ -354,7 +363,7 @@ pub fn thread_line_short(t: &MessageThread) -> String {
 }
 
 /// The header's line under the name.
-pub fn thread_line(t: &MessageThread) -> String {
+pub fn thread_line(t: &MessageThread, phone: &str) -> String {
     match t.reply() {
         ReplyKind::Sms => "Text message · sent from your phone's number".into(),
         ReplyKind::Notification => {
@@ -364,9 +373,9 @@ pub fn thread_line(t: &MessageThread) -> String {
             "Group text · reply on your phone".into()
         }
         ReplyKind::Unspecified if !t.app_id.is_empty() => {
-            format!("{} · reply on your phone", app_or(t))
+            format!("{} · reply on {phone}", app_or(t))
         }
-        ReplyKind::Unspecified => "Text message · reply on your phone".into(),
+        ReplyKind::Unspecified => format!("Text message · reply on {phone}"),
     }
 }
 
@@ -515,7 +524,12 @@ pub fn items(bubbles: &[Bubble], group: bool, now_ms: i64, time: &dyn Calendar) 
         let next_breaks = next.is_none_or(|n| {
             !same_side(n) || n.at - m.at >= GAP_MS || time.days_between(m.at, n.at) != 0
         });
+        // Texts waiting together say so once, under the last of them
+        let same_next = bubbles
+            .get(i + 1)
+            .is_some_and(|n| n.local == b.local && !matches!(b.local, Some(Local::NotSent(_))));
         let status = match b.local {
+            Some(_) if same_next => None,
             Some(l) => Some(local_status(l, &m.client_id)),
             None if Some(i) == last_synced_outgoing => sent_status(m.status()),
             None => None,
