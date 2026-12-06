@@ -83,7 +83,7 @@ The core re-encodes each payload when it seals it, so a new field reaches the pe
 The Mac shows this; the phone scans it. Binary values are base64url without padding; text values are percent-encoded.
 
 ```
-seam://pair?v=2&o=<onion address>&d=<discovery secret>&t=<token>&i=<identity key>&k=<channel key>&n=<Mac name>
+seam://pair?v=2&o=<onion address>&d=<discovery secret>&t=<token>&i=<identity key>&k=<channel key>&e=<expiry>&n=<Mac name>
 ```
 
 | Key | Value |
@@ -94,6 +94,7 @@ seam://pair?v=2&o=<onion address>&d=<discovery secret>&t=<token>&i=<identity key
 | `t` | The 32-byte one-time pairing token |
 | `i` | The Mac's Signal identity key (33 bytes), which the phone pins |
 | `k` | The Mac's 32-byte Ed25519 key, which pins the channel and addresses envelopes |
+| `e` | When the code stops working, in unix seconds. Optional (older Macs leave it out): a phone that scans a code past it says it expired, rather than looking for a service that's gone |
 | `n` | The Mac's display name |
 
 Each code names a new onion service, so a phone that's removed later only knows a dead address.

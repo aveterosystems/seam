@@ -64,6 +64,7 @@ impl Core {
             token: offer.token.to_vec(),
             identity_key,
             relay_key: relay_key.to_vec(),
+            expires_at: (self.timers.now_ms() + LIFETIME_MS) / 1000,
             name: name.to_owned(),
         };
         self.pairing.service = Some(TorServiceSpec {

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! The pairing QR code, version 2 (docs/tor/13-implementation-contract.md):
-//! `seam://pair?v=2&o=<onion address>&d=<discovery secret>&t=<token>&i=<identity key>&k=<channel key>&n=<name>`
+//! `seam://pair?v=2&o=<onion address>&d=<discovery secret>&t=<token>&i=<identity key>&k=<channel key>&e=<expiry>&n=<name>`
 //! Binary values are base64url without padding; text values are percent-encoded with RFC 3986
 //! unreserved characters only, so every QR reader decodes them the same way.
 
@@ -17,6 +17,8 @@ pub struct PairingQr {
     pub identity_key: Vec<u8>,
     /// The computer's relay key, which pins the channel.
     pub relay_key: Vec<u8>,
+    /// When the code stops working (unix seconds), so a phone that scans it later says so at once.
+    pub expires_at: i64,
     pub name: String,
 }
 
@@ -40,12 +42,13 @@ impl PairingQr {
     pub fn url(&self) -> String {
         let b = |v: &[u8]| URL_SAFE_NO_PAD.encode(v);
         format!(
-            "seam://pair?v=2&o={}&d={}&t={}&i={}&k={}&n={}",
+            "seam://pair?v=2&o={}&d={}&t={}&i={}&k={}&e={}&n={}",
             percent_encode(&self.onion_address),
             b(&self.discovery_secret),
             b(&self.token),
             b(&self.identity_key),
             b(&self.relay_key),
+            self.expires_at,
             percent_encode(&self.name),
         )
     }
@@ -88,6 +91,8 @@ impl PairingQr {
             token: bytes("t", 32)?,
             identity_key: bytes("i", 33)?,
             relay_key: bytes("k", 32)?,
+            // Optional: codes from before it was added have none
+            expires_at: field("e").ok().and_then(|e| e.parse().ok()).unwrap_or(0),
             name: field("n")?,
         })
     }
