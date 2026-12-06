@@ -86,6 +86,7 @@ fn qr() -> PairingQr {
         token: (0..32).map(|i| 255 - i).collect(),
         identity_key: [5].into_iter().chain(0..32).collect(),
         relay_key: vec![0xFB; 32],
+        expires_at: 1_796_000_000,
         name: "Matt's MacBook Pro + Café".into(),
     }
 }
@@ -95,7 +96,7 @@ fn qr() -> PairingQr {
 fn matches_the_swift_apps_url() {
     let url = qr().url();
     assert!(url.starts_with("seam://pair?v=2&o=seamseam"));
-    assert!(url.ends_with("&n=Matt%27s%20MacBook%20Pro%20%2B%20Caf%C3%A9"));
+    assert!(url.ends_with("&e=1796000000&n=Matt%27s%20MacBook%20Pro%20%2B%20Caf%C3%A9"));
 }
 
 #[test]
