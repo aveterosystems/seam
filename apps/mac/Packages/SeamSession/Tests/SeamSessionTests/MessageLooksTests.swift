@@ -60,7 +60,7 @@ import Testing
     @Test func subtitleSaysHowARepliesGo() {
         #expect(MessageLooks.subtitle(.with { $0.reply = .sms }) == "Text message · sent from your phone's number")
         #expect(MessageLooks.subtitle(.with { $0.reply = .notification; $0.appName = "WhatsApp" }) == "WhatsApp · replies through its notification")
-        #expect(MessageLooks.subtitle(.with { $0.group = true }) == "Group text · reply on your phone")
+        #expect(MessageLooks.subtitle(.with { $0.group = true }) == "Group text")
     }
 
     @Test func searchFindsTitleNumberAndText() {
@@ -121,5 +121,13 @@ import Testing
         #expect(MessageLooks.isGroup("+44 7700 900123, 0207 946 0018") && !MessageLooks.isGroup("0207 946 0018,"))
         #expect(MessageLooks.addresses("12").isEmpty && MessageLooks.addresses("44+12345").isEmpty)
         #expect(MessageLooks.notSent(.notSentGroup) && MessageLooks.words(.notSentGroup).contains("group"))
+    }
+
+    @Test func toFieldSaysWhatsWrongOnlyWhenSomethingIs() {
+        #expect(MessageLooks.toProblem("", suggestions: 0) == nil)
+        #expect(MessageLooks.toProblem("+44 77", suggestions: 0) == nil)
+        #expect(MessageLooks.toProblem("Sam", suggestions: 1) == nil)
+        #expect(MessageLooks.toProblem(" Sam ", suggestions: 0) == "No conversation with “Sam”. Type a phone number.")
+        #expect(MessageLooks.toProblem("0207 946 0018, Sam", suggestions: 0)?.hasPrefix("Group texts") == true)
     }
 }

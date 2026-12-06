@@ -58,7 +58,7 @@ struct MainWindow: View {
                             // Only where a new text can go: not paused, and the phone can send texts
                             .disabled(controller.messages.source?.canSendSms != true || controller.phone == nil
                                 || !controller.messages.supported || controller.paused || composing)
-                            .help("New message")
+                            .help(newMessageHelp)
                             .keyboardShortcut("n")
                     }
                 } else {
@@ -98,6 +98,13 @@ struct MainWindow: View {
         }
         .onChange(of: controller.requestedMainPane) { openRequestedPane() }
         .onDisappear { NSApp.setActivationPolicy(.accessory) }
+    }
+
+    /// Why New message is disabled, else its name.
+    private var newMessageHelp: String {
+        if controller.paused { return "Seam is paused on \(controller.phone.map { $0.name.isEmpty ? "your phone" : $0.name } ?? "your phone")" }
+        guard let source = controller.messages.source else { return "You can start a new message once your conversations are here" }
+        return source.canSendSms ? "New message" : "Allow Seam to send texts on your phone first"
     }
 
     private var clearTitle: String {
@@ -141,9 +148,10 @@ private struct PhoneCard: View {
                 }
                 // The popover's own status line, word for word, then the stitch under it
                 TimelineView(.periodic(from: .now, by: 30)) { tl in
-                    HStack(spacing: 8) {
-                        StatusDot(on: controller.link.connected)
-                        Text(controller.link(at: tl.date).statusLine).lineLimit(1)
+                    // Two lines so the shared words are never cut; the dot sits on the first
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        StatusDot(on: controller.link.connected).alignmentGuide(.firstTextBaseline) { $0[.bottom] }
+                        Text(controller.link(at: tl.date).statusLine).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                         if controller.link.connected, let symbol = controller.link.icon?.symbol { Image(systemName: symbol) }
                     }
                 }

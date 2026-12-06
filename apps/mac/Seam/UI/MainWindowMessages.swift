@@ -30,12 +30,12 @@ struct MessagesPane: View {
                 EmptyPane(symbol: "message", title: "Waiting for \(phoneName)",
                           detail: "Your conversations show here once it connects. Turn on its screen to connect now.")
             } else if messages.source == nil {
-                VStack(spacing: 6) {
-                    ProgressView().controlSize(.small).padding(.bottom, 6)
-                    Text("Getting your conversations…").font(.headline)
-                    Text("From \(phoneName). This can take a minute.").foregroundStyle(.secondary)
+                // The empty pages' frame and title, a spinner where their symbol goes
+                ContentUnavailableView {
+                    Label { Text("Getting your conversations from \(phoneName)") } icon: { ProgressView() }
+                } description: {
+                    Text("This can take a minute. You can start a new message once it's done.")
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if messages.threads.isEmpty, !composing {
                 EmptyPane(symbol: "message", title: "No conversations",
                           detail: MessageLooks.note(messages.source) == nil
