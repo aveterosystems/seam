@@ -24,20 +24,16 @@ struct Composer: View {
         VStack(spacing: 0) {
             if let reason {
                 Divider()
-                Label {
-                    Text(reason)
-                } icon: {
-                    // Paused is the user's own choice: the calm blue, as the list says it
-                    Image(systemName: controller.paused ? "pause.circle" : "iphone")
-                        .foregroundStyle(controller.paused ? SeamStyle.paused : .secondary)
-                }
-                .font(.callout).foregroundStyle(.secondary)
+                // Paused is the user's own choice: the calm blue, words and all, as the list says it
+                Label(reason, systemImage: controller.paused ? "pause.circle.fill" : "iphone")
+                    .font(.callout)
+                    .foregroundStyle(controller.paused ? AnyShapeStyle(SeamStyle.paused) : AnyShapeStyle(.secondary))
                 .frame(maxWidth: .infinity, minHeight: 30)
                 .padding(.vertical, 10).padding(.horizontal, 16)
                 .transition(.opacity)
             } else {
                 HStack(alignment: .bottom, spacing: 8) {
-                    TextField(placeholder, text: $text, axis: .vertical)
+                    TextField(ready ? placeholder : "Add a number above first", text: $text, axis: .vertical)
                         .textFieldStyle(.plain)
                         .lineLimit(1...6)
                         .focused($focused)
@@ -87,7 +83,7 @@ struct Composer: View {
     /// Why a reply can't go from here, if it can't.
     private var reason: String? {
         let phone = controller.phone.map { $0.name.isEmpty ? "your phone" : $0.name } ?? "your phone"
-        if controller.paused { return "Seam is paused on \(phone) · texts go once it's resumed" }
+        if controller.paused { return "Seam is paused on \(phone) · resume it on your phone to reply" }
         let sms = thread.map { $0.reply == .sms } ?? true
         if let thread, thread.reply == .unspecified {
             if thread.group && thread.appID.isEmpty { return "Group texts can't be answered from this Mac yet" }
@@ -119,11 +115,11 @@ struct NewMessageView: View {
                 Text("To:").foregroundStyle(.secondary)
                 TextField("Name or number", text: $to)
                     .textFieldStyle(.plain)
-                    .padding(.horizontal, 8).padding(.vertical, 4)
-                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(SeamStyle.Win.fill2))
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(SeamStyle.Win.fill2))
                     .focused($focused)
                     .onExitCommand(perform: close)
-                Button("Cancel", action: close).controlSize(.small)
+                Button("Cancel", action: close)
             }
             .padding(.horizontal, 16).padding(.vertical, 13)
             Divider()
