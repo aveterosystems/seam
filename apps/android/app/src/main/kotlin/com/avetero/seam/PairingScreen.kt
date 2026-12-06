@@ -68,7 +68,7 @@ internal fun Pairing(state: SessionState.Pairing, close: () -> Unit) {
         Step("Make sure ${state.macName} shows the same code, then confirm there") {
             Text(
                 // Tabular digits so the two halves line up with the Mac's; an en space groups them
-                code.chunked(3).joinToString("\u2002"),
+                codeGroups(code).joinToString("\u2002"),
                 style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum"), textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).semantics { contentDescription = spokenCode(code) },
             )

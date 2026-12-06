@@ -4,7 +4,7 @@
 
 use seam_core::proto::v1::{NotificationApp, NotificationMode, NotificationSettings};
 
-use crate::{Icon, Names, TimeWords};
+use crate::{Icon, Names, Side, TimeWords};
 
 /// On, Sender only or Off.
 pub fn mode_word(mode: NotificationMode) -> &'static str {
@@ -22,6 +22,23 @@ pub fn mode_explanation(mode: NotificationMode, can_reply: bool, names: &Names) 
         NotificationMode::On => "Everything".into(),
         NotificationMode::TitleOnly => "Who it's from, never what it says".into(),
         NotificationMode::Off | NotificationMode::Unspecified => format!("Stays on {}", names.this),
+    }
+}
+
+/// The switch that holds notifications back while the phone is unlocked (someone's using it).
+pub const QUIET_TITLE: &str = "Quiet while unlocked";
+
+/// Under [`QUIET_TITLE`]: "Nothing goes to your computer while this phone is unlocked".
+pub fn quiet_explanation(names: &Names) -> String {
+    match names.side {
+        Side::Phone => format!(
+            "Nothing goes to {} while {} is unlocked",
+            names.peer, names.this
+        ),
+        Side::Computer => format!(
+            "Nothing comes to {} while {} is unlocked",
+            names.this, names.peer
+        ),
     }
 }
 
