@@ -150,6 +150,30 @@ class SessionTest {
         assertTrue((s.state.value as SessionState.Failed).reason.startsWith("Couldn't reach your computer"))
     }
 
+    private fun withExpiry(q: PairingQr, at: Long) = PairingQr(q.onionAddress, q.discoverySecret, q.token, q.identityKey, q.relayKey, q.macName, at)
+
+    @Test fun aCodeScannedAfterItExpiredSaysSoAtOnce() = runTest {
+        tor.services.clear() // its service stopped when it expired
+        val s = session(now = { testScheduler.currentTime + 10 * 60_000 })
+        s.pair(withExpiry(qr, 60_000)) // nine minutes ago
+        advanceTimeBy(1)
+        runCurrent()
+        assertEquals(SessionState.Failed("That pairing code has expired. Show a new one on your computer and scan it again."), s.state.value)
+    }
+
+    @Test fun aCodeThatExpiresWhileItsAddressNeverAnswersSaysItExpired() = runTest {
+        tor.services.clear()
+        val s = session()
+        s.pair(withExpiry(qr, 30_000))
+        advanceTimeBy(80_000)
+        runCurrent()
+        assertTrue("its expiry, plus a minute for the clocks, isn't up yet", s.state.value is SessionState.Pairing)
+        advanceTimeBy(20_000)
+        runCurrent()
+        assertEquals(SessionState.Failed("That pairing code has expired. Show a new one on your computer and scan it again."), s.state.value)
+        scopes.forEach { it.cancel() }
+    }
+
     @Test fun aRelayEraPairingAsksToPairAgain() = runTest {
         paired()
         // What an older version left: a paired Mac, app data the core no longer reads (none)

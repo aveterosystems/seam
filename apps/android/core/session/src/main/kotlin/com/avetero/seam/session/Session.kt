@@ -360,10 +360,20 @@ class Session(
         _notice.value = null
         _state.value = SessionState.Pairing(qr.macName, null)
         pairingDeadline?.cancel()
+        // An expired code's service is gone, and looks just like one not yet published: its expiry
+        // (plus the clocks' drift) ends the wait, at once for a code scanned too late
+        val expires = if (qr.expiresAt > 0) qr.expiresAt + CLOCK_DRIFT_MS - now() else Long.MAX_VALUE
         pairingDeadline = scope.launch {
-            delay(PAIRING_MS) // a fresh onion address can take minutes to publish; longer is a Mac that isn't there
-            // This phone's own Tor never came up: say so, rather than blame the computer (#92)
-            if (pairing.qr === qr && pairingVia == null) fail(if (switches.tor && tor?.ready == false) PHONE_TOR_DOWN else MAC_NOT_FOUND)
+            delay(minOf(PAIRING_MS, expires).coerceAtLeast(0)) // a fresh onion address can take minutes to publish; longer is a Mac that isn't there
+            if (pairing.qr !== qr || pairingVia != null) return@launch
+            fail(
+                when {
+                    qr.expiresAt > 0 && now() >= qr.expiresAt + CLOCK_DRIFT_MS -> CODE_EXPIRED
+                    // This phone's own Tor never came up: say so, rather than blame the computer (#92)
+                    switches.tor && tor?.ready == false -> PHONE_TOR_DOWN
+                    else -> MAC_NOT_FOUND
+                },
+            )
         }
         openLinks() // this phone's own switches decide which carriers try
     }
@@ -808,6 +818,7 @@ class Session(
         const val FORGET_FAILED = "Couldn't finish forgetting your computer: Seam couldn't save on this phone. Free up some space, reopen Seam and try again."
         const val UNAVAILABLE = "Seam couldn't open its secure storage just now. Close Seam and open it again: your pairing is kept."
         const val MAC_NOT_FOUND = "Couldn't reach your computer. Keep its pairing code open, check both are online, and scan again."
+        const val CODE_EXPIRED = "That pairing code has expired. Show a new one on your computer and scan it again."
         const val PHONE_TOR_DOWN = "Tor didn't start on this phone, so it couldn't reach your computer. Check this phone is online, then scan again."
         const val PAIR_AGAIN = "Seam now connects through Tor instead of its relay. Update Seam on your computer, then pair again."
         /** After acking the PairAccept: time for the ack to get through before we close ourselves. */
@@ -819,6 +830,8 @@ class Session(
         const val MAC_RECONNECT_GAP_MS = 60_000L
         /** Contract: Tor retries for up to 3 minutes while a fresh address publishes. */
         const val PAIRING_MS = 3 * 60_000L
+        /** How far the phone's and the computer's clocks may disagree before a code counts as expired. */
+        const val CLOCK_DRIFT_MS = 60_000L
     }
 }
 
