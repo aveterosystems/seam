@@ -351,8 +351,9 @@ fn notifications(c: &Rc<Controller>, ids: &mut Vec<crate::app::WatchId>) -> adw:
         "Clear one here and it's cleared on your phone",
     );
     let (quiet, qq) = switch(
-        "Quiet While Your Phone Is Unlocked",
-        "Nothing comes here while it's in your hand",
+        // The phone's words for the same switch (seam-looks' quiet_title and quiet_explanation)
+        "Quiet While Unlocked",
+        "Nothing comes to this computer while your phone is unlocked",
     );
     switches.add(&enabled);
     switches.add(&both);
@@ -517,7 +518,9 @@ fn notifications(c: &Rc<Controller>, ids: &mut Vec<crate::app::WatchId>) -> adw:
             "{title_name}'s notifications appear here as banners"
         ));
         both.set_subtitle(&format!("Clear one here and it's cleared on {name}"));
-        quiet.set_title(&format!("Quiet While {title_name} Is Unlocked"));
+        quiet.set_subtitle(&format!(
+            "Nothing comes to this computer while {name} is unlocked"
+        ));
         set_switch(&enabled, &eq, s.enabled);
         set_switch(&both, &bq, s.dismiss_both);
         set_switch(&quiet, &qq, s.quiet_while_using_phone);

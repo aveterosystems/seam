@@ -135,7 +135,7 @@ impl Page {
         confirm_title.add_css_class("title-1");
         let code = gtk::Label::new(None);
         code.add_css_class("safety-code");
-        let hint = gtk::Label::new(Some("Check your phone shows the same code."));
+        let hint = gtk::Label::new(Some("Check your phone shows the same verification code."));
         hint.add_css_class("secondary");
         let cancel = gtk::Button::with_label("Cancel");
         // Cancel is the default (Return cancels, SR-10-02), styled plainly like Pair: neither
@@ -325,7 +325,7 @@ impl Page {
                 self.code.set_label(&r.safety_code);
                 self.code
                     .update_property(&[gtk::accessible::Property::Label(&format!(
-                        "Code {}",
+                        "Verification code {}",
                         r.safety_code
                     ))]);
                 self.cancel.set_sensitive(!sending);
