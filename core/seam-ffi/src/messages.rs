@@ -23,6 +23,8 @@ pub enum LocalText {
     NotSentOff,
     /// Not sent: longer than `MessageLimits.max_text`.
     NotSentTooLong,
+    /// Not sent: to more than one number; group texts go from the phone.
+    NotSentGroup,
 }
 
 #[cfg(feature = "computer")]
@@ -34,6 +36,7 @@ impl From<m::Local> for LocalText {
             m::Local::NotSent(m::NotSent::TimedOut) => Self::NotSentTimedOut,
             m::Local::NotSent(m::NotSent::Off) => Self::NotSentOff,
             m::Local::NotSent(m::NotSent::TooLong) => Self::NotSentTooLong,
+            m::Local::NotSent(m::NotSent::Group) => Self::NotSentGroup,
         }
     }
 }

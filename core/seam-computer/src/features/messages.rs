@@ -21,6 +21,11 @@ mod tests;
 
 /// A conversation started here gets this id until the phone's sync gives it a real one.
 const NEW_PREFIX: &str = "new:";
+/// A text from the phone, as kept here: a long MMS's words, not a document.
+const MAX_STORED_TEXT: usize = 10_000;
+/// Names, numbers and ids, as kept here.
+const MAX_FIELD: usize = 200;
+const MAX_ADDRESSES: usize = 50;
 
 #[derive(Clone, PartialEq)]
 pub enum Command {
@@ -61,6 +66,8 @@ pub enum NotSent {
     Off,
     /// Longer than [`MAX_TEXT`].
     TooLong,
+    /// To more than one number: group texts go from the phone.
+    Group,
 }
 
 #[derive(Clone, PartialEq)]
@@ -131,6 +138,8 @@ struct Thread {
 }
 
 struct Pending {
+    /// Written after every text with a lower one.
+    order: u64,
     thread_id: String,
     send: MessageSend,
     at: i64,
@@ -146,10 +155,10 @@ pub struct Messages {
     syncing: bool,
     open: Option<String>,
     loading_older: Option<String>,
-    /// By client id, in the order written.
+    /// By client id; `order` keeps the order they were written in.
     pending: BTreeMap<String, Pending>,
-    /// Counts client ids, with the time, so two texts written in one millisecond differ.
-    sent: u64,
+    /// Counts texts written here, for their order.
+    written: u64,
     /// Everything was asked for on this connection.
     asked: bool,
 }
@@ -162,6 +171,10 @@ impl Messages {
     pub fn command(&mut self, command: Command, host: &mut dyn Host) {
         match command {
             Command::Open(id) => {
+                if self.open != id {
+                    // Older messages asked for elsewhere are no longer awaited here
+                    self.loading_older = None;
+                }
                 self.open = id;
                 self.mark_read(host);
             }
@@ -175,8 +188,9 @@ impl Messages {
                     && matches!(p.local, Local::NotSent(_))
                 {
                     let send = p.send.clone();
+                    let here = Some(p.thread_id.clone()).filter(|t| t.starts_with(NEW_PREFIX));
                     self.pending.remove(&id);
-                    self.dispatch(send, host);
+                    self.dispatch(send, here, host);
                 }
             }
             Command::Discard(id) => {
@@ -187,6 +201,9 @@ impl Messages {
                 }
             }
             Command::LoadOlder => {
+                if host.reach() == Reach::Off {
+                    return;
+                }
                 let Some(id) = self.open.clone() else { return };
                 let Some(t) = self.threads.get(&id) else {
                     return;
@@ -210,6 +227,8 @@ impl Messages {
     /// A path to the phone came up: anything this run hasn't heard yet is asked for.
     pub fn connected(&mut self, host: &mut dyn Host) {
         self.asked = false;
+        // An ask for older messages may have expired unsent: scrolling up asks again
+        self.loading_older = None;
         self.catch_up(host);
         // What waited is on its way now: the outbox flushes on this connection
         for p in self.pending.values_mut() {
@@ -264,9 +283,12 @@ impl Messages {
             })
             .collect();
         // A conversation started here shows at once, under the numbers it was sent to
-        for (client_id, p) in &self.pending {
+        let mut started: Vec<Summary> = Vec::new();
+        for (client_id, p) in self.in_order() {
             if p.thread_id.starts_with(NEW_PREFIX) && !self.threads.contains_key(&p.thread_id) {
-                threads.push(Summary {
+                // One row per conversation: its latest text is the preview
+                started.retain(|s| s.thread.id != p.thread_id);
+                started.push(Summary {
                     thread: MessageThread {
                         id: p.thread_id.clone(),
                         addresses: p.send.addresses.clone(),
@@ -278,10 +300,11 @@ impl Messages {
                     },
                     last: Some(bubble_of(client_id, p)),
                     unread: 0,
-                    local: Some(p.local),
+                    local: self.local_for(&p.thread_id),
                 });
             }
         }
+        threads.extend(started);
         threads.sort_by(|a, b| {
             updated(b)
                 .cmp(&updated(a))
@@ -340,27 +363,41 @@ impl Messages {
             .map(|a| a.trim().to_owned())
             .filter(|a| !a.is_empty())
             .collect();
-        // A thread id that starts here is no thread on the phone: it goes to its numbers again
-        let thread_id = thread_id.filter(|t| !t.starts_with(NEW_PREFIX));
+        // A conversation started here has no thread on the phone yet: a follow-up goes to the
+        // same numbers, and stays in the same conversation here
+        let mut addresses = addresses;
+        let mut here = None;
+        let thread_id = match thread_id {
+            Some(t) if t.starts_with(NEW_PREFIX) => {
+                let Some(first) = self.pending.values().find(|p| p.thread_id == t) else {
+                    return; // its texts were all deleted: nowhere to send
+                };
+                addresses = first.send.addresses.clone();
+                here = Some(t);
+                None
+            }
+            t => t,
+        };
         if text.is_empty() || (thread_id.is_none() && addresses.is_empty()) {
             return;
         }
-        self.sent += 1;
-        let client_id = format!("{}-{}", host.now_ms(), self.sent);
+        // Unguessable, so nothing else on the phone can pass for this text's status
+        let client_id = format!("{:032x}", rand::random::<u128>());
         let send = MessageSend {
             thread_id: thread_id.unwrap_or_default(),
             text,
             client_id,
             addresses,
         };
-        self.dispatch(send, host);
+        self.dispatch(send, here, host);
     }
 
-    fn dispatch(&mut self, send: MessageSend, host: &mut dyn Host) {
-        let thread_id = if send.thread_id.is_empty() {
-            format!("{NEW_PREFIX}{}", send.client_id)
-        } else {
-            send.thread_id.clone()
+    /// `here`: the conversation started here that it belongs to, if any.
+    fn dispatch(&mut self, send: MessageSend, here: Option<String>, host: &mut dyn Host) {
+        let thread_id = match (&here, send.thread_id.is_empty()) {
+            (Some(h), _) => h.clone(),
+            (None, true) => format!("{NEW_PREFIX}{}", send.client_id),
+            (None, false) => send.thread_id.clone(),
         };
         let mut local = match host.reach() {
             Reach::Off => Local::NotSent(NotSent::Off),
@@ -369,6 +406,10 @@ impl Messages {
         };
         if send.text.chars().count() > MAX_TEXT {
             local = Local::NotSent(NotSent::TooLong);
+        }
+        // The phone sends texts to one number; a group text goes from the phone
+        if send.addresses.len() > 1 {
+            local = Local::NotSent(NotSent::Group);
         }
         let mut expiry = None;
         if !matches!(local, Local::NotSent(_)) {
@@ -381,9 +422,11 @@ impl Messages {
         if self.open.is_none() && send.thread_id.is_empty() {
             self.open = Some(thread_id.clone());
         }
+        self.written += 1;
         self.pending.insert(
             send.client_id.clone(),
             Pending {
+                order: self.written,
                 thread_id,
                 send,
                 at: host.now_ms(),
@@ -433,10 +476,7 @@ impl Messages {
         if t.messages.iter().any(|m| !m.outgoing && m.at > newest) {
             entry.read_here = false;
         }
-        entry.meta = MessageThread {
-            messages: Vec::new(),
-            ..t.clone()
-        };
+        entry.meta = capped_thread(t);
         for m in &t.messages {
             if !m.client_id.is_empty()
                 && let Some(p) = self.pending.remove(&m.client_id)
@@ -444,14 +484,24 @@ impl Messages {
                 if let Some(timer) = p.expiry {
                     timer.cancel();
                 }
-                // The window followed a conversation started here to its real thread
-                if self.open.as_deref() == Some(&p.thread_id) {
-                    self.open = Some(t.id.clone());
+                if p.thread_id.starts_with(NEW_PREFIX) {
+                    // The window, and any follow-ups still on their way, move to its real thread
+                    if self.open.as_deref() == Some(&p.thread_id) {
+                        self.open = Some(t.id.clone());
+                    }
+                    for other in self.pending.values_mut() {
+                        if other.thread_id == p.thread_id {
+                            other.thread_id = t.id.clone();
+                            other.send.thread_id = t.id.clone();
+                            other.send.addresses.clear();
+                        }
+                    }
                 }
             }
+            let m = capped_message(m);
             match entry.messages.iter_mut().find(|x| x.id == m.id) {
-                Some(x) => *x = m.clone(),
-                None => entry.messages.push(m.clone()),
+                Some(x) => *x = m,
+                None => entry.messages.push(m),
             }
         }
         entry
@@ -514,7 +564,7 @@ impl Messages {
                     .collect()
             })
             .unwrap_or_default();
-        for (client_id, p) in &self.pending {
+        for (client_id, p) in self.in_order() {
             if p.thread_id == id {
                 out.push(Bubble {
                     message: bubble_of(client_id, p),
@@ -523,6 +573,13 @@ impl Messages {
             }
         }
         out
+    }
+
+    /// What was written here, in the order it was written.
+    fn in_order(&self) -> Vec<(&String, &Pending)> {
+        let mut all: Vec<_> = self.pending.iter().collect();
+        all.sort_by_key(|(_, p)| p.order);
+        all
     }
 
     /// The most pressing state of what was written here into this thread: not sent beats waiting.
@@ -535,6 +592,43 @@ impl Messages {
             }
         }
         found
+    }
+}
+
+/// What's kept of a thread from the phone: bounded, so a phone can't fill this computer's memory.
+fn capped_thread(t: &MessageThread) -> MessageThread {
+    MessageThread {
+        messages: Vec::new(),
+        id: cap(&t.id, MAX_FIELD),
+        title: cap(&t.title, MAX_FIELD),
+        app_id: cap(&t.app_id, MAX_FIELD),
+        app_name: cap(&t.app_name, MAX_FIELD),
+        addresses: t
+            .addresses
+            .iter()
+            .take(MAX_ADDRESSES)
+            .map(|a| cap(a, MAX_FIELD))
+            .collect(),
+        ..t.clone()
+    }
+}
+
+fn capped_message(m: &TextMessage) -> TextMessage {
+    TextMessage {
+        id: cap(&m.id, MAX_FIELD),
+        from: cap(&m.from, MAX_FIELD),
+        text: cap(&m.text, MAX_STORED_TEXT),
+        client_id: cap(&m.client_id, MAX_FIELD),
+        attachment: cap(&m.attachment, MAX_FIELD),
+        ..m.clone()
+    }
+}
+
+/// At most `max` characters.
+fn cap(s: &str, max: usize) -> String {
+    match s.char_indices().nth(max) {
+        Some((i, _)) => s[..i].to_owned(),
+        None => s.to_owned(),
     }
 }
 

@@ -8403,6 +8403,10 @@ public enum LocalText: Equatable, Hashable {
      * Not sent: longer than `MessageLimits.max_text`.
      */
     case notSentTooLong
+    /**
+     * Not sent: to more than one number; group texts go from the phone.
+     */
+    case notSentGroup
 
 
 
@@ -8434,6 +8438,8 @@ public struct FfiConverterTypeLocalText: FfiConverterRustBuffer {
         
         case 5: return .notSentTooLong
         
+        case 6: return .notSentGroup
+        
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
@@ -8460,6 +8466,10 @@ public struct FfiConverterTypeLocalText: FfiConverterRustBuffer {
         
         case .notSentTooLong:
             writeInt(&buf, Int32(5))
+        
+        
+        case .notSentGroup:
+            writeInt(&buf, Int32(6))
         
         }
     }

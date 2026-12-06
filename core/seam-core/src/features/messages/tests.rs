@@ -75,3 +75,15 @@ fn a_thread_too_big_alone_keeps_its_newest_messages_and_says_older_exist() {
     assert!(t.older);
     assert_eq!(t.messages.last().unwrap().id, "a-99", "the newest stays");
 }
+
+#[test]
+fn a_thread_with_a_huge_title_and_no_messages_is_cut_without_splitting_a_character() {
+    let mut t = thread("a", 0, 0);
+    t.title = "é".repeat(150_000); // two bytes each: byte 200 falls inside none, 201 would
+    t.title.insert(0, 'x');
+    let p = pages(MessageSync {
+        threads: vec![t],
+        ..Default::default()
+    });
+    assert_eq!(p[0].threads[0].title.chars().count(), 200);
+}

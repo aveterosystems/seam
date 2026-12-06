@@ -466,3 +466,179 @@ fn a_phone_that_doesnt_speak_messages_is_never_asked_until_its_hello_says_it_doe
         "a new connection asks again until it has them"
     );
 }
+
+fn send_new(m: &mut Messages, host: &mut FakeHost, to: &[&str], text: &str) {
+    m.command(
+        Command::Send {
+            thread_id: None,
+            addresses: to.iter().map(|a| a.to_string()).collect(),
+            text: text.into(),
+        },
+        host,
+    );
+}
+
+fn last_send(host: &FakeHost) -> seam_core::proto::v1::MessageSend {
+    host.bodies()
+        .into_iter()
+        .rev()
+        .find_map(|b| match b {
+            Body::MessageSend(s) => Some(s.clone()),
+            _ => None,
+        })
+        .expect("a send")
+}
+
+#[test]
+fn a_follow_up_in_a_conversation_started_here_goes_to_its_number_and_stays_in_it() {
+    let mut m = Messages::new();
+    let mut host = FakeHost::default();
+    send_new(&mut m, &mut host, &["+447700900123"], "Hi");
+    let here = m.view().open.unwrap();
+    // The window sends into the conversation it shows, with no numbers (as the Mac does)
+    send(&mut m, &mut host, Some(&here), "It's Sam");
+    let s = last_send(&host);
+    assert!(s.thread_id.is_empty());
+    assert_eq!(s.addresses, ["+447700900123"]);
+    let v = m.view();
+    assert_eq!(v.threads.len(), 1, "one conversation, not two");
+    assert_eq!(v.bubbles.len(), 2);
+
+    // The phone answers the first: both move to its thread, the second still on its way
+    let first = v.bubbles[0].message.client_id.clone();
+    let mut theirs = msg("9", 90, true);
+    theirs.client_id = first;
+    m.receive(&change(vec![thread("b", 0, vec![theirs])]), &mut host);
+    let v = m.view();
+    assert_eq!(v.open.as_deref(), Some("b"));
+    assert_eq!(v.threads.len(), 1);
+    assert_eq!(v.bubbles.len(), 2);
+    assert_eq!(v.bubbles[1].local, Some(Local::Sending));
+}
+
+#[test]
+fn a_text_to_several_numbers_is_never_sent_and_says_why() {
+    let mut m = Messages::new();
+    let mut host = FakeHost::default();
+    send_new(
+        &mut m,
+        &mut host,
+        &["+447700900123", "+447700900456"],
+        "Hi all",
+    );
+    assert!(sends(&host).is_empty());
+    assert_eq!(
+        m.view().bubbles[0].local,
+        Some(Local::NotSent(NotSent::Group))
+    );
+}
+
+#[test]
+fn client_ids_cant_be_guessed() {
+    let mut m = Messages::new();
+    let mut host = FakeHost::default();
+    send_new(&mut m, &mut host, &["+447700900123"], "a");
+    send_new(&mut m, &mut host, &["+447700900123"], "b");
+    let ids: Vec<String> = host
+        .bodies()
+        .into_iter()
+        .filter_map(|b| match b {
+            Body::MessageSend(s) => Some(s.client_id.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(ids.len(), 2);
+    assert_ne!(ids[0], ids[1]);
+    for id in &ids {
+        assert_eq!(id.len(), 32, "128 random bits, not the time");
+        assert!(!id.contains(&host.now.to_string()));
+    }
+}
+
+#[test]
+fn an_ask_for_older_messages_that_never_arrived_doesnt_block_the_next() {
+    let mut m = Messages::new();
+    let mut host = FakeHost {
+        reach: Reach::Away,
+        ..Default::default()
+    };
+    m.receive(
+        &full(vec![thread("a", 0, vec![msg("5", 50, false)])]),
+        &mut host,
+    );
+    m.receive(
+        &full(vec![
+            thread("a", 0, vec![msg("5", 50, false)]),
+            thread("b", 0, vec![msg("6", 60, false)]),
+        ]),
+        &mut host,
+    );
+    m.command(Command::Open(Some("a".into())), &mut host);
+    m.command(Command::LoadOlder, &mut host);
+    assert!(m.view().loading_older);
+    // Another conversation can ask
+    m.command(Command::Open(Some("b".into())), &mut host);
+    m.command(Command::LoadOlder, &mut host);
+    let older = |h: &FakeHost| {
+        requests(h)
+            .iter()
+            .filter(|r| !r.thread_id.is_empty())
+            .count()
+    };
+    assert_eq!(older(&host), 2);
+    // The ask expired unsent: the next connection lets it ask again
+    m.connected(&mut host);
+    assert!(!m.view().loading_older);
+    m.command(Command::LoadOlder, &mut host);
+    assert_eq!(older(&host), 3);
+    // Paused on the phone: nothing is asked
+    host.reach = Reach::Off;
+    m.connected(&mut host);
+    m.command(Command::LoadOlder, &mut host);
+    assert_eq!(older(&host), 3);
+}
+
+#[test]
+fn what_a_phone_sends_is_kept_within_bounds() {
+    let mut m = Messages::new();
+    let mut host = FakeHost::default();
+    let mut t = thread("a", 0, vec![]);
+    t.title = "é".repeat(5_000);
+    t.addresses = vec!["1".repeat(5_000); 500];
+    let mut big = msg("1", 10, false);
+    big.text = "😀".repeat(50_000);
+    big.from = "x".repeat(5_000);
+    t.messages = vec![big];
+    m.receive(&full(vec![t]), &mut host);
+    m.command(Command::Open(Some("a".into())), &mut host);
+    let v = m.view();
+    let s = &v.threads[0].thread;
+    assert_eq!(s.title.chars().count(), 200);
+    assert_eq!(s.addresses.len(), 50);
+    assert!(s.addresses.iter().all(|a| a.len() <= 200));
+    let b = &v.bubbles[0].message;
+    assert_eq!(b.text.chars().count(), 10_000);
+    assert_eq!(b.from.len(), 200);
+}
+
+#[test]
+fn texts_written_here_show_in_the_order_they_were_written() {
+    let mut m = Messages::new();
+    let mut host = FakeHost {
+        reach: Reach::Away,
+        ..Default::default()
+    };
+    m.receive(&full(vec![thread("a", 0, vec![])]), &mut host);
+    m.command(Command::Open(Some("a".into())), &mut host);
+    let words: Vec<String> = (0..20).map(|i| format!("text {i}")).collect();
+    for w in &words {
+        send(&mut m, &mut host, Some("a"), w);
+    }
+    let shown: Vec<String> = m
+        .view()
+        .bubbles
+        .iter()
+        .map(|b| b.message.text.clone())
+        .collect();
+    assert_eq!(shown, words);
+}

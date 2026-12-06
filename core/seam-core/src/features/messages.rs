@@ -72,8 +72,11 @@ fn fit(mut t: MessageThread) -> MessageThread {
     let limit = MAX_SYNC_BYTES - 2_000;
     while t.encoded_len() > limit {
         if t.messages.is_empty() {
-            t.title.truncate(200);
+            t.title = t.title.chars().take(200).collect();
             t.addresses.truncate(20);
+            for a in &mut t.addresses {
+                *a = a.chars().take(64).collect();
+            }
             break;
         }
         t.messages.remove(0);
