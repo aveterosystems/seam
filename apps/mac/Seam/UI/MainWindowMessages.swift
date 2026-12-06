@@ -1,0 +1,216 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import AppKit
+import SeamCore
+import SeamProtocol
+import SeamSession
+import SwiftUI
+
+/// Board M04: the phone's conversations (from its SMS store and chat apps' notifications) beside
+/// the open one. Kept in memory only, and from the phone again each run.
+struct MessagesPane: View {
+    let controller: SeamController
+    @Binding var composing: Bool
+    @State private var search = ""
+    @Environment(\.accessibilityReduceMotion) private var reduce
+
+    private var messages: MessagesFeature { controller.messages }
+
+    var body: some View {
+        Group {
+            if controller.phone == nil {
+                EmptyPane(symbol: "iphone", title: "No phone paired", detail: "Pair your phone to see its texts and chats here.",
+                          action: ("Show pairing code", { PairingWindow.show(controller) }))
+            } else if !messages.supported {
+                EmptyPane(symbol: "arrow.down.app", title: "Update Seam on \(phoneName)",
+                          detail: "Update Seam on your phone to see your texts here.")
+            } else if messages.source == nil, controller.paused {
+                EmptyPane(symbol: "pause.circle", title: "Seam is paused on \(phoneName)",
+                          detail: "Your conversations show here once it's resumed on your phone.")
+            } else if messages.source == nil, !controller.connected {
+                EmptyPane(symbol: "message", title: "Waiting for \(phoneName)",
+                          detail: "Your conversations show here once it connects. Turn on its screen to connect now.")
+            } else if messages.source == nil {
+                VStack(spacing: 12) {
+                    ProgressView().controlSize(.small)
+                    Text("Getting your conversations…").foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if messages.threads.isEmpty, !composing {
+                EmptyPane(symbol: "message", title: "No conversations",
+                          detail: MessageLooks.note(messages.source) == nil
+                              ? "Texts from \(phoneName) show here."
+                              : "Chats from apps you allow in Notifications show here when they arrive.",
+                          action: ("New message", { composing = true }))
+            } else {
+                HStack(spacing: 0) {
+                    ConversationList(controller: controller, search: $search, composing: $composing)
+                        .frame(width: 290)
+                    Divider()
+                    Group {
+                        if composing {
+                            NewMessageView(controller: controller, close: { composing = false })
+                        } else if let row = messages.openRow {
+                            ThreadView(controller: controller, row: row).id(row.id)
+                        } else {
+                            Text("Choose a conversation").foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .transition(.opacity)
+                }
+                .animation(Motion.fade, value: composing)
+            }
+        }
+        .animation(Motion.fade, value: messages.source == nil)
+        .onAppear {
+            #if DEBUG
+            let env = ProcessInfo.processInfo.environment
+            if let s = env["SEAM_DEMO_SEARCH"] ?? (env["SEAM_DEMO_MESSAGES"] == "search" ? "pizza" : nil) { search = s }
+            #endif
+        }
+    }
+
+    private var phoneName: String {
+        let name = controller.phone?.name ?? ""
+        return name.isEmpty ? "your phone" : name
+    }
+}
+
+/// The list column: search, what's missing and why, then the conversations, newest first.
+private struct ConversationList: View {
+    let controller: SeamController
+    @Binding var search: String
+    @Binding var composing: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduce
+
+    var body: some View {
+        let messages = controller.messages
+        let rows = messages.threads.filter { MessageLooks.matches($0, search) }
+        VStack(spacing: 0) {
+            SearchField(text: $search).padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 8)
+            if let note = MessageLooks.note(messages.source) {
+                SourceNote(note: note).padding(.horizontal, 12).padding(.bottom, 8)
+            }
+            if rows.isEmpty {
+                ContentUnavailableView.search(text: search)
+            } else {
+                List(selection: Binding(get: { composing ? nil : messages.open }, set: { id in
+                    composing = false
+                    if let id { messages.openThread(id) }
+                })) {
+                    ForEach(rows) { row in
+                        ConversationRow(row: row, icon: controller.notifications.images[row.thread.appID])
+                            .tag(row.id)
+                            .transition(.arrive(reduce))
+                    }
+                }
+                .listStyle(.inset(alternatesRowBackgrounds: false))
+                .scrollContentBackground(.hidden)
+                .animation(Motion.spatial(reduce), value: rows.map(\.id))
+            }
+        }
+    }
+}
+
+/// Rounded, borderless fill, as the system's own search fields in a list column.
+private struct SearchField: View {
+    @Binding var text: String
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField("Search", text: $text).textFieldStyle(.plain)
+            if !text.isEmpty {
+                Button { text = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }
+                    .buttonStyle(.plain).accessibilityLabel("Clear search")
+            }
+        }
+        .padding(.horizontal, 8).padding(.vertical, 5)
+        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(SeamStyle.Win.fill2))
+    }
+}
+
+/// A calm line above the list when some conversations can't show: never a warning.
+private struct SourceNote: View {
+    let note: MessageLooks.Note
+
+    var body: some View {
+        Label {
+            Text(note == .allowTexts
+                ? "Allow texts in Seam on your phone to see all your conversations"
+                : "Showing conversations from notifications")
+                .fixedSize(horizontal: false, vertical: true)
+        } icon: {
+            Image(systemName: note == .allowTexts ? "message.badge" : "bell")
+        }
+        .font(.callout)
+        .foregroundStyle(SeamStyle.tealInk)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 10).padding(.vertical, 7)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(SeamStyle.teal.opacity(0.13)))
+    }
+}
+
+/// One conversation: who, when, the newest text, and anything here waiting or not sent.
+private struct ConversationRow: View {
+    let row: ThreadRow
+    let icon: NSImage?
+
+    var body: some View {
+        let t = row.thread
+        HStack(alignment: .top, spacing: 10) {
+            Avatar(id: t.id, title: t.title, app: t.appID.isEmpty ? nil : AppBadge(image: icon, name: t.appName), size: 36)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(t.title).fontWeight(row.unread > 0 ? .semibold : .regular).lineLimit(1)
+                    Spacer(minLength: 6)
+                    if let at = row.last?.at ?? (t.updatedAt > 0 ? t.updatedAt : nil) {
+                        TimelineView(.everyMinute) { tl in Text(MessageLooks.rowTime(at, now: tl.date)) }
+                            .font(.callout).foregroundStyle(.secondary).monospacedDigit()
+                    }
+                }
+                HStack(alignment: .top, spacing: 6) {
+                    if let local = row.local {
+                        Label(MessageLooks.rowWords(local), systemImage: MessageLooks.notSent(local) ? "exclamationmark.circle.fill" : "clock")
+                            .foregroundStyle(MessageLooks.notSent(local) ? SeamStyle.danger : .secondary)
+                            .lineLimit(1)
+                    } else {
+                        Text(MessageLooks.preview(row)).foregroundStyle(.secondary).lineLimit(2)
+                            .fontWeight(row.unread > 0 ? .medium : .regular)
+                    }
+                    Spacer(minLength: 0)
+                    if row.unread > 0 { UnreadMark(count: row.unread) }
+                }
+            }
+        }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(accessibility)
+    }
+
+    private var accessibility: String {
+        var parts = [row.thread.title]
+        if row.unread > 0 { parts.append(row.unread == 1 ? "1 unread" : "\(row.unread) unread") }
+        if let local = row.local { parts.append(MessageLooks.rowWords(local)) } else { parts.append(MessageLooks.preview(row)) }
+        return parts.joined(separator: ", ")
+    }
+}
+
+/// Unread: a dot for one, the count for more.
+private struct UnreadMark: View {
+    let count: Int
+
+    var body: some View {
+        Group {
+            if count == 1 {
+                Circle().fill(SeamStyle.teal).frame(width: 9, height: 9).padding(.top, 4)
+            } else {
+                Text(count > 99 ? "99+" : "\(count)").font(.caption.weight(.semibold)).monospacedDigit()
+                    .padding(.horizontal, 6).padding(.vertical, 1)
+                    .background(Capsule().fill(SeamStyle.teal)).foregroundStyle(SeamStyle.onTeal)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}

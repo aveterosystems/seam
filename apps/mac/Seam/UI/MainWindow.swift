@@ -5,22 +5,31 @@ import SeamProtocol
 import SeamSession
 import SwiftUI
 
-/// The main window (boards M05 and M06, with what's built): the phone's notifications and the
-/// clipboard history, in a standard sidebar window. Messages and Files join the sidebar when they
-/// exist. Opens from the popover or with ⌘O; Seam shows in the Dock only while it's open.
+/// The main window (boards M04, M05 and M06, with what's built): the phone's conversations (when
+/// the phone speaks Messages), its notifications and the clipboard history, in a standard sidebar
+/// window. Files joins the sidebar when it exists. Opens from the popover or with ⌘O; Seam shows in the Dock only while it's open.
 struct MainWindow: View {
     let controller: SeamController
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettingsWindow
-    @State private var pane: Pane? = .notifications
+    /// None: Messages when the phone speaks it, else Notifications.
+    @State private var chosen: Pane?
     @State private var confirmClear = false
+    @State private var composing = false
 
-    enum Pane: Hashable { case notifications, clipboard }
+    enum Pane: Hashable { case messages, notifications, clipboard }
+
+    private var pane: Pane { chosen ?? (controller.messages.supported ? .messages : .notifications) }
 
     var body: some View {
         NavigationSplitView {
-            List(selection: $pane) {
+            List(selection: Binding(get: { pane }, set: { chosen = $0 })) {
                 // Plain symbols in the accent, as Mail and Notes draw their sidebars
+                if controller.messages.supported || pane == .messages {
+                    Label("Messages", systemImage: "message")
+                        .badge(controller.messages.unreadTotal)
+                        .tag(Pane.messages)
+                }
                 Label("Notifications", systemImage: "bell")
                     .badge(controller.notifications.shown.count)
                     .tag(Pane.notifications)
@@ -33,13 +42,22 @@ struct MainWindow: View {
             .navigationSplitViewColumnWidth(min: 190, ideal: 200, max: 260)
         } detail: {
             Group {
-                switch pane ?? .notifications {
+                switch pane {
+                case .messages: MessagesPane(controller: controller, composing: $composing)
                 case .notifications: NotificationsPane(controller: controller, openSettings: openSettings)
                 case .clipboard: ClipboardPane(controller: controller)
                 }
             }
-            .navigationTitle(pane == .clipboard ? "Clipboard" : "Notifications")
+            .navigationTitle(pane == .clipboard ? "Clipboard" : pane == .messages ? "Messages" : "Notifications")
             .toolbar {
+                if pane == .messages {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button { composing = true } label: { Label("New message", systemImage: "square.and.pencil") }
+                            .disabled(controller.messages.source == nil || controller.phone == nil)
+                            .help("New message")
+                            .keyboardShortcut("n")
+                    }
+                } else {
                 ToolbarItem(placement: .primaryAction) {
                     if pane == .clipboard {
                         Button("Clear history") { controller.clipboard.clearClips() }
@@ -61,14 +79,18 @@ struct MainWindow: View {
                     }
                     .help("Settings for \(pane == .clipboard ? "the clipboard" : "notifications")")
                 }
+                }
             }
         }
-        .frame(minWidth: 720, minHeight: 480)
+        .frame(minWidth: 860, minHeight: 520)
         // A window needs a Dock icon and ⌘-Tab, or it's lost behind other apps; back to menu bar only when it closes
         .onAppear {
             NSApp.setActivationPolicy(.regular)
             NSApp.activate()
             openRequestedPane()
+            #if DEBUG
+            if ProcessInfo.processInfo.environment["SEAM_DEMO_MESSAGES"] == "compose" { composing = true }
+            #endif
         }
         .onChange(of: controller.requestedMainPane) { openRequestedPane() }
         .onDisappear { NSApp.setActivationPolicy(.accessory) }
@@ -83,7 +105,7 @@ struct MainWindow: View {
 
     private func openRequestedPane() {
         guard let p = controller.requestedMainPane else { return }
-        pane = p
+        chosen = p
         controller.requestedMainPane = nil
     }
 

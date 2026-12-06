@@ -7,7 +7,7 @@ import SeamSession
 import SwiftUI
 
 /// Debug builds only: `SEAM_DEMO=online|tor|offline|low|paused` shows made-up phone state in the
-/// popover and Settings, each in a plain window, so every state can be looked at (and captured)
+/// popover and Settings (and `SEAM_DEMO_MESSAGES=<state>` the main window's Messages, DemoMessages), each in a plain window, so every state can be looked at (and captured)
 /// without a phone. `SEAM_DEMO_PANE` picks the Settings pane and `SEAM_DEMO_LOOK=dark` the theme.
 /// The session never starts, so nothing is saved or sent.
 @MainActor
@@ -63,10 +63,19 @@ enum Demo {
         ]
         var look = LinkInput.offline
         look.route = mode == "tor" ? .tor : .lan
-        controller.showDemo(phone: phone, status: status, look: look, waiting: 0, settings: settings, notifications: notifications, clips: clips)
-        if mode == "offline" || mode == "low" {
+        // SEAM_DEMO_MESSAGES=<state> (DemoMessages): the main window on Messages, in that state
+        let messages = env["SEAM_DEMO_MESSAGES"]
+        if let messages {
+            DemoMessages.show(messages, on: controller.messages, now: now)
+            if messages == "waiting" { look.route = nil }
+            if messages.hasPrefix("paused") { look.pausedUntilMs = now.addingTimeInterval(3600).ms }
+            controller.requestedMainPane = .messages
+        }
+        let shown: Phone? = messages == "nophone" ? nil : phone
+        controller.showDemo(phone: shown, status: status, look: look, waiting: 0, settings: settings, notifications: notifications, clips: clips)
+        if mode == "offline" || mode == "low" || messages == "waiting" {
             // Connected, then not: the popover says when it was last seen
-            controller.showDemo(phone: phone, status: status, look: .offline, waiting: 3, settings: settings, notifications: notifications, clips: clips)
+            controller.showDemo(phone: shown, status: status, look: .offline, waiting: 3, settings: settings, notifications: notifications, clips: clips)
         }
         // SEAM_DEMO_MAIN=clipboard opens the main window on Clipboard; SEAM_DEMO_DETAILS opens the battery details
         if env["SEAM_DEMO_MAIN"] == "clipboard" { controller.requestedMainPane = .clipboard }
@@ -83,8 +92,15 @@ enum Demo {
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
             NSApp.activate(ignoringOtherApps: true) // captured active, as people see it
+            if env["SEAM_DEMO_MESSAGES"] != nil, let main = NSApp.windows.first(where: { $0.isVisible && ["Messages", "Notifications"].contains($0.title) }) {
+                main.setContentSize(NSSize(width: 1100, height: 700))
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                    NSApp.activate(ignoringOtherApps: true)
+                    main.makeKeyAndOrderFront(nil)
+                }
+            }
             NSApp.windows.first { $0.isVisible && $0 !== popover && $0.frame.width > 400 }?.makeKeyAndOrderFront(nil)
-            for w in NSApp.windows where w.isVisible && w !== popover && w.frame.width > 400 { print("SEAM_DEMO_WINDOW \(w.windowNumber) settings") }
+            for w in NSApp.windows where w.isVisible && w !== popover && w.frame.width > 400 { print("SEAM_DEMO_WINDOW \(w.windowNumber) \(w.title)") }
             fflush(stdout)
         }
     }
@@ -100,7 +116,8 @@ enum Demo {
         var body: some View {
             Color.clear.onAppear {
                 openSettingsWindow()
-                if ProcessInfo.processInfo.environment["SEAM_DEMO_MAIN"] != nil { openWindow(id: "main") }
+                let env = ProcessInfo.processInfo.environment
+                if env["SEAM_DEMO_MAIN"] != nil || env["SEAM_DEMO_MESSAGES"] != nil { openWindow(id: "main") }
             }
         }
     }
