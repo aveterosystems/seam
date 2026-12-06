@@ -122,7 +122,7 @@ struct NewMessageView: View {
                     .onExitCommand(perform: close)
                 }
                 // Under the To: line, as a conversation's subtitle sits under its name
-                Text("Sent as a text from your phone's number").font(.callout).foregroundStyle(.secondary)
+                Text("Text message · sent from your phone's number").font(.callout).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 8)
                 Button("Cancel", action: close)
