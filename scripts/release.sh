@@ -57,7 +57,7 @@ scripts/changes.sh "$version" >/dev/null
 # Linux: Software and Discover show these notes from the app's metainfo
 scripts/add-linux-release.sh "$version"
 # Only the status lines; "In 0.2.0" in feature tables stays as history
-sed -i '' "s/Status: $current\./Status: $version./; s/\*\*Status:\*\* $current\./**Status:** $version./" README.md apps/android/README.md apps/mac/README.md
+sed -i '' "s/Status: $current\./Status: $version./; s/\*\*Status:\*\* $current\./**Status:** $version./" README.md apps/android/README.md apps/mac/README.md apps/linux/README.md
 MAIN_REF=HEAD scripts/check-release.sh "v$version" >/dev/null
 
 git commit -q -am "Release $version"

@@ -33,6 +33,9 @@ finish-args:
   - --system-talk-name=org.freedesktop.login1
   # The computer's name, for the phone to show while pairing
   - --system-talk-name=org.freedesktop.hostname1
+  # Open at login: the Background portal writes the autostart entry; reading it back shows
+  # whether it's still on (someone may have turned it off in the system's settings)
+  - --filesystem=xdg-config/autostart:ro
 build-options:
   append-path: /usr/lib/sdk/rust-stable/bin
   env:

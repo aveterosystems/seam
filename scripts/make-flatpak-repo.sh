@@ -56,7 +56,7 @@ EOF
 check="$(mktemp -d)"
 export FLATPAK_USER_DIR="$check"
 flatpak remote-add --user --gpg-import="$pinned" check "file://$(cd "$site/repo" && pwd)"
-refs="$(flatpak remote-ls --user check --app --all --columns=ref)"
+refs="$(flatpak remote-ls --user check --app --all --arch='*' --columns=ref)"
 [ "$(printf '%s\n' "$refs" | grep -cE '^(app/)?com\.avetero\.Seam/[^/]+/stable$')" = $# ] \
   || { echo "Expected $# stable builds of com.avetero.Seam, found: $refs" >&2; exit 1; }
 flatpak install --user --noninteractive --no-deps check com.avetero.Seam//stable >/dev/null

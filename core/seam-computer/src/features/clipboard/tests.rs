@@ -153,22 +153,23 @@ fn zero_width_and_bidi_characters_are_never_opened() {
     );
 }
 
+struct Nothing;
+#[async_trait::async_trait]
+impl Pasteboard for Nothing {
+    async fn change_count(&self) -> i64 {
+        0
+    }
+    async fn first_item(&self, _: i64) -> Option<PasteboardItem> {
+        None
+    }
+    async fn write(&self, _: String) -> i64 {
+        0
+    }
+}
+
 /// The screens promise a day at most: old clips go even when nothing new is copied.
 #[test]
 fn clips_expire_after_a_day_without_a_new_copy() {
-    struct Nothing;
-    #[async_trait::async_trait]
-    impl Pasteboard for Nothing {
-        async fn change_count(&self) -> i64 {
-            0
-        }
-        async fn first_item(&self, _: i64) -> Option<PasteboardItem> {
-            None
-        }
-        async fn write(&self, _: String) -> i64 {
-            0
-        }
-    }
     let mut c = Clipboard::new(Arc::new(Nothing), Arc::new(AtomicBool::new(true)));
     c.remember(Clip {
         text: "old".into(),
@@ -190,4 +191,23 @@ fn clips_expire_after_a_day_without_a_new_copy() {
             .collect::<Vec<_>>(),
         ["newer"]
     );
+}
+
+/// The same text sent twice shows once, at the top, with the latest time and direction.
+#[test]
+fn the_same_clip_again_moves_to_the_top() {
+    let mut c = Clipboard::new(Arc::new(Nothing), Arc::new(AtomicBool::new(true)));
+    for (text, at, from_phone) in [("a", T0, true), ("b", T0 + 1, false), ("a", T0 + 2, false)] {
+        c.remember(Clip {
+            text: text.into(),
+            at,
+            from_phone,
+        });
+    }
+    let shown: Vec<_> = c
+        .clips()
+        .iter()
+        .map(|x| (x.text.as_str(), x.at, x.from_phone))
+        .collect();
+    assert_eq!(shown, [("a", T0 + 2, false), ("b", T0 + 1, false)]);
 }

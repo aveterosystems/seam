@@ -1,6 +1,6 @@
 # Seam core
 
-Everything in Seam that touches a key, and the rules both apps must agree on, live here: written once in Rust and shared by the Mac and Android apps. The cryptography is Signal's [libsignal](https://github.com/signalapp/libsignal); the Tor connection is the Tor Project's [Arti](https://arti.torproject.org).
+Everything in Seam that touches a key, and the rules both apps must agree on, live here: written once in Rust and shared by the Mac, Linux and Android apps. The cryptography is Signal's [libsignal](https://github.com/signalapp/libsignal); the Tor connection is the Tor Project's [Arti](https://arti.torproject.org).
 
 ```mermaid
 flowchart LR

@@ -347,8 +347,8 @@ fn the_computer_says_when_the_phone_was_last_here() {
     );
     assert_eq!(
         status_line(&away, &mac(), None, NOW, &Utc),
-        away.label,
-        "never seen this run: the reason"
+        format!("Waiting for {} to connect", mac().peer),
+        "not seen since pairing or since the app started: not \"Offline\" yet"
     );
     assert_eq!(
         hero_line(&away, &mac(), Some(NOW - 20_000), NOW, &Utc),
