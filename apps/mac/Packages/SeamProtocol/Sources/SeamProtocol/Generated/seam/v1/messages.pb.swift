@@ -22,7 +22,103 @@ fileprivate nonisolated struct _GeneratedWithProtocGenSwiftVersion: SwiftProtobu
   typealias Version = _2
 }
 
-/// Text-message threads from the phone (full flavour), paged newest first.
+public nonisolated enum Seam_V1_ReplyKind: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+
+  /// can't be answered from the computer
+  case unspecified // = 0
+
+  /// sent as a text from the phone's number
+  case sms // = 1
+
+  /// through the chat app's notification reply, while it's up
+  case notification // = 2
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .sms
+    case 2: self = .notification
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .sms: return 1
+    case .notification: return 2
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Seam_V1_ReplyKind] = [
+    .unspecified,
+    .sms,
+    .notification,
+  ]
+
+}
+
+public nonisolated enum Seam_V1_SendStatus: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+
+  /// sent long ago, or incoming
+  case unspecified // = 0
+  case sending // = 1
+  case sent // = 2
+  case delivered // = 3
+  case failed // = 4
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .sending
+    case 2: self = .sent
+    case 3: self = .delivered
+    case 4: self = .failed
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .sending: return 1
+    case .sent: return 2
+    case .delivered: return 3
+    case .failed: return 4
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Seam_V1_SendStatus] = [
+    .unspecified,
+    .sending,
+    .sent,
+    .delivered,
+    .failed,
+  ]
+
+}
+
+/// Phone → computer: conversations, from the phone's SMS store (full flavour) and from chat apps'
+/// notifications (any flavour). The phone owns them; the computer keeps them in memory only.
+/// `full` replaces everything the computer has (the answer to a MessageRequest without a thread);
+/// otherwise it's a change: each thread replaces the one with its id, and its messages are merged
+/// by id. Large syncs come as several messages, the first one `full`.
 public nonisolated struct Seam_V1_MessageSync: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -30,7 +126,56 @@ public nonisolated struct Seam_V1_MessageSync: Sendable {
 
   public var threads: [Seam_V1_MessageThread] = []
 
+  /// older threads exist on the phone than were sent
   public var more: Bool = false
+
+  public var full: Bool = false
+
+  /// thread ids gone on the phone
+  public var removedThreads: [String] = []
+
+  /// what the phone can share now; set on every `full` sync
+  public var source: Seam_V1_MessageSource {
+    get {_source ?? Seam_V1_MessageSource()}
+    set {_source = newValue}
+  }
+  /// Returns true if `source` has been explicitly set.
+  public var hasSource: Bool {self._source != nil}
+  /// Clears the value of `source`. Subsequent reads from it will return its default value.
+  public mutating func clearSource() {self._source = nil}
+
+  /// the request this answers, for paging older messages
+  public var answers: Seam_V1_MessageRequest {
+    get {_answers ?? Seam_V1_MessageRequest()}
+    set {_answers = newValue}
+  }
+  /// Returns true if `answers` has been explicitly set.
+  public var hasAnswers: Bool {self._answers != nil}
+  /// Clears the value of `answers`. Subsequent reads from it will return its default value.
+  public mutating func clearAnswers() {self._answers = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _source: Seam_V1_MessageSource? = nil
+  fileprivate var _answers: Seam_V1_MessageRequest? = nil
+}
+
+/// What the phone can share, so the computer can say why something is missing.
+public nonisolated struct Seam_V1_MessageSource: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// texts from the SMS store: the full flavour with SMS access allowed
+  public var sms: Bool = false
+
+  /// this build could read texts if allowed (false in the play flavour)
+  public var smsAvailable: Bool = false
+
+  /// the full flavour with send access allowed
+  public var canSendSms: Bool = false
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -42,15 +187,35 @@ public nonisolated struct Seam_V1_MessageThread: Sendable {
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
+  /// "sms:<thread id>", or "app:<app id>:<conversation id>"
   public var id: String = String()
 
-  /// phone numbers or short codes
+  /// phone numbers or short codes; empty for a chat app's thread
   public var addresses: [String] = []
 
-  /// contact name(s) when the phone knows them
+  /// contact name(s) when the phone knows them, else the number
   public var title: String = String()
 
+  /// oldest first; only the latest page unless asked for older
   public var messages: [Seam_V1_TextMessage] = []
+
+  /// unix ms of its newest message
+  public var updatedAt: Int64 = 0
+
+  /// as the phone counts them
+  public var unread: UInt32 = 0
+
+  /// a chat app's package; empty for SMS
+  public var appID: String = String()
+
+  public var appName: String = String()
+
+  /// older messages exist on the phone than were sent
+  public var older: Bool = false
+
+  public var reply: Seam_V1_ReplyKind = .unspecified
+
+  public var group: Bool = false
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -64,6 +229,7 @@ public nonisolated struct Seam_V1_TextMessage: Sendable {
 
   public var id: String = String()
 
+  /// the sender's name or number; empty when outgoing
   public var from: String = String()
 
   public var text: String = String()
@@ -73,23 +239,65 @@ public nonisolated struct Seam_V1_TextMessage: Sendable {
 
   public var outgoing: Bool = false
 
+  /// outgoing only
+  public var status: Seam_V1_SendStatus = .unspecified
+
+  /// the computer's MessageSend.client_id it came from, when it did
+  public var clientID: String = String()
+
+  /// "Photo", "Video", "Audio" or "File" when it has one; not sent
+  public var attachment: String = String()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 }
 
-/// Send a text from the Mac through the phone.
+/// Computer → phone: send a text, into a thread or to new numbers.
 public nonisolated struct Seam_V1_MessageSend: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// empty for a new conversation
+  public var threadID: String = String()
+
+  public var text: String = String()
+
+  /// lets the computer match the sent message when it syncs back
+  public var clientID: String = String()
+
+  /// a new conversation's numbers
+  public var addresses: [String] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// Computer → phone: send everything again (no thread_id), or a thread's older messages.
+public nonisolated struct Seam_V1_MessageRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
   public var threadID: String = String()
 
-  public var text: String = String()
+  /// unix ms: messages older than this; 0: the latest page
+  public var before: Int64 = 0
 
-  /// lets the Mac match the sent message when it syncs back
-  public var clientID: String = String()
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// Computer → phone: a thread was read on the computer, so the phone's count can follow.
+public nonisolated struct Seam_V1_MessageRead: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var threadID: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -100,9 +308,17 @@ public nonisolated struct Seam_V1_MessageSend: Sendable {
 
 fileprivate nonisolated let _protobuf_package = "seam.v1"
 
+nonisolated extension Seam_V1_ReplyKind: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0REPLY_KIND_UNSPECIFIED\0\u{1}REPLY_KIND_SMS\0\u{1}REPLY_KIND_NOTIFICATION\0")
+}
+
+nonisolated extension Seam_V1_SendStatus: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0SEND_STATUS_UNSPECIFIED\0\u{1}SEND_STATUS_SENDING\0\u{1}SEND_STATUS_SENT\0\u{1}SEND_STATUS_DELIVERED\0\u{1}SEND_STATUS_FAILED\0")
+}
+
 nonisolated extension Seam_V1_MessageSync: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".MessageSync"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}threads\0\u{1}more\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}threads\0\u{1}more\0\u{1}full\0\u{3}removed_threads\0\u{1}source\0\u{1}answers\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -112,24 +328,88 @@ nonisolated extension Seam_V1_MessageSync: SwiftProtobuf.Message, SwiftProtobuf.
       switch fieldNumber {
       case 1: try { try decoder.decodeRepeatedMessageField(value: &self.threads) }()
       case 2: try { try decoder.decodeSingularBoolField(value: &self.more) }()
+      case 3: try { try decoder.decodeSingularBoolField(value: &self.full) }()
+      case 4: try { try decoder.decodeRepeatedStringField(value: &self.removedThreads) }()
+      case 5: try { try decoder.decodeSingularMessageField(value: &self._source) }()
+      case 6: try { try decoder.decodeSingularMessageField(value: &self._answers) }()
       default: break
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
     if !self.threads.isEmpty {
       try visitor.visitRepeatedMessageField(value: self.threads, fieldNumber: 1)
     }
     if self.more != false {
       try visitor.visitSingularBoolField(value: self.more, fieldNumber: 2)
     }
+    if self.full != false {
+      try visitor.visitSingularBoolField(value: self.full, fieldNumber: 3)
+    }
+    if !self.removedThreads.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.removedThreads, fieldNumber: 4)
+    }
+    try { if let v = self._source {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 5)
+    } }()
+    try { if let v = self._answers {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 6)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Seam_V1_MessageSync, rhs: Seam_V1_MessageSync) -> Bool {
     if lhs.threads != rhs.threads {return false}
     if lhs.more != rhs.more {return false}
+    if lhs.full != rhs.full {return false}
+    if lhs.removedThreads != rhs.removedThreads {return false}
+    if lhs._source != rhs._source {return false}
+    if lhs._answers != rhs._answers {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Seam_V1_MessageSource: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".MessageSource"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}sms\0\u{3}sms_available\0\u{3}can_send_sms\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularBoolField(value: &self.sms) }()
+      case 2: try { try decoder.decodeSingularBoolField(value: &self.smsAvailable) }()
+      case 3: try { try decoder.decodeSingularBoolField(value: &self.canSendSms) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.sms != false {
+      try visitor.visitSingularBoolField(value: self.sms, fieldNumber: 1)
+    }
+    if self.smsAvailable != false {
+      try visitor.visitSingularBoolField(value: self.smsAvailable, fieldNumber: 2)
+    }
+    if self.canSendSms != false {
+      try visitor.visitSingularBoolField(value: self.canSendSms, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Seam_V1_MessageSource, rhs: Seam_V1_MessageSource) -> Bool {
+    if lhs.sms != rhs.sms {return false}
+    if lhs.smsAvailable != rhs.smsAvailable {return false}
+    if lhs.canSendSms != rhs.canSendSms {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -137,7 +417,7 @@ nonisolated extension Seam_V1_MessageSync: SwiftProtobuf.Message, SwiftProtobuf.
 
 nonisolated extension Seam_V1_MessageThread: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".MessageThread"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}addresses\0\u{1}title\0\u{1}messages\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}addresses\0\u{1}title\0\u{1}messages\0\u{3}updated_at\0\u{1}unread\0\u{3}app_id\0\u{3}app_name\0\u{1}older\0\u{1}reply\0\u{1}group\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -149,6 +429,13 @@ nonisolated extension Seam_V1_MessageThread: SwiftProtobuf.Message, SwiftProtobu
       case 2: try { try decoder.decodeRepeatedStringField(value: &self.addresses) }()
       case 3: try { try decoder.decodeSingularStringField(value: &self.title) }()
       case 4: try { try decoder.decodeRepeatedMessageField(value: &self.messages) }()
+      case 5: try { try decoder.decodeSingularInt64Field(value: &self.updatedAt) }()
+      case 6: try { try decoder.decodeSingularUInt32Field(value: &self.unread) }()
+      case 7: try { try decoder.decodeSingularStringField(value: &self.appID) }()
+      case 8: try { try decoder.decodeSingularStringField(value: &self.appName) }()
+      case 9: try { try decoder.decodeSingularBoolField(value: &self.older) }()
+      case 10: try { try decoder.decodeSingularEnumField(value: &self.reply) }()
+      case 11: try { try decoder.decodeSingularBoolField(value: &self.group) }()
       default: break
       }
     }
@@ -167,6 +454,27 @@ nonisolated extension Seam_V1_MessageThread: SwiftProtobuf.Message, SwiftProtobu
     if !self.messages.isEmpty {
       try visitor.visitRepeatedMessageField(value: self.messages, fieldNumber: 4)
     }
+    if self.updatedAt != 0 {
+      try visitor.visitSingularInt64Field(value: self.updatedAt, fieldNumber: 5)
+    }
+    if self.unread != 0 {
+      try visitor.visitSingularUInt32Field(value: self.unread, fieldNumber: 6)
+    }
+    if !self.appID.isEmpty {
+      try visitor.visitSingularStringField(value: self.appID, fieldNumber: 7)
+    }
+    if !self.appName.isEmpty {
+      try visitor.visitSingularStringField(value: self.appName, fieldNumber: 8)
+    }
+    if self.older != false {
+      try visitor.visitSingularBoolField(value: self.older, fieldNumber: 9)
+    }
+    if self.reply != .unspecified {
+      try visitor.visitSingularEnumField(value: self.reply, fieldNumber: 10)
+    }
+    if self.group != false {
+      try visitor.visitSingularBoolField(value: self.group, fieldNumber: 11)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -175,6 +483,13 @@ nonisolated extension Seam_V1_MessageThread: SwiftProtobuf.Message, SwiftProtobu
     if lhs.addresses != rhs.addresses {return false}
     if lhs.title != rhs.title {return false}
     if lhs.messages != rhs.messages {return false}
+    if lhs.updatedAt != rhs.updatedAt {return false}
+    if lhs.unread != rhs.unread {return false}
+    if lhs.appID != rhs.appID {return false}
+    if lhs.appName != rhs.appName {return false}
+    if lhs.older != rhs.older {return false}
+    if lhs.reply != rhs.reply {return false}
+    if lhs.group != rhs.group {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -182,7 +497,7 @@ nonisolated extension Seam_V1_MessageThread: SwiftProtobuf.Message, SwiftProtobu
 
 nonisolated extension Seam_V1_TextMessage: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".TextMessage"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}from\0\u{1}text\0\u{1}at\0\u{1}outgoing\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}from\0\u{1}text\0\u{1}at\0\u{1}outgoing\0\u{1}status\0\u{3}client_id\0\u{1}attachment\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -195,6 +510,9 @@ nonisolated extension Seam_V1_TextMessage: SwiftProtobuf.Message, SwiftProtobuf.
       case 3: try { try decoder.decodeSingularStringField(value: &self.text) }()
       case 4: try { try decoder.decodeSingularInt64Field(value: &self.at) }()
       case 5: try { try decoder.decodeSingularBoolField(value: &self.outgoing) }()
+      case 6: try { try decoder.decodeSingularEnumField(value: &self.status) }()
+      case 7: try { try decoder.decodeSingularStringField(value: &self.clientID) }()
+      case 8: try { try decoder.decodeSingularStringField(value: &self.attachment) }()
       default: break
       }
     }
@@ -216,6 +534,15 @@ nonisolated extension Seam_V1_TextMessage: SwiftProtobuf.Message, SwiftProtobuf.
     if self.outgoing != false {
       try visitor.visitSingularBoolField(value: self.outgoing, fieldNumber: 5)
     }
+    if self.status != .unspecified {
+      try visitor.visitSingularEnumField(value: self.status, fieldNumber: 6)
+    }
+    if !self.clientID.isEmpty {
+      try visitor.visitSingularStringField(value: self.clientID, fieldNumber: 7)
+    }
+    if !self.attachment.isEmpty {
+      try visitor.visitSingularStringField(value: self.attachment, fieldNumber: 8)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -225,6 +552,9 @@ nonisolated extension Seam_V1_TextMessage: SwiftProtobuf.Message, SwiftProtobuf.
     if lhs.text != rhs.text {return false}
     if lhs.at != rhs.at {return false}
     if lhs.outgoing != rhs.outgoing {return false}
+    if lhs.status != rhs.status {return false}
+    if lhs.clientID != rhs.clientID {return false}
+    if lhs.attachment != rhs.attachment {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -232,7 +562,7 @@ nonisolated extension Seam_V1_TextMessage: SwiftProtobuf.Message, SwiftProtobuf.
 
 nonisolated extension Seam_V1_MessageSend: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".MessageSend"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}thread_id\0\u{1}text\0\u{3}client_id\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}thread_id\0\u{1}text\0\u{3}client_id\0\u{1}addresses\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -243,6 +573,7 @@ nonisolated extension Seam_V1_MessageSend: SwiftProtobuf.Message, SwiftProtobuf.
       case 1: try { try decoder.decodeSingularStringField(value: &self.threadID) }()
       case 2: try { try decoder.decodeSingularStringField(value: &self.text) }()
       case 3: try { try decoder.decodeSingularStringField(value: &self.clientID) }()
+      case 4: try { try decoder.decodeRepeatedStringField(value: &self.addresses) }()
       default: break
       }
     }
@@ -258,6 +589,9 @@ nonisolated extension Seam_V1_MessageSend: SwiftProtobuf.Message, SwiftProtobuf.
     if !self.clientID.isEmpty {
       try visitor.visitSingularStringField(value: self.clientID, fieldNumber: 3)
     }
+    if !self.addresses.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.addresses, fieldNumber: 4)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -265,6 +599,72 @@ nonisolated extension Seam_V1_MessageSend: SwiftProtobuf.Message, SwiftProtobuf.
     if lhs.threadID != rhs.threadID {return false}
     if lhs.text != rhs.text {return false}
     if lhs.clientID != rhs.clientID {return false}
+    if lhs.addresses != rhs.addresses {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Seam_V1_MessageRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".MessageRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}thread_id\0\u{1}before\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.threadID) }()
+      case 2: try { try decoder.decodeSingularInt64Field(value: &self.before) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.threadID.isEmpty {
+      try visitor.visitSingularStringField(value: self.threadID, fieldNumber: 1)
+    }
+    if self.before != 0 {
+      try visitor.visitSingularInt64Field(value: self.before, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Seam_V1_MessageRequest, rhs: Seam_V1_MessageRequest) -> Bool {
+    if lhs.threadID != rhs.threadID {return false}
+    if lhs.before != rhs.before {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Seam_V1_MessageRead: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".MessageRead"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}thread_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.threadID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.threadID.isEmpty {
+      try visitor.visitSingularStringField(value: self.threadID, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Seam_V1_MessageRead, rhs: Seam_V1_MessageRead) -> Bool {
+    if lhs.threadID != rhs.threadID {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
