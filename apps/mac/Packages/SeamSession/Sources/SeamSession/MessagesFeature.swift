@@ -77,7 +77,17 @@ public final class MessagesFeature {
     public func show(_ view: MessagesView?, capabilities: [String]) {
         let supported = capabilities.contains("messages.v1")
         if supported != self.supported { self.supported = supported }
-        guard let view else { return }
+        guard let view else {
+            // Reset (unpaired or stopped): nothing of the last phone's conversations stays on screen
+            if source != nil { source = nil }
+            if !threads.isEmpty { threads = [] }
+            if !bubbles.isEmpty { bubbles = [] }
+            if open != nil { open = nil }
+            if more { more = false }
+            if syncing { syncing = false }
+            if loadingOlder { loadingOlder = false }
+            return
+        }
         let source = view.source.flatMap { try? Seam_V1_MessageSource(serializedBytes: $0) }
         if source != self.source { self.source = source }
         if view.syncing != syncing { syncing = view.syncing }

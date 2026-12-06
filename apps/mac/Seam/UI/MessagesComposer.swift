@@ -15,6 +15,8 @@ struct Composer: View {
     var autofocus = true
     /// False until there's somewhere to send it (a new message's numbers).
     var ready = true
+    /// What the field says while it can't send yet.
+    var notReady = "Add a number above first"
     /// False when it couldn't go yet (no number): the text stays.
     let send: (String) -> Bool
     @State private var text = ""
@@ -33,7 +35,7 @@ struct Composer: View {
                 .transition(.opacity)
             } else {
                 HStack(alignment: .bottom, spacing: 8) {
-                    TextField(ready ? placeholder : "Add a number above first", text: $text, axis: .vertical)
+                    TextField(ready ? placeholder : notReady, text: $text, axis: .vertical)
                         .textFieldStyle(.plain)
                         .lineLimit(1...6)
                         .focused($focused)
@@ -42,7 +44,12 @@ struct Composer: View {
                         .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).strokeBorder(SeamStyle.Win.line))
                         .onKeyPress(.return, phases: .down) { press in
                             if press.modifiers.contains(.shift) || press.modifiers.contains(.option) {
-                                text += "\n"
+                                // At the cursor, not the end
+                                if let editor = NSApp.keyWindow?.firstResponder as? NSTextView {
+                                    editor.insertNewlineIgnoringFieldEditor(nil)
+                                } else {
+                                    text += "\n"
+                                }
                             } else {
                                 submit()
                             }
@@ -155,12 +162,17 @@ struct NewMessageView: View {
             }
             Spacer()
             Composer(controller: controller, thread: nil, placeholder: "Text message", autofocus: false,
-                     ready: !MessageLooks.addresses(to).isEmpty) { text in
+                     ready: !MessageLooks.addresses(to).isEmpty,
+                     notReady: MessageLooks.isGroup(to) ? "Group texts go from your phone"
+                         : to.trimmingCharacters(in: .whitespaces).isEmpty ? "Add a number above first"
+                         : "Type a phone number above") { text in
                 let addresses = MessageLooks.addresses(to)
                 guard !addresses.isEmpty else {
                     focused = true
                     return false
                 }
+                // Nothing else is open while the new one is written, so the read marks go nowhere
+                messages.openThread(nil)
                 messages.send(text, thread: nil, to: addresses)
                 close()
                 return true

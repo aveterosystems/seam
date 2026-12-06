@@ -80,6 +80,7 @@ public enum MessageLooks {
         case .notSentTimedOut: "Not sent: your phone wasn't back within an hour"
         case .notSentOff: "Not sent: Seam is paused on your phone"
         case .notSentTooLong: "Not sent: longer than \(messageLimits().maxText.formatted()) characters"
+        case .notSentGroup: "Not sent: group texts go from your phone"
         }
     }
 
@@ -89,13 +90,13 @@ public enum MessageLooks {
         case .sending: "Sending…"
         case .waiting: "Waiting to send"
         case .notSentOff: "Not sent · Seam is paused"
-        case .notSentTimedOut, .notSentTooLong: "Not sent"
+        case .notSentTimedOut, .notSentTooLong, .notSentGroup: "Not sent"
         }
     }
 
     public static func notSent(_ local: LocalText?) -> Bool {
         switch local {
-        case .notSentTimedOut?, .notSentOff?, .notSentTooLong?: true
+        case .notSentTimedOut?, .notSentOff?, .notSentTooLong?, .notSentGroup?: true
         default: false
         }
     }
@@ -181,8 +182,26 @@ public enum MessageLooks {
     }
 
     /// Numbers typed into "To:", split on commas and semicolons.
+    /// The number typed in To:, as the one address to send to. Empty when it isn't a phone
+    /// number (a name would go out as one) or when there are several (group texts go from the phone).
     public static func addresses(_ typed: String) -> [String] {
-        typed.split(whereSeparator: { $0 == "," || $0 == ";" }).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        let entries = typed.split(whereSeparator: { $0 == "," || $0 == ";" })
+            .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        guard entries.count == 1, let only = entries.first, isNumber(only) else { return [] }
+        return [only]
+    }
+
+    /// Several entries typed in To:, which can't be sent from here.
+    public static func isGroup(_ typed: String) -> Bool {
+        typed.split(whereSeparator: { $0 == "," || $0 == ";" })
+            .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.count > 1
+    }
+
+    static func isNumber(_ s: String) -> Bool {
+        let allowed = Set("0123456789+-(). ")
+        let digits = s.filter(\.isNumber).count
+        return s.allSatisfy { allowed.contains($0) } && digits >= 3 && digits <= 20
+            && !s.dropFirst().contains("+")
     }
 
     private static func firstName(_ s: String) -> String {

@@ -179,7 +179,7 @@ private struct StatusLine: View {
             if MessageLooks.notSent(bubble.local) {
                 HStack(spacing: 6) {
                     Button("Delete") { messages.discard(bubble.message.clientID) }
-                    if bubble.local != .notSentTooLong {
+                    if bubble.local != .notSentTooLong && bubble.local != .notSentGroup {
                         Button("Retry") { messages.retry(bubble.message.clientID) }.buttonStyle(.borderedProminent)
                     }
                 }

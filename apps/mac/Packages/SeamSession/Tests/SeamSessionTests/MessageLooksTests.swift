@@ -110,6 +110,16 @@ import Testing
     @Test func toFieldSuggestsOnlyTextableOneToOneThreads() {
         let rows = [row("Sam Carter", last: nil, numbers: ["+447700900123"]), row("Five-a-side", last: nil, group: true, numbers: ["1", "2"])]
         #expect(MessageLooks.suggestions(rows, "s").map(\.thread.title) == ["Sam Carter"])
-        #expect(MessageLooks.addresses(" +44 1, 0207; ") == ["+44 1", "0207"])
+    }
+
+    @Test func toFieldSendsToOneNumberOnly() {
+        #expect(MessageLooks.addresses(" +44 7700 900123 ") == ["+44 7700 900123"])
+        #expect(MessageLooks.addresses("(020) 7946-0018;") == ["(020) 7946-0018"])
+        // A name would go out as a number, and groups go from the phone
+        #expect(MessageLooks.addresses("Sam Carter").isEmpty)
+        #expect(MessageLooks.addresses("+44 7700 900123, 0207 946 0018").isEmpty)
+        #expect(MessageLooks.isGroup("+44 7700 900123, 0207 946 0018") && !MessageLooks.isGroup("0207 946 0018,"))
+        #expect(MessageLooks.addresses("12").isEmpty && MessageLooks.addresses("44+12345").isEmpty)
+        #expect(MessageLooks.notSent(.notSentGroup) && MessageLooks.words(.notSentGroup).contains("group"))
     }
 }
