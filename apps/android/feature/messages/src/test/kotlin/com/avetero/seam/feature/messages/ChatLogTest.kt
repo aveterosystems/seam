@@ -36,7 +36,7 @@ class ChatLogTest {
     @Test fun messagesAlreadyInTheSmsStoreAreSkipped() {
         val log = ChatLog()
         assertNull(log.add(event(hi)) { true })
-        assertEquals(emptyList<Any>(), log.threads { 0 })
+        assertEquals(emptyList<Any>(), log.threads(readThrough = { 0L }))
     }
 
     @Test fun aGoneNotificationMeansNoReplyFromHere() {
@@ -72,7 +72,7 @@ class ChatLogTest {
         assertEquals(listOf("m3", "m4", "m5"), log.thread("app:com.whatsapp:a", 0)!!.messagesList.map { it.text })
         log.add(event(hi, conversation = "b"))
         log.add(event(hi, conversation = "c"))
-        assertEquals("the oldest conversation goes", listOf("app:com.whatsapp:b", "app:com.whatsapp:c"), log.threads { 0 }.map { it.id })
+        assertEquals("the oldest conversation goes", listOf("app:com.whatsapp:b", "app:com.whatsapp:c"), log.threads(readThrough = { 0L }).map { it.id })
     }
 
     @Test fun blankMessagesAreIgnored() {

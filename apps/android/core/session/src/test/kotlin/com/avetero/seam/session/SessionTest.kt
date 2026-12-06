@@ -587,7 +587,7 @@ class SessionTest {
     @Test fun featuresSeeThePauseFromAnyThreadUntilItEnds() = runTest {
         val s = paired()
         assertTrue(!s.pausedNow())
-        s.pause(testScheduler.currentTime + 60_000)
+        s.pause(Long.MAX_VALUE)
         advanceUntilIdle()
         assertTrue(s.pausedNow())
         s.resume()
