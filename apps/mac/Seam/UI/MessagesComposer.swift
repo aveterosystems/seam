@@ -82,14 +82,14 @@ struct Composer: View {
     /// Why a reply can't go from here, if it can't.
     private var reason: String? {
         let phone = controller.phone.map { $0.name.isEmpty ? "your phone" : $0.name } ?? "your phone"
-        if controller.paused { return "Seam is paused on \(phone). Texts can go once it's resumed." }
+        if controller.paused { return "Seam is paused on \(phone). Texts can go once it's resumed" }
         let sms = thread.map { $0.reply == .sms } ?? true
         if let thread, thread.reply == .unspecified {
-            if thread.group && thread.appID.isEmpty { return "Group texts can't be answered from this Mac yet." }
-            if !thread.appID.isEmpty { return "\(thread.appName.isEmpty ? "This app" : thread.appName) can be answered from here only while its notification is up. Reply on your phone." }
-            return "This conversation can't be answered from this Mac. Reply on your phone."
+            if thread.group && thread.appID.isEmpty { return "Group texts can't be answered from this Mac yet" }
+            if !thread.appID.isEmpty { return "\(thread.appName.isEmpty ? "This app" : thread.appName) can be answered from here only while its notification is up" }
+            return "This conversation can't be answered from this Mac"
         }
-        if sms, controller.messages.source?.canSendSms == false { return "Allow Seam to send texts on your phone to reply from here." }
+        if sms, controller.messages.source?.canSendSms == false { return "Allow Seam to send texts on your phone to reply from here" }
         return nil
     }
 

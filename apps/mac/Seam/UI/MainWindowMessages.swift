@@ -22,7 +22,7 @@ struct MessagesPane: View {
                           action: ("Show pairing code", { PairingWindow.show(controller) }))
             } else if !messages.supported {
                 EmptyPane(symbol: "arrow.down.app", title: "Update Seam on \(phoneName)",
-                          detail: "Update Seam on your phone to see your texts here. The version on it can't share conversations yet.")
+                          detail: "The version on \(phoneName) can't share conversations yet.")
             } else if messages.source == nil, controller.paused {
                 EmptyPane(symbol: "pause.circle", title: "Seam is paused on \(phoneName)",
                           detail: "Your conversations show here once it's resumed on your phone.")
@@ -203,7 +203,7 @@ private struct ConversationRow: View {
                 }
                 HStack(alignment: .top, spacing: 6) {
                     if let local = row.local {
-                        Label(MessageLooks.rowWords(local), systemImage: MessageLooks.notSent(local) ? "exclamationmark.circle.fill" : "clock")
+                        Label(MessageLooks.rowWords(local), systemImage: local == .notSentOff ? "pause.circle.fill" : MessageLooks.notSent(local) ? "exclamationmark.circle.fill" : "clock")
                             .foregroundStyle(local == .notSentOff ? SeamStyle.paused : MessageLooks.notSent(local) ? SeamStyle.danger : .secondary)
                             .lineLimit(1)
                     } else {

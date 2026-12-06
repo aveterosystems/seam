@@ -27,7 +27,7 @@ struct MainWindow: View {
                 // Plain symbols in the accent, as Mail and Notes draw their sidebars
                 if controller.messages.supported || pane == .messages {
                     Label("Messages", systemImage: "message")
-                        .badge(controller.phone != nil && controller.messages.source != nil ? controller.messages.unreadTotal : 0)
+                        .badge(controller.phone != nil && controller.messages.supported && controller.messages.source != nil ? controller.messages.unreadTotal : 0)
                         .tag(Pane.messages)
                 }
                 Label("Notifications", systemImage: "bell")
@@ -55,7 +55,9 @@ struct MainWindow: View {
                 if pane == .messages {
                     ToolbarItem(placement: .primaryAction) {
                         Button { composing = true } label: { Label("New message", systemImage: "square.and.pencil") }
-                            .disabled(controller.messages.source == nil || controller.phone == nil || !controller.messages.supported)
+                            // Only where a new text can go: not paused, and the phone can send texts
+                            .disabled(controller.messages.source?.canSendSms != true || controller.phone == nil
+                                || !controller.messages.supported || controller.paused)
                             .help("New message")
                             .keyboardShortcut("n")
                     }

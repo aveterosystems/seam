@@ -87,7 +87,8 @@ private struct ItemView: View {
                     BubbleShape(message: m, waiting: b.local != nil && !MessageLooks.notSent(b.local))
                         .overlay(alignment: .leading) {
                             if MessageLooks.notSent(b.local) {
-                                Image(systemName: "exclamationmark.circle.fill").foregroundStyle(b.local == .notSentOff ? SeamStyle.paused : SeamStyle.danger)
+                                Image(systemName: b.local == .notSentOff ? "pause.circle.fill" : "exclamationmark.circle.fill")
+                                    .foregroundStyle(b.local == .notSentOff ? SeamStyle.paused : SeamStyle.danger)
                                     .offset(x: -22).accessibilityHidden(true)
                             }
                         }
@@ -182,7 +183,7 @@ private struct StatusLine: View {
                         Button("Retry") { messages.retry(bubble.message.clientID) }.buttonStyle(.borderedProminent)
                     }
                 }
-                .controlSize(.small)
+                .padding(.top, 2)
                 .transition(.unfold(false))
             }
         }
