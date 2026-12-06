@@ -623,15 +623,21 @@ pub fn local_status(l: Local, client_id: &str) -> StatusLook {
                     format!("Not sent: longer than {} characters", thousands(MAX_TEXT))
                 }
                 NotSent::Group => "Not sent: group texts go from your phone".into(),
+                NotSent::TooBig => "Not sent: the picture is too big".into(),
+                NotSent::NoPictures => "Not sent: pictures can't be sent here".into(),
             },
             kind: if why == NotSent::Off {
                 StatusKind::Paused
             } else {
                 StatusKind::NotSent
             },
-            // Too long, or to a group, fails the same way again: it can only go
-            retry: (!matches!(why, NotSent::TooLong | NotSent::Group))
-                .then(|| client_id.to_string()),
+            // Too long, to a group, too big or a picture where none can go fails the same way
+            // again: it can only go
+            retry: (!matches!(
+                why,
+                NotSent::TooLong | NotSent::Group | NotSent::TooBig | NotSent::NoPictures
+            ))
+            .then(|| client_id.to_string()),
             delete: id,
         },
     }

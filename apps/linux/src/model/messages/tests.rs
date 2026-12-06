@@ -484,6 +484,19 @@ fn the_to_field_takes_one_number() {
 }
 
 #[test]
+fn a_picture_too_big_or_where_none_can_go_says_so_and_cant_be_tried_again() {
+    let big = local_status(Local::NotSent(NotSent::TooBig), "c");
+    assert_eq!(big.words, "Not sent: the picture is too big");
+    let none = local_status(Local::NotSent(NotSent::NoPictures), "c");
+    assert_eq!(none.words, "Not sent: pictures can't be sent here");
+    for l in [big, none] {
+        assert_eq!(l.kind, StatusKind::NotSent);
+        assert_eq!(l.retry, None, "it would fail the same way");
+        assert_eq!(l.delete.as_deref(), Some("c"));
+    }
+}
+
+#[test]
 fn a_group_text_says_it_goes_from_the_phone_and_cant_be_tried_again() {
     let group = local_status(Local::NotSent(NotSent::Group), "c");
     assert_eq!(group.words, "Not sent: group texts go from your phone");

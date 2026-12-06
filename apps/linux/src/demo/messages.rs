@@ -64,6 +64,7 @@ pub fn view(state: &str, now: i64) -> View {
         open: None,
         bubbles: Vec::new(),
         loading_older: false,
+        ..Default::default()
     }
 }
 
@@ -172,6 +173,8 @@ pub fn command(m: &mut Model, command: Command) -> bool {
             v.bubbles.retain(|b| b.message.client_id != id);
             true
         }
+        // Pictures aren't in the demo yet
+        Command::SendPicture { .. } | Command::OpenPicture { .. } => false,
         Command::LoadOlder | Command::Refresh => false,
     }
 }
