@@ -85,7 +85,7 @@ struct Composer: View {
         if controller.paused { return "Seam is paused on \(phone). Texts can go once it's resumed." }
         let sms = thread.map { $0.reply == .sms } ?? true
         if let thread, thread.reply == .unspecified {
-            if thread.group && thread.appID.isEmpty { return "Group texts can't be answered from this Mac yet. Reply on your phone." }
+            if thread.group && thread.appID.isEmpty { return "Group texts can't be answered from this Mac yet." }
             if !thread.appID.isEmpty { return "\(thread.appName.isEmpty ? "This app" : thread.appName) can be answered from here only while its notification is up. Reply on your phone." }
             return "This conversation can't be answered from this Mac. Reply on your phone."
         }
@@ -114,6 +114,8 @@ struct NewMessageView: View {
                 Text("To:").foregroundStyle(.secondary)
                 TextField("Name or number", text: $to)
                     .textFieldStyle(.plain)
+                    .padding(.horizontal, 8).padding(.vertical, 4)
+                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(SeamStyle.Win.fill2))
                     .focused($focused)
                     .onExitCommand(perform: close)
                 Button("Cancel", action: close).buttonStyle(.borderless).tint(SeamStyle.tealInk)

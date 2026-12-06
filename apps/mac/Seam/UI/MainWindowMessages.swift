@@ -21,8 +21,8 @@ struct MessagesPane: View {
                 EmptyPane(symbol: "iphone", title: "No phone paired", detail: "Pair your phone to see its texts and chats here.",
                           action: ("Show pairing code", { PairingWindow.show(controller) }))
             } else if !messages.supported {
-                EmptyPane(symbol: "arrow.down.app", title: "Update Seam on your phone to see your texts here",
-                          detail: "The Seam app on \(phoneName) is older than this one and can't share its conversations yet.")
+                EmptyPane(symbol: "arrow.down.app", title: "Update Seam on \(phoneName)",
+                          detail: "Update Seam on your phone to see your texts here. The version on it can't share conversations yet.")
             } else if messages.source == nil, controller.paused {
                 EmptyPane(symbol: "pause.circle", title: "Seam is paused on \(phoneName)",
                           detail: "Your conversations show here once it's resumed on your phone.")
@@ -104,6 +104,17 @@ private struct ConversationList: View {
                 // Selected by id, not List(selection:): on macOS that keeps the selected index while rows
                 // move, so a new text arriving above would open its neighbour
                 List {
+                    if composing {
+                        HStack(spacing: 10) {
+                            Image(systemName: "square.and.pencil").frame(width: 36, height: 36)
+                                .background(Circle().fill(SeamStyle.Win.fill2)).foregroundStyle(.secondary)
+                            Text("New message").fontWeight(.semibold)
+                                .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+                        }
+                        .padding(.vertical, 4)
+                        .listRowBackground(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(SeamStyle.teal.opacity(0.16)).padding(.horizontal, 6))
+                        .transition(.arrive(reduce))
+                    }
                     ForEach(rows) { row in
                         let selected = !composing && row.id == messages.open
                         Button {
@@ -124,6 +135,7 @@ private struct ConversationList: View {
                 .listStyle(.inset(alternatesRowBackgrounds: false))
                 .scrollContentBackground(.hidden)
                 .animation(Motion.spatial(reduce), value: rows.map(\.id))
+                .animation(Motion.spatial(reduce), value: composing)
             }
         }
     }
@@ -161,10 +173,12 @@ private struct SourceNote: View {
             Image(systemName: note == .allowTexts ? "message.badge" : "bell")
         }
         .font(.callout)
-        .foregroundStyle(SeamStyle.tealInk)
+        // Allowing texts is something to do (teal); the Play build's limit is only a fact (neutral)
+        .foregroundStyle(note == .allowTexts ? AnyShapeStyle(SeamStyle.tealInk) : AnyShapeStyle(.secondary))
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 10).padding(.vertical, 7)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(SeamStyle.teal.opacity(0.13)))
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+            .fill(note == .allowTexts ? AnyShapeStyle(SeamStyle.teal.opacity(0.13)) : AnyShapeStyle(SeamStyle.Win.fill)))
     }
 }
 
@@ -180,6 +194,7 @@ private struct ConversationRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(t.title).fontWeight(row.unread > 0 ? .semibold : .regular).lineLimit(1)
+                        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
                     Spacer(minLength: 6)
                     if let at = row.last?.at ?? (t.updatedAt > 0 ? t.updatedAt : nil) {
                         TimelineView(.everyMinute) { tl in Text(MessageLooks.rowTime(at, now: tl.date)) }

@@ -87,7 +87,7 @@ public enum MessageLooks {
     public static func rowWords(_ local: LocalText) -> String {
         switch local {
         case .sending: "Sending…"
-        case .waiting: "Waiting for your phone"
+        case .waiting: "Waiting to send"
         case .notSentTimedOut, .notSentOff, .notSentTooLong: "Not sent"
         }
     }

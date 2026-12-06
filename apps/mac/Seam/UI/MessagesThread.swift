@@ -47,6 +47,8 @@ struct ThreadView: View {
                     .animation(Motion.spatial(reduce), value: messages.bubbles.map(\.id))
                 }
                 .defaultScrollAnchor(.bottom)
+                // Bubbles fade under the header instead of being cut through
+                .mask(VStack(spacing: 0) { LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 18); Color.black })
                 .onChange(of: messages.bubbles.last?.id) { _, id in
                     guard let id else { return }
                     withAnimation(Motion.spatial(reduce)) { proxy.scrollTo(id, anchor: .bottom) }
@@ -112,13 +114,11 @@ private struct BubbleShape: View {
             if !message.attachment.isEmpty {
                 // Attachments stay on the phone: a placeholder the size of a picture, saying so
                 VStack(spacing: 6) {
-                    Image(systemName: symbol).font(.system(size: 22, weight: .light))
-                    Text("\(message.attachment) · on your phone").font(.caption)
+                    Image(systemName: symbol).font(.system(size: 24, weight: .light))
+                    Text("\(message.attachment) · on your phone").font(.callout)
                 }
-                .frame(width: 180, height: 110)
-                .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(.background.opacity(0.35)))
-                .padding(.top, message.text.isEmpty ? 0 : 2)
-                .opacity(0.9)
+                .foregroundStyle(message.outgoing ? AnyShapeStyle(SeamStyle.onTeal) : AnyShapeStyle(SeamStyle.Win.fg2))
+                .frame(width: 170, height: 96)
             }
             if !message.text.isEmpty {
                 Text(message.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
@@ -211,10 +211,10 @@ struct Avatar: View {
             .background(Circle().fill(Color(light: hex, dark: hex)))
             .overlay(alignment: .bottomTrailing) {
                 if let app {
-                    AppIcon(image: app.image, size: size * 0.46, name: app.name)
-                        .clipShape(RoundedRectangle(cornerRadius: size * 0.11, style: .continuous))
-                        .background(RoundedRectangle(cornerRadius: size * 0.13, style: .continuous).fill(SeamStyle.Win.background).padding(-1.5))
-                        .offset(x: 3, y: 3)
+                    AppIcon(image: app.image, size: size * 0.4, name: app.name)
+                        .clipShape(RoundedRectangle(cornerRadius: size * 0.1, style: .continuous))
+                        .background(RoundedRectangle(cornerRadius: size * 0.12, style: .continuous).fill(SeamStyle.Win.background).padding(-1.5))
+                        .offset(x: 5, y: 5)
                 }
             }
             .accessibilityHidden(true)
