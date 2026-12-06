@@ -123,7 +123,7 @@ Roboto Flex is bundled as one variable font (`res/font/roboto_flex.ttf`, about 1
 | Motion | libadwaita's own transitions for stock widgets; Seam's pieces follow catalogue 10. The desktop's "Animations" switch turns both off |
 | Pairing's code check | Cancel and Pair are styled alike, and Cancel is the Return-key default (SR-10-02): neither button looks like the obvious yes, so a phone is never paired without reading the code |
 | Tray | A StatusNotifierItem where the desktop has a tray (KDE, or GNOME with AppIndicator): the status, Open Seam, Send Clipboard (while copies need one tap), Preferences, Quit |
-| Messages | First in the sidebar, with its unread count, once the phone says what it can do (an older phone's Seam gets an "Update" page). An inner `AdwNavigationSplitView`: the list (search, New Message, `AdwAvatar` rows) beside the conversation, one pane below 880 sp. Your bubbles are Seam teal with white text (5.1:1) in both themes, theirs a neutral fill; unread badges follow the desktop's accent. A text waiting or not sent is a pale teal outline until it goes; not sent while paused is the paused blue, never red. Where a reply can't go from here, the composer's place says why |
+| Messages | First in the sidebar, with its unread count, once the phone says what it can do (an older phone's Seam gets an "Update" page). An inner `AdwNavigationSplitView`: the list (search, New Message, `AdwAvatar` rows) beside the conversation, one pane below 880 sp. Your bubbles are Seam teal with white text (5.1:1) in both themes, theirs a neutral fill; unread badges follow the desktop's accent. A text waiting or not sent is a pale teal outline until it goes; not sent while paused is the paused blue, never red. Where a reply can't go from here, the composer's place says why. Pictures show in their bubble at about 240 px wide, their shape kept (a placeholder that says to open it when the phone sent no preview); a click opens the viewer, an `AdwDialog` that shows the preview softened under "Getting the full picture" until it comes, then Save… and Copy; Add Picture puts a removable chip with its thumbnail and size above the field |
 
 ## Icons
 
@@ -160,6 +160,11 @@ Each meaning has one row, and every app uses that row's icon. A new meaning gets
 | Not sent (the user decides: Retry or Delete) | `exclamationmark.triangle` | Material `warning` | `dialog-warning-symbolic` |
 | A note (why some conversations aren't shown) | `info.circle` | Material `info` | `dialog-information-symbolic` |
 | Update Seam on the phone | `arrow.down.app` | Material `system_update` | `software-update-available-symbolic` |
+| A picture (in a conversation, a placeholder with no preview, a chat app's photo) | `photo` | Material `image` | `image-x-generic-symbolic` |
+| Add a picture (the composer) | `photo.badge.plus` | Material `add_photo_alternate` | `mail-attachment-symbolic`: Adwaita's `insert-image-symbolic` reads as a screen at 16 px, and `image-x-generic-symbolic` is already a picture itself |
+| A picture that couldn't come | `photo.badge.exclamationmark` | Material `broken_image` | `image-missing-symbolic` |
+| Save (a copy chosen where to keep) | `square.and.arrow.down` | Material `download` | `document-save-as-symbolic` |
+| Copy | `doc.on.doc` | Material `content_copy` | `edit-copy-symbolic` |
 
 ## Floating surfaces
 

@@ -67,8 +67,8 @@ Debug builds take a few switches, for screenshots and design review:
 
 | Variable | Does |
 |---|---|
-| `SEAM_DEMO=<state>` | Made-up data instead of starting Seam: `connected`, `tor`, `offline`, `paused`, `connecting`, `empty`, `off`, `unpaired`, `confirm`, `error`; for Messages, `msg-getting`, `msg-sms-off`, `msg-play`, `msg-empty`, `msg-unsupported`, `msg-waiting`, `msg-notsent`, `msg-older` |
-| `SEAM_OPEN=<what>` | Opens `messages`, `messages:<thread id>` (`sms:1` is a long one, `sms:2` a group, `app:talk:7` a chat), `messages:new[=<to>]`, `messages:search=<words>`, `clipboard`, `prefs:<page>` (`general`, `phone`, `notifications`, `clipboard`), `setup`, `phone-setup` or `about` at launch |
+| `SEAM_DEMO=<state>` | Made-up data instead of starting Seam: `connected`, `tor`, `offline`, `paused`, `connecting`, `empty`, `off`, `unpaired`, `confirm`, `error`; for Messages, `msg-getting`, `msg-sms-off`, `msg-play`, `msg-empty`, `msg-unsupported`, `msg-waiting`, `msg-notsent`, `msg-older`; for pictures, `msg-pic-loading` (one that never comes whole), `msg-pic-failed` (one that can't), `msg-pic-toobig` (one sent here too big to go) |
+| `SEAM_OPEN=<what>` | Opens `messages`, `messages:<thread id>` (`sms:1` is a long one, `sms:2` a group, `app:talk:7` a chat, `sms:4` one with pictures), `messages:<thread id>+picture=<id>` (that picture opened whole, such as `pic-sunset`), `messages:<thread id>+attach[=<words>]` (a made-up picture in the composer), `messages:new[=<to>]`, `messages:search=<words>`, `clipboard`, `prefs:<page>` (`general`, `phone`, `notifications`, `clipboard`), `setup`, `phone-setup` or `about` at launch |
 | `SEAM_THEME=dark` or `light` | Forces the colour scheme |
 | `SEAM_SHOT=<path>` | With `SEAM_DEMO` only: draws the window to a PNG after 3.5 s, with animations off, then quits |
 | `SEAM_SIZE=<w>x<h>` | The window's size, for narrow layouts |

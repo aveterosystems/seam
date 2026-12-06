@@ -3,9 +3,14 @@
 //! on them (open, send, retry, delete), so the page can be clicked through without a phone.
 //! Invented people, and numbers from the range set aside for drama (07700 900xxx).
 
-use seam_computer::features::messages::{Bubble, Command, Local, NotSent, Summary, View};
-use seam_core::proto::v1::{MessageSource, MessageThread, ReplyKind, SendStatus, TextMessage};
+use seam_computer::features::messages::{
+    Bubble, Command, Local, NotSent, PictureState, Summary, View,
+};
+use seam_core::proto::v1::{
+    MessagePicture, MessageSource, MessageThread, ReplyKind, SendStatus, TextMessage,
+};
 
+use super::pictures::{self, Scene};
 use crate::model::Model;
 
 pub use seam_core::features::messages::CAPABILITY;
@@ -56,7 +61,18 @@ pub fn view(state: &str, now: i64) -> View {
         }
     }
     threads.sort_by_key(|s| -s.last.as_ref().map_or(s.thread.updated_at, |m| m.at));
+    // A picture written here is whole here at once
+    let mut whole = std::collections::BTreeMap::new();
+    for s in &threads {
+        for b in pending(state, &s.thread.id, now) {
+            for p in &b.message.pictures {
+                whole.insert(p.id.clone(), PictureState::Ready);
+            }
+        }
+    }
     View {
+        pictures: whole,
+        pictures_version: 1,
         source,
         syncing: false,
         threads,
@@ -64,7 +80,6 @@ pub fn view(state: &str, now: i64) -> View {
         open: None,
         bubbles: Vec::new(),
         loading_older: false,
-        ..Default::default()
     }
 }
 
@@ -173,10 +188,89 @@ pub fn command(m: &mut Model, command: Command) -> bool {
             v.bubbles.retain(|b| b.message.client_id != id);
             true
         }
-        // Pictures aren't in the demo yet
-        Command::SendPicture { .. } | Command::OpenPicture { .. } => false,
+        Command::OpenPicture { picture_id, .. } => {
+            if v.pictures.get(&picture_id) == Some(&PictureState::Ready) {
+                return false;
+            }
+            v.pictures.insert(picture_id, PictureState::Loading);
+            v.pictures_version += 1;
+            true
+        }
+        Command::SendPicture {
+            thread_id,
+            addresses,
+            text,
+            picture,
+        } => {
+            let too_big =
+                picture.data.len() > seam_core::features::messages::pictures::MAX_SEND_BYTES;
+            let meta = MessagePicture {
+                mime: picture.mime.clone(),
+                width: picture.width,
+                height: picture.height,
+                size: picture.data.len() as u64,
+                ..Default::default()
+            };
+            let id = format!("sent-{now}");
+            pictures::keep(&id, picture.data);
+            let changed = self::command(
+                m,
+                Command::Send {
+                    thread_id,
+                    addresses,
+                    text,
+                },
+            );
+            let v = &mut m.messages;
+            for b in v.bubbles.iter_mut().filter(|b| b.message.client_id == id) {
+                b.message.pictures = vec![MessagePicture {
+                    id: id.clone(),
+                    ..meta.clone()
+                }];
+                if too_big {
+                    b.local = Some(Local::NotSent(NotSent::TooBig));
+                }
+            }
+            for s in v.threads.iter_mut() {
+                if let Some(l) = s.last.as_mut().filter(|l| l.client_id == id) {
+                    l.pictures = vec![MessagePicture {
+                        id: id.clone(),
+                        ..meta.clone()
+                    }];
+                    if too_big {
+                        s.local = Some(Local::NotSent(NotSent::TooBig));
+                    }
+                }
+            }
+            v.pictures.insert(id, PictureState::Ready);
+            v.pictures_version += 1;
+            changed
+        }
         Command::LoadOlder | Command::Refresh => false,
     }
+}
+
+/// A picture asked for whole has come (or, in `msg-pic-failed`, couldn't). `msg-pic-loading`
+/// keeps it coming, for a look at the wait.
+pub fn picture_arrives(m: &mut Model, id: &str) -> bool {
+    let v = &mut m.messages;
+    if v.pictures.get(id) != Some(&PictureState::Loading) {
+        return false;
+    }
+    let to = match state().as_str() {
+        "msg-pic-loading" => return false,
+        "msg-pic-failed" => PictureState::Failed,
+        _ if pictures::known(id) => PictureState::Ready,
+        _ => PictureState::Failed,
+    };
+    v.pictures.insert(id.into(), to);
+    v.pictures_version += 1;
+    true
+}
+
+/// The demo's whole pictures, for the window.
+pub fn picture(id: &str) -> Option<seam_computer::features::messages::FullPicture> {
+    pictures::whole(id)
 }
 
 fn summary(t: MessageThread, now: i64) -> Summary {
@@ -272,6 +366,13 @@ fn mine(id: &str, at: i64, text: &str, status: SendStatus) -> Bubble {
         },
         local: None,
     }
+}
+
+fn with_picture(mut b: Bubble, id: &str, scene: Scene, preview: bool) -> Bubble {
+    b.message.pictures = vec![pictures::described(id, scene, preview)];
+    // As the phone does, for computers older than pictures
+    b.message.attachment = "Photo".into();
+    b
 }
 
 fn photo(mut b: Bubble, kind: &str) -> Bubble {
@@ -456,6 +557,32 @@ pub fn conversation(id: &str, now: i64) -> Vec<Bubble> {
                 "Thanks for yesterday, it was great to catch up",
             ),
             mine("c2", now - DAY - 2 * HOUR, "See you Thursday!", Delivered),
+            with_picture(
+                incoming("c3", now - 40 * MIN, "Made it to the top. Worth the climb"),
+                "pic-sunset",
+                Scene::Sunset,
+                true,
+            ),
+            with_picture(
+                incoming("c4", now - 39 * MIN, ""),
+                "pic-lake",
+                Scene::Lake,
+                true,
+            ),
+            incoming("c5", now - 38 * MIN, "And the lake on the way down"),
+            with_picture(
+                mine("c6", now - 20 * MIN, "Lemon cake, as promised", Unspecified),
+                "pic-cake",
+                Scene::Cake,
+                true,
+            ),
+            with_picture(
+                incoming("c7", now - 6 * MIN, "The new tiles are in"),
+                "pic-tiles",
+                Scene::Tiles,
+                false,
+            ),
+            mine("c8", now - 5 * MIN, "Love the colours", Delivered),
         ],
         "sms:5" => vec![incoming(
             "s1",
@@ -526,6 +653,18 @@ fn pending(state: &str, id: &str, now: i64) -> Vec<Bubble> {
             "Are you still coming?",
             Local::NotSent(NotSent::Off),
         )],
+        ("msg-pic-toobig", "sms:4") => {
+            let mut b = local(
+                "big1",
+                now - 2 * MIN,
+                "The whole view, full size",
+                Local::NotSent(NotSent::TooBig),
+            );
+            let mut p = pictures::described("big1", Scene::Sunset, false);
+            p.id = "big1".into();
+            b.message.pictures = vec![p];
+            vec![b]
+        }
         ("msg-notsent", "sms:4") => vec![local(
             "n3",
             now - 2 * HOUR,
