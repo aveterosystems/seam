@@ -79,8 +79,8 @@ internal fun TextsItem(allowed: Boolean, inSettings: Boolean = false, onChanged:
         onClick = if (!allowed) allow else if (inSettings) ({ explain = true }) else null,
     ) {
         when {
-            // Settings is calm: a tonal Allow; the checklist's is the filled one, as its other rows'
-            !allowed -> Pill("Allow", allow, if (inSettings) PillKind.Tonal else PillKind.Filled)
+            // Optional, as Automatic clipboard is: tonal, so it never competes with the checklist's filled Allow
+            !allowed -> Pill("Allow", allow, PillKind.Tonal)
             // Turned off only in Android's settings: an info glyph that says so, as Automatic clipboard's does
             inSettings -> Icon(painterResource(R.drawable.ic_info), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
             else -> Done()
