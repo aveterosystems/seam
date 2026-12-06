@@ -13,6 +13,9 @@ use super::{Empty, Model, Page};
 
 pub use seam_core::features::messages::CAPABILITY;
 
+mod opening;
+pub use opening::Opening;
+
 /// A clock that also names weekdays, for "Monday" in the list and between bubbles.
 pub trait Calendar: TimeWords {
     /// "Monday".
@@ -619,14 +622,16 @@ pub fn local_status(l: Local, client_id: &str) -> StatusLook {
                 NotSent::TooLong => {
                     format!("Not sent: longer than {} characters", thousands(MAX_TEXT))
                 }
+                NotSent::Group => "Not sent: group texts go from your phone".into(),
             },
             kind: if why == NotSent::Off {
                 StatusKind::Paused
             } else {
                 StatusKind::NotSent
             },
-            // Too long fails the same way again: it can only go
-            retry: (why != NotSent::TooLong).then(|| client_id.to_string()),
+            // Too long, or to a group, fails the same way again: it can only go
+            retry: (!matches!(why, NotSent::TooLong | NotSent::Group))
+                .then(|| client_id.to_string()),
             delete: id,
         },
     }
@@ -671,13 +676,13 @@ fn digits(s: &str) -> String {
 pub struct Suggestion {
     pub name: String,
     pub number: String,
+    /// As the conversation's row has it.
+    pub avatar: AvatarLook,
 }
 
 pub fn suggestions(threads: &[Summary], query: &str) -> Vec<Suggestion> {
+    // Nothing typed: the people texted most lately (the list is newest first)
     let q = query.trim().to_lowercase();
-    if q.is_empty() {
-        return Vec::new();
-    }
     let qd = digits(&q);
     let mut out: Vec<Suggestion> = Vec::new();
     for s in threads {
@@ -686,12 +691,14 @@ pub fn suggestions(threads: &[Summary], query: &str) -> Vec<Suggestion> {
             continue;
         }
         for a in &t.addresses {
-            let hit =
-                t.title.to_lowercase().contains(&q) || (!qd.is_empty() && digits(a).contains(&qd));
+            let hit = q.is_empty()
+                || t.title.to_lowercase().contains(&q)
+                || (!qd.is_empty() && digits(a).contains(&qd));
             if hit && !out.iter().any(|o| digits(&o.number) == digits(a)) {
                 out.push(Suggestion {
                     name: t.title.clone(),
                     number: a.clone(),
+                    avatar: avatar(t),
                 });
             }
         }
@@ -702,27 +709,30 @@ pub fn suggestions(threads: &[Summary], query: &str) -> Vec<Suggestion> {
     out
 }
 
-/// New Message's "To" field: numbers between commas. Each needs a few digits, and only what a
-/// number is written with.
-pub fn parse_recipients(field: &str) -> Result<Vec<String>, String> {
-    let parts: Vec<String> = field
+/// More than one number in the "To" field.
+pub const ONE_NUMBER: &str = "One number at a time. Group texts go from your phone.";
+
+/// New Message's "To" field: one number, with a few digits and only what a number is written
+/// with. Texts go from here to one number; a group text goes from the phone.
+pub fn parse_recipient(field: &str) -> Result<String, String> {
+    let parts: Vec<&str> = field
         .split([',', ';'])
-        .map(|p| p.trim().to_string())
+        .map(str::trim)
         .filter(|p| !p.is_empty())
         .collect();
-    if parts.is_empty() {
-        return Err("Add a number".into());
+    let p = match parts[..] {
+        [] => return Err("Add a number".into()),
+        [p] => p,
+        _ => return Err(ONE_NUMBER.into()),
+    };
+    let ok = p
+        .chars()
+        .all(|c| c.is_ascii_digit() || " +-().".contains(c))
+        && digits(p).len() >= 3;
+    if !ok {
+        return Err(format!("“{p}” isn't a phone number"));
     }
-    for p in &parts {
-        let ok = p
-            .chars()
-            .all(|c| c.is_ascii_digit() || " +-().".contains(c))
-            && digits(p).len() >= 3;
-        if !ok {
-            return Err(format!("“{p}” isn't a phone number"));
-        }
-    }
-    Ok(parts)
+    Ok(p.to_string())
 }
 
 #[cfg(test)]

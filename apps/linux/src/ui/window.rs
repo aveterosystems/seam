@@ -342,9 +342,16 @@ impl Window {
             w.show_page(&row.widget_name());
         });
         w.nav.select_row(Some(&notifications_row));
-        // A conversation is open (and read) only while it's on screen
+        // A conversation is open (and read) only while it's on screen: not while the window is
+        // closed to the tray, minimized or on another workspace
         let weak_w = Rc::downgrade(&w);
         w.window.connect_visible_notify(move |_| {
+            if let Some(w) = weak_w.upgrade() {
+                w.messages_active();
+            }
+        });
+        let weak_w = Rc::downgrade(&w);
+        w.window.connect_suspended_notify(move |_| {
             if let Some(w) = weak_w.upgrade() {
                 w.messages_active();
             }
@@ -505,7 +512,8 @@ impl Window {
 
     fn messages_active(&self) {
         let on = self.views.visible_child_name().as_deref() == Some("messages");
-        self.messages.set_active(on && self.window.is_visible());
+        self.messages
+            .set_active(on && self.window.is_visible() && !self.window.is_suspended());
     }
 
     /// Opens Messages on a conversation (debug screenshots).

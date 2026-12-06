@@ -17,7 +17,7 @@ use seam_computer::features::messages::{Command, Summary};
 
 use crate::app::Controller;
 use crate::model::SystemTime;
-use crate::model::messages::{self as looks, AvatarLook, Composer, RowLook, Screen};
+use crate::model::messages::{self as looks, AvatarLook, Composer, Opening, RowLook, Screen};
 use crate::ui::widgets::status_page;
 
 pub struct Page {
@@ -47,8 +47,8 @@ pub struct Page {
     new: Rc<new::NewMessage>,
     /// New Message is open in the conversation's place.
     new_mode: Cell<bool>,
-    /// The conversation the user has open here (None: the list, or none chosen).
-    wanted: RefCell<Option<String>>,
+    /// The conversation the user has open here, kept in step with the core's.
+    opening: RefCell<Opening>,
     /// The page is on screen: only then is a conversation open, and so read.
     active: Cell<bool>,
     /// A selection made from code, not by the user.
@@ -219,7 +219,7 @@ impl Page {
             composer,
             new,
             new_mode: Cell::new(false),
-            wanted: RefCell::default(),
+            opening: RefCell::default(),
             active: Cell::new(false),
             quiet: Cell::new(false),
             narrow: Cell::new(false),
@@ -323,7 +323,7 @@ impl Page {
             let Some(p) = weak.upgrade() else { return };
             if s.is_collapsed() && !s.shows_content() && !p.quiet.get() {
                 p.new_mode.set(false);
-                p.wanted.borrow_mut().take();
+                p.opening.borrow_mut().choose(None);
                 p.list.unselect_all();
                 p.sync_open();
             }
@@ -420,11 +420,7 @@ impl Page {
         let Some(c) = self.controller.upgrade() else {
             return;
         };
-        let want = if self.active.get() {
-            self.wanted.borrow().clone()
-        } else {
-            None
-        };
+        let want = self.opening.borrow().target(self.active.get());
         if c.model().messages.open != want {
             c.messages(Command::Open(want));
         }
@@ -432,7 +428,7 @@ impl Page {
 
     pub fn open(&self, id: &str) {
         self.new_mode.set(false);
-        *self.wanted.borrow_mut() = Some(id.to_string());
+        self.opening.borrow_mut().choose(Some(id.to_string()));
         self.sync_open();
         self.split.set_show_content(true);
         self.composer.clear();
@@ -440,7 +436,8 @@ impl Page {
 
     pub fn start_new(self: &Rc<Self>) {
         self.new_mode.set(true);
-        self.wanted.borrow_mut().take();
+        self.opening.borrow_mut().choose(None);
+        self.composer.clear();
         self.quiet.set(true);
         self.list.unselect_all();
         self.quiet.set(false);
@@ -458,10 +455,11 @@ impl Page {
             return;
         };
         if self.new_mode.get() {
-            let Some(addresses) = self.new.recipients() else {
+            let Some(number) = self.new.recipient() else {
                 return;
             };
-            // Already a conversation with these numbers: the text goes there
+            let addresses = vec![number];
+            // Already a conversation with this number: the text goes there
             let existing = c.model().thread_for(&addresses);
             self.new_mode.set(false);
             match existing {
@@ -475,7 +473,8 @@ impl Page {
                 }
                 None => {
                     // The core opens the conversation it starts, and follows it once it syncs back
-                    self.wanted.borrow_mut().take();
+                    let stale = c.model().messages.open.clone();
+                    self.opening.borrow_mut().start(stale);
                     c.messages(Command::Open(None));
                     c.messages(Command::Send {
                         thread_id: None,
@@ -487,12 +486,22 @@ impl Page {
             self.composer.clear();
             return;
         }
-        let Some(t) = c.model().open_thread().cloned() else {
+        // The one on screen, even if the core hasn't caught up yet. One started here has no
+        // thread on the phone yet: the core sends it to the same number
+        let Some(id) = self.opening.borrow().wanted().map(str::to_string) else {
             return;
         };
+        let addresses = c
+            .model()
+            .messages
+            .threads
+            .iter()
+            .find(|s| s.thread.id == id)
+            .map(|s| s.thread.addresses.clone());
+        let Some(addresses) = addresses else { return };
         c.messages(Command::Send {
-            thread_id: Some(t.id.clone()),
-            addresses: t.addresses.clone(),
+            thread_id: Some(id),
+            addresses,
             text,
         });
         self.composer.clear();
@@ -561,10 +570,11 @@ impl Page {
             while let Some(child) = self.list.first_child() {
                 self.list.remove(&child);
             }
-            for (look, _) in &rows {
+            // The search filters each row as it's added, by these: they're in place first
+            *self.rows.borrow_mut() = rows;
+            for (look, _) in self.rows.borrow().iter() {
                 self.list.append(&row(c, look));
             }
-            *self.rows.borrow_mut() = rows;
             self.quiet.set(false);
             self.show_results();
         }
@@ -578,18 +588,17 @@ impl Page {
         self.compose.set_visible(m.can_start_conversation());
         self.compose.set_sensitive(!paused);
 
-        // The core follows a conversation started here to its real thread
-        if self.active.get()
-            && m.messages.open.is_some()
-            && m.messages.open != *self.wanted.borrow()
-        {
-            *self.wanted.borrow_mut() = m.messages.open.clone();
+        // The core opens a conversation started here, and follows it to its real thread. Only
+        // that moves the choice here: a snapshot from before an Open never undoes it
+        if self.opening.borrow_mut().core(m.messages.open.as_deref()) {
+            let weak = Rc::downgrade(self);
+            glib::idle_add_local_once(move || {
+                if let Some(p) = weak.upgrade() {
+                    p.sync_open();
+                }
+            });
         }
-        let open = if self.active.get() {
-            m.messages.open.clone()
-        } else {
-            self.wanted.borrow().clone()
-        };
+        let open = self.opening.borrow().wanted().map(str::to_string);
         self.quiet.set(true);
         let index = open
             .as_ref()
@@ -623,16 +632,19 @@ impl Page {
                 .find(|s| &s.thread.id == id)
                 .map(|s| s.thread.clone())
         });
-        if self.new_mode.get() && thread.is_none() {
+        if self.new_mode.get() {
             self.pane.set_visible_child_name("new");
             self.title.set_title("New Message");
-            self.title
-                .set_subtitle("Text message · sent from your phone's number");
+            // Phone-narrow, the long line would be cut short
+            self.title.set_subtitle(if self.narrow.get() {
+                "From your phone's number"
+            } else {
+                "Text message · sent from your phone's number"
+            });
             self.composer.show_field("Text message");
             self.composer.widget.set_visible(true);
             self.new.render(&m);
         } else if let Some(t) = thread {
-            self.new_mode.set(false);
             self.pane.set_visible_child_name("thread");
             let name = if t.title.trim().is_empty() {
                 t.addresses.join(", ")
@@ -668,9 +680,11 @@ impl Page {
                 .show(&t.id, items, t.older, m.messages.loading_older);
         } else {
             // Searching with nothing found: the list says so, and this side stays quiet
+            // Starting one: the core opens it in a moment
             let found = self.list_stack.visible_child_name().as_deref() != Some("none");
+            let starting = self.opening.borrow().starting();
             self.pane
-                .set_visible_child_name(if found { "none" } else { "blank" });
+                .set_visible_child_name(if found && !starting { "none" } else { "blank" });
             self.title.set_title("");
             self.title.set_subtitle("");
             self.composer.widget.set_visible(false);
