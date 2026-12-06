@@ -444,7 +444,15 @@ fn new_message_suggests_names_and_numbers_and_finds_the_thread_there_is() {
         .collect();
     assert_eq!(names, ["Ana Silva"], "chat apps have no number to text");
     assert_eq!(suggestions(&threads, "222")[0].name, "Ben Okafor");
-    assert!(suggestions(&threads, "").is_empty());
+    let recent: Vec<String> = suggestions(&threads, " ")
+        .into_iter()
+        .map(|s| s.name)
+        .collect();
+    assert_eq!(
+        recent,
+        ["Ana Silva", "Ben Okafor"],
+        "nothing typed: the latest"
+    );
     let m = model(View {
         source: Some(source(true, true)),
         threads,
@@ -458,17 +466,30 @@ fn new_message_suggests_names_and_numbers_and_finds_the_thread_there_is() {
 }
 
 #[test]
-fn the_to_field_takes_numbers_between_commas() {
+fn the_to_field_takes_one_number() {
     assert_eq!(
-        parse_recipients("+44 7700 900111, 72345").unwrap(),
-        ["+44 7700 900111", "72345"]
+        parse_recipient(" +44 7700 900111, ").unwrap(),
+        "+44 7700 900111"
     );
-    assert!(parse_recipients("").is_err());
+    assert!(parse_recipient("").is_err());
     assert_eq!(
-        parse_recipients("Ana").unwrap_err(),
+        parse_recipient("Ana").unwrap_err(),
         "“Ana” isn't a phone number"
     );
-    assert!(parse_recipients("12").is_err());
+    assert!(parse_recipient("12").is_err());
+    assert_eq!(
+        parse_recipient("+44 7700 900111, 72345").unwrap_err(),
+        "One number at a time. Group texts go from your phone."
+    );
+}
+
+#[test]
+fn a_group_text_says_it_goes_from_the_phone_and_cant_be_tried_again() {
+    let group = local_status(Local::NotSent(NotSent::Group), "c");
+    assert_eq!(group.words, "Not sent: group texts go from your phone");
+    assert_eq!(group.kind, StatusKind::NotSent);
+    assert_eq!(group.retry, None);
+    assert_eq!(group.delete.as_deref(), Some("c"));
 }
 
 #[test]

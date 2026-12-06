@@ -36,6 +36,9 @@ pub enum Msg {
     Do(&'static str),
     /// This computer's side of automatic clipboard changed.
     ClipboardDoor(ClipboardDoor),
+    /// Debug: a Messages command for the demo, played as late as the core would apply it.
+    #[cfg(debug_assertions)]
+    DemoMessages(messages::Command),
 }
 
 // A copy's text never prints (rule 6)
@@ -50,6 +53,8 @@ impl std::fmt::Debug for Msg {
             Msg::Woke => f.write_str("Woke"),
             Msg::Do(a) => f.debug_tuple("Do").field(a).finish(),
             Msg::ClipboardDoor(d) => f.debug_tuple("ClipboardDoor").field(d).finish(),
+            #[cfg(debug_assertions)]
+            Msg::DemoMessages(c) => f.debug_tuple("DemoMessages").field(c).finish(),
         }
     }
 }
@@ -277,6 +282,13 @@ impl Controller {
             Msg::ClipboardDoor(d) => {
                 self.model.borrow_mut().clipboard_door = d;
                 self.notify();
+            }
+            #[cfg(debug_assertions)]
+            Msg::DemoMessages(command) => {
+                let changed = crate::demo::messages(&mut self.model.borrow_mut(), command);
+                if changed {
+                    self.notify();
+                }
             }
         }
     }
@@ -527,14 +539,12 @@ impl Controller {
         )));
     }
 
-    /// Messages: open, send, retry, delete, older, refresh. The demo plays them on made-up data.
+    /// Messages: open, send, retry, delete, older, refresh. The demo plays them on made-up data,
+    /// later rather than at once, as the core does, so the window meets the same order of things.
     pub fn messages(&self, command: messages::Command) {
         #[cfg(debug_assertions)]
         if self.demo.get() {
-            let changed = crate::demo::messages(&mut self.model.borrow_mut(), command);
-            if changed {
-                self.notify();
-            }
+            let _ = self.tx.send_blocking(Msg::DemoMessages(command));
             return;
         }
         self.feature(Command::Messages(command));

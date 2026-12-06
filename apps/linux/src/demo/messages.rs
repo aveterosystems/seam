@@ -111,7 +111,9 @@ pub fn command(m: &mut Model, command: Command) -> bool {
             text,
         } => {
             let away = m.link_input.route.is_none();
-            let local = if m.link_input.pause.is_some() {
+            let local = if addresses.len() > 1 {
+                Local::NotSent(NotSent::Group)
+            } else if m.link_input.pause.is_some() {
                 Local::NotSent(NotSent::Off)
             } else if away {
                 Local::Waiting

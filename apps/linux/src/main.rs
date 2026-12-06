@@ -69,7 +69,7 @@ fn main() -> glib::ExitCode {
         actions(app, &c, &w);
         c.start();
         tray::start(&c);
-        // Debug screenshots: SEAM_OPEN=messages[:<thread id>|:new[=<to>]|:search=<words>] | clipboard | prefs:<page> | setup | phone-setup opens that at launch
+        // Debug screenshots: SEAM_OPEN=messages[:<thread id>[+new]|:new[=<to>]|:search=<words>] | clipboard | prefs:<page> | setup | phone-setup opens that at launch
         #[cfg(debug_assertions)]
         if let Ok(what) = std::env::var("SEAM_OPEN") {
             let (app, w) = (app.clone(), w.clone());
@@ -84,6 +84,11 @@ fn main() -> glib::ExitCode {
                 }
                 Some(("messages", search)) if search.starts_with("search=") => {
                     w.search_messages(&search["search=".len()..])
+                }
+                // A conversation, then New Message before the core has caught up
+                Some(("messages", then_new)) if then_new.ends_with("+new") => {
+                    w.open_conversation(then_new.trim_end_matches("+new"));
+                    w.new_message("");
                 }
                 Some(("messages", id)) => w.open_conversation(id),
                 _ if what == "messages" => w.show_page("messages"),

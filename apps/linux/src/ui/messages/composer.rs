@@ -19,6 +19,8 @@ pub struct Composer {
     field: gtk::Box,
     reason: gtk::Label,
     paused: std::cell::Cell<bool>,
+    /// An input method is composing: Enter is its to take, not a send.
+    composing: std::cell::Cell<bool>,
     on_send: RefCell<Option<OnSend>>,
 }
 
@@ -103,6 +105,7 @@ impl Composer {
             field,
             reason,
             paused: Default::default(),
+            composing: Default::default(),
             on_send: RefCell::default(),
         });
 
@@ -118,7 +121,15 @@ impl Composer {
                 c.submit();
             }
         });
-        // Enter sends; Shift+Enter is a new line (Ctrl+Enter sends too, as in GNOME's chat apps)
+        let weak = Rc::downgrade(&c);
+        c.view.connect_preedit_changed(move |_, preedit| {
+            if let Some(c) = weak.upgrade() {
+                c.composing.set(!preedit.is_empty());
+            }
+        });
+        // Enter sends; Shift+Enter is a new line (Ctrl+Enter sends too, as in GNOME's chat apps).
+        // While an input method composes, Enter goes to it (to choose a word), so it's not taken
+        // here first
         let keys = gtk::EventControllerKey::new();
         keys.set_propagation_phase(gtk::PropagationPhase::Capture);
         let weak = Rc::downgrade(&c);
@@ -127,12 +138,13 @@ impl Composer {
                 key,
                 gdk::Key::Return | gdk::Key::KP_Enter | gdk::Key::ISO_Enter
             );
-            if !enter || state.contains(gdk::ModifierType::SHIFT_MASK) {
+            let Some(c) = weak.upgrade() else {
+                return glib::Propagation::Proceed;
+            };
+            if !takes_enter(enter, state, c.composing.get()) {
                 return glib::Propagation::Proceed;
             }
-            if let Some(c) = weak.upgrade() {
-                c.submit();
-            }
+            c.submit();
             glib::Propagation::Stop
         });
         c.view.add_controller(keys);
@@ -147,8 +159,16 @@ impl Composer {
     fn changed(&self) {
         let text = self.text();
         self.placeholder.set_visible(text.is_empty());
-        self.send
-            .set_sensitive(!text.trim().is_empty() && !self.paused.get());
+        let ready = !text.trim().is_empty() && !self.paused.get();
+        self.send.set_sensitive(ready);
+        // Off: why, where the pointer is
+        self.send.set_tooltip_text(Some(if self.paused.get() {
+            "Paused on your phone"
+        } else if ready {
+            "Send"
+        } else {
+            "Write a text to send"
+        }));
     }
 
     fn submit(&self) {
@@ -195,5 +215,25 @@ impl Composer {
         self.paused.set(paused);
         self.field.set_sensitive(!paused);
         self.changed();
+    }
+}
+
+/// Enter sends, unless Shift is held (a new line) or an input method is composing (its choice).
+fn takes_enter(enter: bool, state: gdk::ModifierType, composing: bool) -> bool {
+    enter && !composing && !state.contains(gdk::ModifierType::SHIFT_MASK)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn enter_sends_but_not_while_an_input_method_composes() {
+        let none = gdk::ModifierType::empty();
+        assert!(takes_enter(true, none, false));
+        assert!(takes_enter(true, gdk::ModifierType::CONTROL_MASK, false));
+        assert!(!takes_enter(true, gdk::ModifierType::SHIFT_MASK, false));
+        assert!(!takes_enter(true, none, true));
+        assert!(!takes_enter(false, none, false));
     }
 }
