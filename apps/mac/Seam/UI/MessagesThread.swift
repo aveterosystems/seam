@@ -131,10 +131,7 @@ private struct BubbleShape: View {
             .fill(message.outgoing ? AnyShapeStyle(SeamStyle.teal) : AnyShapeStyle(SeamStyle.Win.fill2)))
         }
         .contextMenu {
-            Button("Copy") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(message.text, forType: .string)
-            }
+            Button("Copy") { copyText(message.text) }
             .disabled(message.text.isEmpty)
         }
         .accessibilityElement(children: .combine)
@@ -162,6 +159,7 @@ private struct StatusLine: View {
     let status: String
     let bubble: MessageBubble
     let messages: MessagesFeature
+    @State private var copied = false
 
     var body: some View {
         let notSent = MessageLooks.notSent(bubble.local) || bubble.message.status == .failed
@@ -178,6 +176,15 @@ private struct StatusLine: View {
             .foregroundStyle(.secondary)
             if MessageLooks.notSent(bubble.local) {
                 HStack(spacing: 6) {
+                    // A group text goes from the phone: Copy keeps the words to paste there
+                    if bubble.local == .notSentGroup {
+                        Button {
+                            copyText(bubble.message.text)
+                            copied = true
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 1.3) { copied = false }
+                        } label: { SwapText(copied ? "✓ Copied" : "Copy", pane: true) }
+                        .accessibilityValue(copied ? "Copied" : "")
+                    }
                     Button("Delete") { messages.discard(bubble.message.clientID) }
                     if bubble.local != .notSentTooLong && bubble.local != .notSentGroup {
                         Button("Retry") { messages.retry(bubble.message.clientID) }.buttonStyle(.borderedProminent)
@@ -190,6 +197,11 @@ private struct StatusLine: View {
         .padding(.trailing, 4)
         .animation(Motion.swapIn, value: status)
     }
+}
+
+private func copyText(_ text: String) {
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.setString(text, forType: .string)
 }
 
 /// A conversation's picture: an app's icon for a chat, else initials on its own colour ("#" for a

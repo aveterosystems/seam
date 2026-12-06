@@ -15,8 +15,6 @@ struct Composer: View {
     var autofocus = true
     /// False until there's somewhere to send it (a new message's numbers).
     var ready = true
-    /// What the field says while it can't send yet.
-    var notReady = "Add a number above first"
     /// False when it couldn't go yet (no number): the text stays.
     let send: (String) -> Bool
     @State private var text = ""
@@ -26,16 +24,19 @@ struct Composer: View {
         VStack(spacing: 0) {
             if let reason {
                 Divider()
-                // Paused is the user's own choice: the calm blue, words and all, as the list says it
-                Label(reason, systemImage: controller.paused ? "pause.circle.fill" : "iphone")
-                    .font(.callout)
-                    .foregroundStyle(controller.paused ? AnyShapeStyle(SeamStyle.paused) : AnyShapeStyle(.secondary))
+                // Paused is the user's own choice: the calm blue on its icon; the words stay secondary
+                Label { Text(reason) } icon: {
+                    Image(systemName: controller.paused ? "pause.circle.fill" : "iphone")
+                        .foregroundStyle(controller.paused ? AnyShapeStyle(SeamStyle.paused) : AnyShapeStyle(.secondary))
+                }
+                .font(.callout)
+                .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, minHeight: 30)
                 .padding(.vertical, 10).padding(.horizontal, 16)
                 .transition(.opacity)
             } else {
                 HStack(alignment: .bottom, spacing: 8) {
-                    TextField(ready ? placeholder : notReady, text: $text, axis: .vertical)
+                    TextField(ready ? placeholder : "Add one number above first", text: $text, axis: .vertical)
                         .textFieldStyle(.plain)
                         .lineLimit(1...6)
                         .focused($focused)
@@ -93,7 +94,7 @@ struct Composer: View {
         if controller.paused { return "Seam is paused on \(phone) · resume it on your phone to reply" }
         let sms = thread.map { $0.reply == .sms } ?? true
         if let thread, thread.reply == .unspecified {
-            if thread.group && thread.appID.isEmpty { return "Group texts can't be answered from this Mac yet" }
+            if thread.group && thread.appID.isEmpty { return "Group texts go from your phone" }
             if !thread.appID.isEmpty { return "\(thread.appName.isEmpty ? "This app" : thread.appName) can be answered from here only while its notification is up" }
             return "This conversation can't be answered from this Mac"
         }
@@ -112,11 +113,15 @@ struct NewMessageView: View {
     let controller: SeamController
     let close: () -> Void
     @State private var to = ""
+    /// Return pressed in To: since it last changed; a name only turns red then, not mid-word
+    @State private var submitted = false
     @FocusState private var focused: Bool
 
     var body: some View {
         let messages = controller.messages
         let suggestions = MessageLooks.suggestions(messages.threads, to)
+        let problem = MessageLooks.toProblem(to, suggestions: suggestions.count)
+        let error = problem.flatMap { submitted || MessageLooks.isGroup(to) ? $0 : nil }
         VStack(spacing: 0) {
             HStack(spacing: 6) {
                 VStack(alignment: .leading, spacing: 1) {
@@ -126,10 +131,17 @@ struct NewMessageView: View {
                 TextField("Name or number", text: $to)
                     .textFieldStyle(.plain)
                     .focused($focused)
+                    .onSubmit { submitted = true }
+                    .onChange(of: to) { submitted = false }
                     .onExitCommand(perform: close)
+                    // A hint can be turned off; the value is always read, so the problem rides with the typed text
+                    .accessibilityLabel("To")
+                    .accessibilityValue(problem.map { "\(to), \($0)" } ?? to)
                 }
-                // Under the To: line, as a conversation's subtitle sits under its name
-                Text("Text message · sent from your phone's number").font(.callout).foregroundStyle(.secondary)
+                // Under the To: line, as a conversation's subtitle sits under its name; it says what's wrong with To:
+                SwapText(problem ?? "Text message · sent from your phone's number", symbol: error.map { _ in "exclamationmark.circle.fill" })
+                    .font(.callout)
+                    .foregroundStyle(error == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(SeamStyle.danger))
                 }
                 Spacer(minLength: 8)
                 Button("Cancel", action: close)
@@ -162,10 +174,7 @@ struct NewMessageView: View {
             }
             Spacer()
             Composer(controller: controller, thread: nil, placeholder: "Text message", autofocus: false,
-                     ready: !MessageLooks.addresses(to).isEmpty,
-                     notReady: MessageLooks.isGroup(to) ? "Group texts go from your phone"
-                         : to.trimmingCharacters(in: .whitespaces).isEmpty ? "Add a number above first"
-                         : "Type a phone number above") { text in
+                     ready: !MessageLooks.addresses(to).isEmpty) { text in
                 let addresses = MessageLooks.addresses(to)
                 guard !addresses.isEmpty else {
                     focused = true
@@ -179,9 +188,19 @@ struct NewMessageView: View {
             }
         }
         .animation(Motion.spring, value: suggestions.map(\.id))
+        .onChange(of: error) { old, new in
+            if let new, new != old { AccessibilityNotification.Announcement(new).post() }
+        }
         .onAppear {
             #if DEBUG
-            if let s = ProcessInfo.processInfo.environment["SEAM_DEMO_TO"] { to = s }
+            if let s = ProcessInfo.processInfo.environment["SEAM_DEMO_TO"] {
+                to = s
+                // Focusing selects the whole field; screenshots want the cursor at the end, as typed
+                Task {
+                    try? await Task.sleep(for: .seconds(0.3))
+                    (NSApp.keyWindow?.firstResponder as? NSTextView)?.moveToEndOfDocument(nil)
+                }
+            }
             #endif
             focused = true
         }

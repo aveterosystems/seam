@@ -68,7 +68,7 @@ public enum MessageLooks {
         switch t.reply {
         case .sms: "Text message · sent from your phone's number"
         case .notification: "\(t.appName.isEmpty ? "Chat" : t.appName) · replies through its notification"
-        default: t.group && t.appID.isEmpty ? "Group text · reply on your phone" : "\(t.appName.isEmpty ? "Text message" : t.appName) · reply on your phone"
+        default: t.group && t.appID.isEmpty ? "Group text" : "\(t.appName.isEmpty ? "Text message" : t.appName) · reply on your phone"
         }
     }
 
@@ -78,7 +78,7 @@ public enum MessageLooks {
         case .sending: "Sending…"
         case .waiting: "Will send when your phone is back"
         case .notSentTimedOut: "Not sent: your phone wasn't back within an hour"
-        case .notSentOff: "Not sent: Seam is paused on your phone"
+        case .notSentOff: "Not sent: Seam was paused on your phone"
         case .notSentTooLong: "Not sent: longer than \(messageLimits().maxText.formatted()) characters"
         case .notSentGroup: "Not sent: group texts go from your phone"
         }
@@ -89,7 +89,7 @@ public enum MessageLooks {
         switch local {
         case .sending: "Sending…"
         case .waiting: "Waiting to send"
-        case .notSentOff: "Not sent · Seam is paused"
+        case .notSentOff: "Not sent · Seam was paused"
         case .notSentTimedOut, .notSentTooLong, .notSentGroup: "Not sent"
         }
     }
@@ -195,6 +195,14 @@ public enum MessageLooks {
     public static func isGroup(_ typed: String) -> Bool {
         typed.split(whereSeparator: { $0 == "," || $0 == ";" })
             .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.count > 1
+    }
+
+    /// What's wrong with To:, said under it: several entries, or a name no conversation matches.
+    /// Nil while it's empty, a number, or digits still being typed.
+    public static func toProblem(_ typed: String, suggestions: Int) -> String? {
+        if isGroup(typed) { return "Group texts go from your phone. Use one number." }
+        if suggestions == 0, typed.contains(where: \.isLetter) { return "No conversation with “\(typed.trimmingCharacters(in: .whitespaces))”. Type a phone number." }
+        return nil
     }
 
     static func isNumber(_ s: String) -> Bool {

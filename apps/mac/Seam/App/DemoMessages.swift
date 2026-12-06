@@ -10,7 +10,7 @@ import SeamSession
 @MainActor
 enum DemoMessages {
     /// The states, each a screen to look at: normal, long, waiting, notsent, chat, group, compose,
-    /// search, syncing, allowtexts, play, empty, paused, pausedfirst, old, nophone.
+    /// search, syncing, allowtexts, play, empty, paused, pausedfirst, old, nophone, notsentgroup.
     static func show(_ state: String, on messages: MessagesFeature, now: Date = Date()) {
         let min: Int64 = 60_000
         let t = now.ms
@@ -64,9 +64,12 @@ enum DemoMessages {
             samBubbles.append(MessageBubble(message: msg("local-1", state == "waiting" ? 2 : 70, "On my way, order me a coffee", out: true), local: l))
             if state == "notsent" { local["sms:2"] = .notSentOff }
         }
+        // A text written here to a group: it can't go from this Mac
+        let groupText = msg("local-5", 4, "Can't make it Thursday, sorry", out: true)
+        if state == "notsentgroup" { local["sms:5"] = .notSentGroup }
 
         func row(_ th: Seam_V1_MessageThread, _ ms: [Seam_V1_TextMessage]) -> ThreadRow {
-            let localLast = th.id == "sms:1" ? samBubbles.last?.message : nil
+            let localLast = th.id == "sms:1" ? samBubbles.last?.message : th.id == "sms:5" && local["sms:5"] != nil ? groupText : nil
             return ThreadRow(thread: th, last: localLast ?? ms.last, unread: Int(th.unread), local: local[th.id])
         }
         var rows = [
@@ -84,6 +87,7 @@ enum DemoMessages {
         if state == "notsent" {
             bubbles["sms:2"]?.append(MessageBubble(message: msg("local-2", 20, "Call you tonight", out: true), local: .notSentOff))
         }
+        if state == "notsentgroup" { bubbles["sms:5"]?.append(MessageBubble(message: groupText, local: .notSentGroup)) }
         var source = Seam_V1_MessageSource.with { $0.sms = true; $0.smsAvailable = true; $0.canSendSms = true }
         var open: String? = "sms:1"
         switch state {
@@ -92,7 +96,7 @@ enum DemoMessages {
             rows = rows.filter { !$0.thread.appID.isEmpty }
             open = jo.id
         case "chat": open = jo.id
-        case "group": open = five.id
+        case "group", "notsentgroup": open = five.id
         case "empty": rows = []
         default: break
         }

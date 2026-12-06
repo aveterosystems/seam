@@ -11,8 +11,6 @@ struct MessagesPane: View {
     let controller: SeamController
     @Binding var composing: Bool
     @State private var search = ""
-    /// The conversation open when the pane went away, opened again when it's back.
-    @State private var wasOpen: String?
     @Environment(\.accessibilityReduceMotion) private var reduce
 
     private var messages: MessagesFeature { controller.messages }
@@ -32,12 +30,12 @@ struct MessagesPane: View {
                 EmptyPane(symbol: "message", title: "Waiting for \(phoneName)",
                           detail: "Your conversations show here once it connects. Turn on its screen to connect now.")
             } else if messages.source == nil {
-                VStack(spacing: 6) {
-                    ProgressView().controlSize(.small).padding(.bottom, 6)
-                    Text("Getting your conversations…").font(.headline)
-                    Text("From \(phoneName). This can take a minute.").foregroundStyle(.secondary)
+                // The empty pages' frame and title, a spinner where their symbol goes
+                ContentUnavailableView {
+                    Label { Text("Getting your conversations from \(phoneName)") } icon: { ProgressView() }
+                } description: {
+                    Text("This can take a minute. You can start a new message once it's done.")
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if messages.threads.isEmpty, !composing {
                 EmptyPane(symbol: "message", title: "No conversations",
                           detail: MessageLooks.note(messages.source) == nil
@@ -67,18 +65,14 @@ struct MessagesPane: View {
         }
         .animation(Motion.fade, value: messages.source == nil)
         .onAppear {
-            if let id = wasOpen, messages.open == nil { messages.openThread(id) }
-            wasOpen = nil
+            messages.paneShown()
             #if DEBUG
             let env = ProcessInfo.processInfo.environment
             if let s = env["SEAM_DEMO_SEARCH"] ?? (env["SEAM_DEMO_MESSAGES"] == "search" ? "pizza" : nil) { search = s }
             #endif
         }
-        // Out of sight, nothing is open: texts arriving now aren't marked read on the phone
-        .onDisappear {
-            wasOpen = messages.open
-            if messages.open != nil { messages.openThread(nil) }
-        }
+        // Kept by the feature: this view's own state goes when another pane replaces it
+        .onDisappear { messages.paneHidden() }
     }
 
     private var phoneName: String {

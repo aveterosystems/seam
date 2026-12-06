@@ -49,6 +49,8 @@ public final class MessagesFeature {
     public internal(set) var bubbles: [MessageBubble] = []
     public internal(set) var loadingOlder = false
     @ObservationIgnored public var computer: Computer?
+    /// The conversation open when Messages went out of sight, opened again when it's back.
+    @ObservationIgnored private var hiddenOpen: String?
 
     public nonisolated init() {}
 
@@ -63,6 +65,18 @@ public final class MessagesFeature {
         if demo { return showDemoThread(id) }
         #endif
         computer?.feature(command: .openThread(threadId: id))
+    }
+
+    /// Messages is out of sight: nothing is open, so texts arriving now aren't marked read on the phone.
+    public func paneHidden() {
+        hiddenOpen = open
+        if open != nil { openThread(nil) }
+    }
+
+    /// Messages is back: the conversation that was open opens again, if it's still there.
+    public func paneShown() {
+        if let id = hiddenOpen, open == nil, threads.contains(where: { $0.id == id }) { openThread(id) }
+        hiddenOpen = nil
     }
 
     public func send(_ text: String, thread: String?, to addresses: [String] = []) {
@@ -83,6 +97,7 @@ public final class MessagesFeature {
             if !threads.isEmpty { threads = [] }
             if !bubbles.isEmpty { bubbles = [] }
             if open != nil { open = nil }
+            hiddenOpen = nil
             if more { more = false }
             if syncing { syncing = false }
             if loadingOlder { loadingOlder = false }

@@ -38,17 +38,23 @@ struct SwapText: View {
     var lines: Int? = 1
     /// Settings' swap moves 7 pt and leaves in 160 ms; the popover's 8 pt and 180 ms.
     var pane = false
+    /// An SF Symbol before the words, swapped with them.
+    var symbol: String?
     @Environment(\.accessibilityReduceMotion) private var reduce
 
-    init(_ text: String, lines: Int? = 1, pane: Bool = false) {
+    init(_ text: String, lines: Int? = 1, pane: Bool = false, symbol: String? = nil) {
         self.text = text
         self.lines = lines
         self.pane = pane
+        self.symbol = symbol
     }
 
     var body: some View {
         ZStack(alignment: .leading) {
-            Text(text).lineLimit(lines).fixedSize(horizontal: false, vertical: lines != 1).id(text).transition(reduce ? .opacity : swap)
+            Group {
+                if let symbol { Label(text, systemImage: symbol) } else { Text(text) }
+            }
+            .lineLimit(lines).fixedSize(horizontal: false, vertical: lines != 1).id(text).transition(reduce ? .opacity : swap)
         }
         .clipped()
         .animation(Motion.spatial(reduce), value: text)
