@@ -27,7 +27,9 @@ struct Composer: View {
                 Label {
                     Text(reason)
                 } icon: {
-                    Image(systemName: controller.paused ? "pause.circle" : "iphone").foregroundStyle(.secondary)
+                    // Paused is the user's own choice: the calm blue, as the list says it
+                    Image(systemName: controller.paused ? "pause.circle" : "iphone")
+                        .foregroundStyle(controller.paused ? SeamStyle.paused : .secondary)
                 }
                 .font(.callout).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, minHeight: 30)
@@ -85,7 +87,7 @@ struct Composer: View {
     /// Why a reply can't go from here, if it can't.
     private var reason: String? {
         let phone = controller.phone.map { $0.name.isEmpty ? "your phone" : $0.name } ?? "your phone"
-        if controller.paused { return "Seam is paused on \(phone). Texts can go once it's resumed" }
+        if controller.paused { return "Seam is paused on \(phone) · texts go once it's resumed" }
         let sms = thread.map { $0.reply == .sms } ?? true
         if let thread, thread.reply == .unspecified {
             if thread.group && thread.appID.isEmpty { return "Group texts can't be answered from this Mac yet" }

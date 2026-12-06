@@ -57,7 +57,7 @@ struct MainWindow: View {
                         Button { composing = true } label: { Label("New message", systemImage: "square.and.pencil") }
                             // Only where a new text can go: not paused, and the phone can send texts
                             .disabled(controller.messages.source?.canSendSms != true || controller.phone == nil
-                                || !controller.messages.supported || controller.paused)
+                                || !controller.messages.supported || controller.paused || composing)
                             .help("New message")
                             .keyboardShortcut("n")
                     }
