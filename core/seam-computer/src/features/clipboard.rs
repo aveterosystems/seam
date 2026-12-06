@@ -279,9 +279,11 @@ impl Clipboard {
         self.clips.retain(|c| c.at > day_ago);
     }
 
+    /// The same text again moves to the top with its new time and direction, rather than
+    /// showing twice.
     fn remember(&mut self, clip: Clip) {
         let day_ago = clip.at - DAY_MS;
-        self.clips.retain(|c| c.at > day_ago);
+        self.clips.retain(|c| c.at > day_ago && c.text != clip.text);
         self.clips.insert(0, clip);
         self.clips.truncate(MAX_CLIPS);
     }

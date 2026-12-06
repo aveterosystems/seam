@@ -135,7 +135,7 @@ impl Page {
         confirm_title.add_css_class("title-1");
         let code = gtk::Label::new(None);
         code.add_css_class("safety-code");
-        let hint = gtk::Label::new(Some("Check your phone shows the same code."));
+        let hint = gtk::Label::new(Some("Check your phone shows the same verification code."));
         hint.add_css_class("secondary");
         let cancel = gtk::Button::with_label("Cancel");
         // Cancel is the default (Return cancels, SR-10-02), styled plainly like Pair: neither
@@ -287,11 +287,8 @@ impl Page {
                 "",
             );
         }
-        if self.shown.borrow().as_ref() == Some(&m.pairing) {
-            return;
-        }
-        *self.shown.borrow_mut() = Some(m.pairing.clone());
-        // While Tor isn't ready the phone can still pair on the same Wi‑Fi: say why Tor waits
+        // While Tor isn't ready the phone can still pair on the same Wi‑Fi: say why Tor waits. Before
+        // the check below: Tor gets ready while the same code is showing, and the note has to follow
         let tor_note = (m.tor && m.tor_state != seam_computer::tor::TorState::Ready).then(|| {
             let mut input = seam_looks::LinkInput::new();
             input.lan_allowed = false;
@@ -307,6 +304,10 @@ impl Page {
         self.tor_note.set_visible(tor_note.is_some());
         self.tor_note
             .set_label(tor_note.as_deref().unwrap_or_default());
+        if self.shown.borrow().as_ref() == Some(&m.pairing) {
+            return;
+        }
+        *self.shown.borrow_mut() = Some(m.pairing.clone());
         match &m.pairing {
             PairingState::Idle => {
                 self.outcome("Show a code to scan with Seam on your phone.", "Show Code")
@@ -324,7 +325,7 @@ impl Page {
                 self.code.set_label(&r.safety_code);
                 self.code
                     .update_property(&[gtk::accessible::Property::Label(&format!(
-                        "Code {}",
+                        "Verification code {}",
                         r.safety_code
                     ))]);
                 self.cancel.set_sensitive(!sending);

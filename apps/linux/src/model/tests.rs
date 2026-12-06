@@ -371,14 +371,19 @@ fn the_card_says_paused_briefly() {
     // Not paused: the card says what the status line says
     let c = Model::default().apply(&snapshot(Health::Ready, Some(session()), None), false);
     assert_eq!(c.card_line(0), c.status_line(0));
-    // Offline with copies waiting: the card says only the state; the whole sentence is the tooltip
+    // Not seen since pairing or since Seam started: the card says only "Waiting"; the whole
+    // sentence is the tooltip
     let mut away = session();
     away.route = None;
     away.waiting = 3;
+    let m = Model::default().apply(&snapshot(Health::Ready, Some(away.clone()), None), false);
+    assert_eq!(m.status_line(0), "Waiting for your phone to connect");
+    assert_eq!(m.card_line(0), "Waiting");
+    // Seen before: when, on both
+    away.last_seen = Some(-12 * 60_000);
     let m = Model::default().apply(&snapshot(Health::Ready, Some(away), None), false);
-    assert!(m.status_line(0).contains(" · "), "{}", m.status_line(0));
-    assert!(!m.card_line(0).contains(" · "), "{}", m.card_line(0));
-    assert!(m.status_line(0).starts_with(&m.card_line(0)));
+    assert_eq!(m.status_line(0), "Last seen 12 min ago");
+    assert_eq!(m.card_line(0), m.status_line(0));
 }
 
 #[test]
@@ -399,6 +404,13 @@ fn a_page_says_paused_or_away_never_both() {
     let mut away = session();
     away.route = None;
     away.waiting = 3;
+    // Not here since pairing or since Seam started: waiting for it, not "offline"
+    let m = Model::default().apply(&snapshot(Health::Ready, Some(away.clone()), None), false);
+    assert_eq!(
+        m.page_status(0, Page::Notifications).unwrap(),
+        "Waiting for Pixel 9 to connect. Replies send once it does."
+    );
+    away.last_seen = Some(-60_000);
     let m = Model::default().apply(&snapshot(Health::Ready, Some(away), None), false);
     assert_eq!(
         m.page_status(0, Page::Notifications).unwrap(),

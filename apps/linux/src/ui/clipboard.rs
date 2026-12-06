@@ -40,7 +40,7 @@ impl Page {
         list.add_css_class("boxed-list");
         let group = adw::PreferencesGroup::builder()
             .description(
-                "Kept for up to a day, or until Seam quits. Passwords and files are never sent.",
+                "Kept for up to a day, or until Seam quits. Passwords and files copied here are never sent.",
             )
             .build();
         group.add(&list);
@@ -110,7 +110,33 @@ impl Page {
                 p.render(c)
             }
         });
+        // "12 min ago" moves on with the clock, as on Notifications
+        let p = Rc::downgrade(&page);
+        gtk::glib::timeout_add_seconds_local(30, move || match p.upgrade() {
+            Some(p) => {
+                p.tick();
+                gtk::glib::ControlFlow::Continue
+            }
+            None => gtk::glib::ControlFlow::Break,
+        });
         page
+    }
+
+    /// Each row's time again; the rows are in the same order as `shown`.
+    fn tick(&self) {
+        let Some(c) = self.controller.upgrade() else {
+            return;
+        };
+        let (name, now) = (c.model().phone_name(false), crate::ui::now_ms());
+        for (i, clip) in self.shown.borrow().iter().enumerate() {
+            if let Some(row) = self
+                .list
+                .row_at_index(i as i32)
+                .and_then(|r| r.downcast::<adw::ActionRow>().ok())
+            {
+                row.set_subtitle(&subtitle(clip, &name, now));
+            }
+        }
     }
 
     fn render(&self, c: &Controller) {
@@ -183,11 +209,6 @@ impl Page {
     fn row(&self, clip: &Clip, phone: &str) -> adw::ActionRow {
         let url = openable_url(&clip.text).map(str::to_string);
         let preview: String = clip.text.chars().take(400).collect();
-        let from = if clip.from_phone {
-            format!("From {phone}")
-        } else {
-            "From this computer".into()
-        };
         // A copy is plain text, never markup: whatever was copied shows as it is
         let row = adw::ActionRow::builder()
             .use_markup(false)
@@ -195,15 +216,7 @@ impl Page {
             // One line each, the same for words and web addresses; the whole copy is the tooltip
             .title_lines(1)
             .tooltip_text(preview.trim())
-            .subtitle(format!(
-                "{from} · {}",
-                seam_looks::words::ago(
-                    clip.at,
-                    crate::ui::now_ms(),
-                    &crate::model::SystemTime,
-                    "just now"
-                )
-            ))
+            .subtitle(subtitle(clip, phone, crate::ui::now_ms()))
             .build();
         let kind = gtk::Image::from_icon_name(if url.is_some() {
             "seam-link-symbolic"
@@ -246,4 +259,15 @@ impl Page {
         row.add_suffix(&copy);
         row
     }
+}
+
+/// "From Pixel 9 · 12 min ago"
+fn subtitle(clip: &Clip, phone: &str, now: i64) -> String {
+    let from = if clip.from_phone {
+        format!("From {phone}")
+    } else {
+        "From this computer".into()
+    };
+    let ago = seam_looks::words::ago(clip.at, now, &crate::model::SystemTime, "just now");
+    format!("{from} · {ago}")
 }

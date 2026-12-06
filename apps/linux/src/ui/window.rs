@@ -412,6 +412,8 @@ impl Window {
             count.set_visible(off || shown > 0);
             count.update_property(&[gtk::accessible::Property::Label(&if off {
                 "Off".to_string()
+            } else if shown == 1 {
+                "1 notification".to_string()
             } else {
                 format!("{shown} notifications")
             })]);

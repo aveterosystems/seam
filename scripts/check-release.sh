@@ -42,5 +42,11 @@ done
 # The Mac app's Sparkle public key must be set (scripts/make-update-key.sh), or updates can't verify
 edkey="$(sed -n '/<key>SUPublicEDKey<\/key>/{n;s/.*<string>\(.*\)<\/string>.*/\1/p;}' apps/mac/Config/Release-Info.plist)"
 [[ "$edkey" =~ ^[A-Za-z0-9+/]{43}=$ ]] || fail "apps/mac/Config/Release-Info.plist SUPublicEDKey isn't set: run scripts/make-update-key.sh"
+# The Flatpak repo's key must be pinned (scripts/make-flatpak-key.sh), or flatpak-repo.yml can't sign
+# the Linux builds and the release notes can't name it: exactly one key, with a full fingerprint
+flatpak_keys="$(gpg --with-colons --show-keys apps/linux/flatpak/seam.gpg 2>/dev/null || true)"
+[ "$(printf '%s\n' "$flatpak_keys" | grep -c '^pub:')" = 1 ] \
+  && [[ "$(printf '%s\n' "$flatpak_keys" | awk -F: '/^fpr/ { print $10; exit }')" =~ ^[0-9A-F]{40}$ ]] \
+  || fail "apps/linux/flatpak/seam.gpg isn't one OpenPGP key: run scripts/make-flatpak-key.sh"
 scripts/changes.sh "$version" >/dev/null || fail "Add a ## $version section to CHANGELOG.md"
 echo "version=$version"
