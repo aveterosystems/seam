@@ -377,3 +377,33 @@ async fn a_new_code_forgets_the_request_the_old_one_held() {
     show_code(&mut rig).await;
     assert!(rig.mac().peers().is_empty());
 }
+
+#[tokio::test]
+async fn after_unpairing_a_new_code_can_show_and_the_phone_was_never_seen() {
+    let mut rig = Rig::unpaired().await;
+    let qr = show_code(&mut rig).await;
+    scan(&mut rig, &qr, Path::Lan, None).await;
+    let accept = confirm(&mut rig, Path::Lan, None).await;
+    rig.event(
+        LanEvent::Delivered(PAIRING.into(), accept.msg_id),
+        Path::Lan,
+    )
+    .await;
+    assert!(matches!(
+        rig.session.state().pairing,
+        PairingState::Paired { .. }
+    ));
+    rig.tor_up().await;
+    assert!(rig.session.unpair_phone().await);
+    rig.session.settle();
+    let state = rig.session.state();
+    assert_eq!(
+        state.pairing,
+        PairingState::Idle,
+        "so the app shows a new code"
+    );
+    assert_eq!(
+        state.last_seen, None,
+        "a phone paired next starts as never seen"
+    );
+}
