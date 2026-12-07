@@ -73,6 +73,11 @@ struct MessagesPane: View {
         }
         // Kept by the feature: this view's own state goes when another pane replaces it
         .onDisappear { messages.paneHidden() }
+        // New Message covers the conversation the same way: closed while it's up, back after Cancel
+        // (sending or picking a conversation opens one, so nothing comes back over it)
+        .onChange(of: composing) { _, on in
+            if on { messages.paneHidden() } else { messages.paneShown() }
+        }
     }
 
     private var phoneName: String {
@@ -121,8 +126,9 @@ private struct ConversationList: View {
                     ForEach(rows) { row in
                         let selected = !composing && row.id == messages.open
                         Button {
-                            composing = false
+                            // Opened first, so closing New Message doesn't reopen the one it covered
                             messages.openThread(row.id)
+                            composing = false
                         } label: {
                             ConversationRow(row: row, icon: controller.notifications.images[row.thread.appID]).contentShape(Rectangle())
                         }

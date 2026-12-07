@@ -104,7 +104,7 @@ struct MainWindow: View {
     private var newMessageHelp: String {
         if controller.paused { return "Seam is paused on \(controller.phone.map { $0.name.isEmpty ? "your phone" : $0.name } ?? "your phone")" }
         guard let source = controller.messages.source else { return "You can start a new message once your conversations are here" }
-        return source.canSendSms ? "New message" : "Allow Seam to send texts on your phone first"
+        return MessageLooks.cantSend(source) ?? "New message"
     }
 
     private var clearTitle: String {

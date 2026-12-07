@@ -408,13 +408,13 @@ impl Model {
 
     /// A conversation already with exactly these numbers, so a new text goes into it.
     pub fn thread_for(&self, addresses: &[String]) -> Option<String> {
-        let want: Vec<String> = addresses.iter().map(|a| digits(a)).collect();
+        let want: Vec<String> = addresses.iter().map(|a| dialled(a)).collect();
         self.messages
             .threads
             .iter()
             .filter(|s| s.thread.app_id.is_empty() && s.thread.reply() == ReplyKind::Sms)
             .find(|s| {
-                let mut have: Vec<String> = s.thread.addresses.iter().map(|a| digits(a)).collect();
+                let mut have: Vec<String> = s.thread.addresses.iter().map(|a| dialled(a)).collect();
                 let mut want = want.clone();
                 have.sort();
                 want.sort();
@@ -757,6 +757,17 @@ pub fn matches(row: &RowLook, summary: &Summary, query: &str) -> bool {
 
 fn digits(s: &str) -> String {
     s.chars().filter(char::is_ascii_digit).collect()
+}
+
+/// The number as it's dialled: its digits, and a leading `+` kept. Without the country it may be
+/// another number, so `+4755550123` isn't `4755550123`.
+fn dialled(s: &str) -> String {
+    let plus = if s.trim_start().starts_with('+') {
+        "+"
+    } else {
+        ""
+    };
+    format!("{plus}{}", digits(s))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

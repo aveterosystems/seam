@@ -68,4 +68,14 @@ class NotificationPrefsTest {
         assertFalse("paused", p.copy(pausedUntil = 100).sharesChats("on", now = 50))
         assertFalse("a notification the app marks secret", p.sharesChats("on", now = 0, secret = true))
     }
+
+    @Test fun quietWhileUnlockedTakesNoChatWhileThePhoneIsInUse() {
+        val p = NotificationPrefs(apps = listOf(AppEntry("on", "On", AppMode.On), AppEntry("title", "T", AppMode.TitleOnly)))
+        val quiet = p.copy(quietWhileUsingPhone = true)
+        assertFalse("unlocked and in use", quiet.takesChat("on", now = 0, secret = false) { true })
+        assertTrue("locked, or the screen off", quiet.takesChat("on", now = 0, secret = false) { false })
+        assertTrue("Quiet off", p.takesChat("on", now = 0, secret = false) { true })
+        assertFalse("and everything sharesChats refuses", quiet.takesChat("title", now = 0, secret = false) { false })
+        assertFalse(p.takesChat("on", now = 0, secret = true) { false })
+    }
 }

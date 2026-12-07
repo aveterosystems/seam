@@ -505,6 +505,11 @@ fn new_message_suggests_names_and_numbers_and_finds_the_thread_there_is() {
         Some("sms:2")
     );
     assert_eq!(m.thread_for(&["+44 7700 900333".into()]), None);
+    assert_eq!(
+        m.thread_for(&["447700900222".into()]),
+        None,
+        "without its +, it may be another number"
+    );
 }
 
 #[test]

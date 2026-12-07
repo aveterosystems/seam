@@ -9,7 +9,8 @@ use seam_core::features::messages::pictures::{
     self as picture_rules, MAX_PREVIEW_BYTES, MAX_SEND_BYTES, split,
 };
 use seam_core::features::messages::{
-    CAPABILITY, MAX_MESSAGES_PER_THREAD, MAX_TEXT, MAX_THREADS, SEND_WAIT_S,
+    CAPABILITY, MAX_ADDRESSES, MAX_ID, MAX_MESSAGES_PER_THREAD, MAX_NAME, MAX_TEXT, MAX_THREADS,
+    SEND_WAIT_S, SYNC_WAIT_S, cap,
 };
 use seam_core::proto::v1::{
     MessagePicture, MessageRead, MessageRequest, MessageSend, MessageSource, MessageSync,
@@ -31,9 +32,6 @@ pub use pictures::{FullPicture, MAX_CACHE_BYTES, PictureState};
 const NEW_PREFIX: &str = "new:";
 /// A text from the phone, as kept here: a long MMS's words, not a document.
 const MAX_STORED_TEXT: usize = 10_000;
-/// Names, numbers and ids, as kept here.
-const MAX_FIELD: usize = 200;
-const MAX_ADDRESSES: usize = 50;
 /// Pictures in one text from the phone, as kept here.
 const MAX_PICTURES_PER_MESSAGE: usize = 10;
 /// Previews kept across every conversation: past this, the oldest conversations' go (their
@@ -225,7 +223,19 @@ pub struct Messages {
     pictures: pictures::Pictures,
     /// Goes up when a picture written here comes or goes.
     local_pictures: u64,
+    /// When the phone's last sync arrived (ms): a connection after a longer silence than a
+    /// sync waits for may have missed some, so it asks for everything again.
+    heard_at: i64,
+    /// Read here while Seam was paused on the phone: the newest message seen, by thread, to tell
+    /// the phone once it's back.
+    unsent_reads: BTreeMap<String, i64>,
+    /// Conversations started here that the phone has given a thread, by their "new:" id, so a
+    /// window still showing the old id sends into the real one. Bounded by [MAX_MOVED].
+    moved: BTreeMap<String, String>,
 }
+
+/// How many started-here conversations' real threads are remembered.
+const MAX_MOVED: usize = 100;
 
 impl Messages {
     pub fn new() -> Self {
@@ -306,10 +316,12 @@ impl Messages {
                 let Some(t) = self.threads.get(&id) else {
                     return;
                 };
-                if !t.meta.older || self.loading_older.is_some() {
+                if !older(t) || self.loading_older.is_some() {
                     return;
                 }
-                let before = t.messages.first().map_or(0, |m| m.at);
+                // Up to and including the oldest one's time: a page that ended between two
+                // messages of the same moment mustn't skip the other. Repeats merge by id.
+                let before = t.messages.first().map_or(0, |m| m.at.saturating_add(1));
                 host.send(body(Body::MessageRequest(MessageRequest {
                     thread_id: id.clone(),
                     before,
@@ -329,6 +341,7 @@ impl Messages {
         self.loading_older = None;
         self.catch_up(host);
         self.pictures.connected(host);
+        self.send_reads(host);
         // What waited is on its way now: the outbox flushes on this connection
         for p in self.pending.values_mut() {
             if p.local == Local::Waiting {
@@ -338,20 +351,35 @@ impl Messages {
     }
 
     /// The phone's Hello arrived: it may only now say it speaks Messages (a first connection).
+    /// It also says when a pause ends.
     pub fn phone_hello(&mut self, host: &mut dyn Host) {
         self.catch_up(host);
+        self.send_reads(host);
     }
 
-    /// Asks for everything once per connection until it has it, from a phone that speaks Messages.
+    /// Asks for everything once per connection, from a phone that speaks Messages, until it has
+    /// it, and again after a silence longer than a sync waits for this computer.
     fn catch_up(&mut self, host: &mut dyn Host) {
-        if self.source.is_none() && !self.asked && host.phone_supports(CAPABILITY) {
+        let missed = host.now_ms().saturating_sub(self.heard_at) >= i64::from(SYNC_WAIT_S) * 1000;
+        if (self.source.is_none() || missed) && !self.asked && host.phone_supports(CAPABILITY) {
             self.asked = self.ask_all(host);
+        }
+    }
+
+    /// Read marks that waited for a pause to end.
+    fn send_reads(&mut self, host: &mut dyn Host) {
+        if host.reach() == Reach::Off {
+            return;
+        }
+        for (thread_id, through) in std::mem::take(&mut self.unsent_reads) {
+            host.send(body(Body::MessageRead(MessageRead { thread_id, through })));
         }
     }
 
     pub fn receive(&mut self, body: &Body, host: &mut dyn Host) {
         match body {
             Body::MessageSync(sync) => {
+                self.heard_at = host.now_ms();
                 self.apply(sync);
                 self.mark_read(host);
             }
@@ -402,14 +430,27 @@ impl Messages {
         let mut threads: Vec<Summary> = self
             .threads
             .values()
-            .map(|t| Summary {
-                thread: MessageThread {
-                    messages: Vec::new(),
-                    ..t.meta.clone()
-                },
-                last: t.messages.last().cloned(),
-                unread: if t.read_here { 0 } else { t.meta.unread },
-                local: self.local_for(&t.meta.id),
+            .map(|t| {
+                // A text written here and not yet in the phone's sync is the newest it has
+                let written = self
+                    .in_order()
+                    .into_iter()
+                    .rfind(|(_, p)| p.thread_id == t.meta.id)
+                    .map(|(client_id, p)| bubble_of(client_id, p));
+                let last = match (t.messages.last(), written) {
+                    (Some(m), Some(w)) if m.at > w.at => Some(m.clone()),
+                    (m, w) => w.or_else(|| m.cloned()),
+                };
+                Summary {
+                    thread: MessageThread {
+                        messages: Vec::new(),
+                        older: older(t),
+                        ..t.meta.clone()
+                    },
+                    last,
+                    unread: if t.read_here { 0 } else { t.meta.unread },
+                    local: self.local_for(&t.meta.id),
+                }
             })
             .collect();
         // A conversation started here shows at once, under the numbers it was sent to
@@ -510,12 +551,16 @@ impl Messages {
         let mut here = None;
         let thread_id = match thread_id {
             Some(t) if t.starts_with(NEW_PREFIX) => {
-                let Some(first) = self.pending.values().find(|p| p.thread_id == t) else {
+                if let Some(first) = self.pending.values().find(|p| p.thread_id == t) {
+                    addresses = first.send.addresses.clone();
+                    here = Some(t);
+                    None
+                } else if let Some(real) = self.moved.get(&t) {
+                    // The phone has its thread now: the window just hasn't caught up
+                    Some(real.clone())
+                } else {
                     return; // its texts were all deleted: nowhere to send
-                };
-                addresses = first.send.addresses.clone();
-                here = Some(t);
-                None
+                }
             }
             t => t,
         };
@@ -576,7 +621,11 @@ impl Messages {
                 local = Local::NotSent(NotSent::NoPictures);
             }
         }
-        if send.addresses.len() > 1 {
+        let sms_group = self
+            .threads
+            .get(&send.thread_id)
+            .is_some_and(|t| t.meta.group && t.meta.app_id.is_empty());
+        if send.addresses.len() > 1 || sms_group {
             local = Local::NotSent(NotSent::Group);
         }
         let mut expiry = None;
@@ -626,7 +675,8 @@ impl Messages {
             self.source = sync.source;
         }
         for t in &sync.threads {
-            if t.id.is_empty() || t.id.starts_with(NEW_PREFIX) {
+            // An id too long is left out, not cut: two cut ids could become one
+            if t.id.is_empty() || t.id.starts_with(NEW_PREFIX) || t.id.len() > MAX_ID {
                 continue;
             }
             self.take_thread(t);
@@ -654,13 +704,17 @@ impl Messages {
             read_here: false,
             preview_bytes: 0,
         });
-        // A new message from the other side is unread again, whatever was read here
+        // A new message from the other side is unread again, whatever was read here: one not
+        // here yet, from the newest moment on (a sync again of one already here isn't)
         let newest = entry.messages.last().map_or(i64::MIN, |m| m.at);
-        if t.messages.iter().any(|m| !m.outgoing && m.at > newest) {
+        if t.messages
+            .iter()
+            .any(|m| !m.outgoing && m.at >= newest && !entry.messages.iter().any(|x| x.id == m.id))
+        {
             entry.read_here = false;
         }
         entry.meta = capped_thread(t);
-        for m in &t.messages {
+        for m in t.messages.iter().filter(|m| m.id.len() <= MAX_ID) {
             if !m.client_id.is_empty()
                 && let Some(p) = self.pending.remove(&m.client_id)
             {
@@ -670,11 +724,15 @@ impl Messages {
                 // Its picture is the phone's now: kept whole, so opening it needs no ask
                 if let Some(pic) = p.picture {
                     if let [only] = m.pictures.as_slice() {
-                        self.pictures.keep(cap(&only.id, MAX_FIELD), pic);
+                        self.pictures.keep(cap(&only.id, MAX_NAME), pic);
                     }
                     self.local_pictures = pictures::next_version();
                 }
                 if p.thread_id.starts_with(NEW_PREFIX) {
+                    if self.moved.len() >= MAX_MOVED {
+                        self.moved.pop_first();
+                    }
+                    self.moved.insert(p.thread_id.clone(), t.id.clone());
                     // The window, and any follow-ups still on their way, move to its real thread
                     if self.open.as_deref() == Some(&p.thread_id) {
                         self.open = Some(t.id.clone());
@@ -689,7 +747,12 @@ impl Messages {
                 }
             }
             let m = capped_message(m);
-            match entry.messages.iter_mut().find(|x| x.id == m.id) {
+            // A text sent from here changes id on the phone once it's stored: the same text
+            match entry
+                .messages
+                .iter_mut()
+                .find(|x| x.id == m.id || (!m.client_id.is_empty() && x.client_id == m.client_id))
+            {
                 Some(x) => *x = m,
                 None => entry.messages.push(m),
             }
@@ -765,11 +828,10 @@ impl Messages {
             return;
         }
         t.read_here = true;
-        if host.reach() != Reach::Off {
-            host.send(body(Body::MessageRead(MessageRead {
-                thread_id: id.clone(),
-            })));
-        }
+        // Read up to what was seen, not up to when the phone hears of it
+        let through = t.messages.last().map_or(0, |m| m.at);
+        self.unsent_reads.insert(id.clone(), through);
+        self.send_reads(host);
     }
 
     fn bubbles(&self, id: &str) -> Vec<Bubble> {
@@ -821,15 +883,14 @@ impl Messages {
 fn capped_thread(t: &MessageThread) -> MessageThread {
     MessageThread {
         messages: Vec::new(),
-        id: cap(&t.id, MAX_FIELD),
-        title: cap(&t.title, MAX_FIELD),
-        app_id: cap(&t.app_id, MAX_FIELD),
-        app_name: cap(&t.app_name, MAX_FIELD),
+        title: cap(&t.title, MAX_NAME),
+        app_id: cap(&t.app_id, MAX_NAME),
+        app_name: cap(&t.app_name, MAX_NAME),
         addresses: t
             .addresses
             .iter()
             .take(MAX_ADDRESSES)
-            .map(|a| cap(a, MAX_FIELD))
+            .map(|a| cap(a, MAX_NAME))
             .collect(),
         ..t.clone()
     }
@@ -837,11 +898,10 @@ fn capped_thread(t: &MessageThread) -> MessageThread {
 
 fn capped_message(m: &TextMessage) -> TextMessage {
     TextMessage {
-        id: cap(&m.id, MAX_FIELD),
-        from: cap(&m.from, MAX_FIELD),
+        from: cap(&m.from, MAX_NAME),
         text: cap(&m.text, MAX_STORED_TEXT),
-        client_id: cap(&m.client_id, MAX_FIELD),
-        attachment: cap(&m.attachment, MAX_FIELD),
+        client_id: cap(&m.client_id, MAX_NAME),
+        attachment: cap(&m.attachment, MAX_NAME),
         pictures: m
             .pictures
             .iter()
@@ -857,8 +917,8 @@ fn capped_picture(p: &MessagePicture) -> MessagePicture {
     let preview_ok =
         p.preview.len() <= MAX_PREVIEW_BYTES && picture_rules::is_picture("image/jpeg", &p.preview);
     MessagePicture {
-        id: cap(&p.id, MAX_FIELD),
-        mime: cap(&p.mime, MAX_FIELD),
+        id: cap(&p.id, MAX_NAME),
+        mime: cap(&p.mime, MAX_NAME),
         preview: if preview_ok {
             p.preview.clone()
         } else {
@@ -876,12 +936,10 @@ fn preview_bytes(messages: &[TextMessage]) -> usize {
         .sum()
 }
 
-/// At most `max` characters.
-fn cap(s: &str, max: usize) -> String {
-    match s.char_indices().nth(max) {
-        Some((i, _)) => s[..i].to_owned(),
-        None => s.to_owned(),
-    }
+/// Older messages can be had: the phone has them, and this computer has room for them. A thread
+/// kept to the limit goes no further back, or each page would push out the one before.
+fn older(t: &Thread) -> bool {
+    t.meta.older && t.messages.len() < MAX_MESSAGES_PER_THREAD
 }
 
 fn updated(s: &Summary) -> i64 {

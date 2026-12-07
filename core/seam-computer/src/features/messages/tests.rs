@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 use std::time::Duration;
 
+use seam_core::features::messages::{MAX_ID, MAX_MESSAGES_PER_THREAD, SYNC_WAIT_S};
 use seam_core::proto::v1::{
-    MessageRequest, MessageSource, MessageSync, MessageThread, SendStatus, TextMessage,
-    payload::Body,
+    MessageRead, MessageRequest, MessageSource, MessageSync, MessageThread, SendStatus,
+    TextMessage, payload::Body,
 };
 
 use super::{Command, Local, Messages, NotSent};
@@ -386,7 +387,7 @@ fn older_messages_are_asked_for_once_and_merged_in_front() {
         asked,
         [MessageRequest {
             thread_id: "a".into(),
-            before: 50
+            before: 51
         }]
     );
     assert!(m.view().loading_older);
@@ -517,6 +518,43 @@ fn a_follow_up_in_a_conversation_started_here_goes_to_its_number_and_stays_in_it
 }
 
 #[test]
+fn a_follow_up_after_the_phone_has_the_conversation_goes_to_its_thread() {
+    let mut m = Messages::new();
+    let mut host = FakeHost::default();
+    send_new(&mut m, &mut host, &["+447700900123"], "Hi");
+    let here = m.view().open.unwrap();
+    let first = m.view().bubbles[0].message.client_id.clone();
+    let mut theirs = msg("9", 90, true);
+    theirs.client_id = first;
+    m.receive(&change(vec![thread("b", 0, vec![theirs])]), &mut host);
+    // The window still shows the old id when the next one is written
+    send(&mut m, &mut host, Some(&here), "It's Sam");
+    let s = last_send(&host);
+    assert_eq!(s.thread_id, "b");
+    assert!(s.addresses.is_empty());
+    assert_eq!(m.view().threads.len(), 1);
+}
+
+#[test]
+fn only_so_many_started_here_conversations_are_remembered() {
+    let mut m = Messages::new();
+    let mut host = FakeHost::default();
+    for i in 0..(super::MAX_MOVED + 5) {
+        // A different number each time, so each starts its own conversation
+        let number = format!("+44770090{i:04}");
+        send_new(&mut m, &mut host, &[&number], "Hi");
+        let first = last_send(&host).client_id;
+        let mut theirs = msg(&format!("m{i}"), 90, true);
+        theirs.client_id = first;
+        m.receive(
+            &change(vec![thread(&format!("t{i}"), 0, vec![theirs])]),
+            &mut host,
+        );
+    }
+    assert_eq!(m.moved.len(), super::MAX_MOVED);
+}
+
+#[test]
 fn a_text_to_several_numbers_is_never_sent_and_says_why() {
     let mut m = Messages::new();
     let mut host = FakeHost::default();
@@ -641,4 +679,239 @@ fn texts_written_here_show_in_the_order_they_were_written() {
         .map(|b| b.message.text.clone())
         .collect();
     assert_eq!(shown, words);
+}
+
+fn reads(host: &FakeHost) -> Vec<MessageRead> {
+    host.bodies()
+        .into_iter()
+        .filter_map(|b| match b {
+            Body::MessageRead(r) => Some(r.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_connection_after_a_longer_silence_than_a_sync_waits_asks_for_everything_again() {
+    // Syncs the phone sent while this computer was away longer have expired unseen
+    let mut m = Messages::new();
+    let mut host = FakeHost::default();
+    m.connected(&mut host);
+    m.receive(&full(vec![thread("a", 0, vec![])]), &mut host);
+    host.now += i64::from(SYNC_WAIT_S) * 1000 - 1;
+    m.connected(&mut host);
+    assert_eq!(
+        requests(&host).len(),
+        1,
+        "anything it missed is still on its way"
+    );
+    host.now += 1;
+    m.connected(&mut host);
+    m.phone_hello(&mut host);
+    assert_eq!(requests(&host).len(), 2, "once on that connection");
+}
+
+#[test]
+fn a_thread_kept_to_the_limit_asks_for_nothing_older() {
+    // Each page would push out the one before, so the same page would be asked for for ever
+    let mut m = Messages::new();
+    let mut host = FakeHost::default();
+    let all = (0..MAX_MESSAGES_PER_THREAD as i64)
+        .map(|i| msg(&i.to_string(), 100 + i, false))
+        .collect();
+    m.receive(&full(vec![thread("a", 0, all)]), &mut host);
+    m.command(Command::Open(Some("a".into())), &mut host);
+    assert!(!m.view().threads[0].thread.older);
+    m.command(Command::LoadOlder, &mut host);
+    assert!(requests(&host).is_empty());
+}
+
+#[test]
+fn an_older_page_asks_from_the_oldest_ones_moment_so_none_of_that_moment_is_skipped() {
+    let mut m = Messages::new();
+    let mut host = FakeHost::default();
+    // Two texts of one moment, the page ending between them
+    m.receive(
+        &full(vec![thread("a", 0, vec![msg("2", 50, false)])]),
+        &mut host,
+    );
+    m.command(Command::Open(Some("a".into())), &mut host);
+    m.command(Command::LoadOlder, &mut host);
+    let asked = requests(&host).pop().unwrap();
+    let mut page = thread("a", 0, vec![msg("1", 50, false), msg("2", 50, false)]);
+    page.older = false;
+    m.receive(
+        &Body::MessageSync(MessageSync {
+            threads: vec![page],
+            answers: Some(asked),
+            ..Default::default()
+        }),
+        &mut host,
+    );
+    let ids: Vec<_> = m
+        .view()
+        .bubbles
+        .iter()
+        .map(|b| b.message.id.clone())
+        .collect();
+    assert_eq!(ids, ["1", "2"], "the other one is in, and the repeat once");
+}
+
+#[test]
+fn ids_are_kept_whole_and_too_long_ones_left_out_so_two_never_become_one() {
+    let mut m = Messages::new();
+    let mut host = FakeHost::default();
+    let a = "A".repeat(MAX_ID - 1);
+    let b = format!("{a}B");
+    let too_long = format!("{b}C");
+    m.receive(
+        &full(vec![
+            thread(&a, 1, vec![msg(&a, 10, false), msg(&b, 20, false)]),
+            thread(&b, 2, vec![msg(&too_long, 10, false)]),
+            thread(&too_long, 3, vec![]),
+        ]),
+        &mut host,
+    );
+    let v = m.view();
+    let mut ids: Vec<_> = v.threads.iter().map(|t| t.thread.id.clone()).collect();
+    ids.sort();
+    assert_eq!(ids, [a.clone(), b.clone()]);
+    m.command(Command::Open(Some(a.clone())), &mut host);
+    let ids: Vec<_> = m
+        .view()
+        .bubbles
+        .iter()
+        .map(|x| x.message.id.clone())
+        .collect();
+    assert_eq!(ids, [a.clone(), b.clone()]);
+    m.command(Command::Open(Some(b.clone())), &mut host);
+    assert!(
+        m.view().bubbles.is_empty(),
+        "its only message's id was too long"
+    );
+}
+
+#[test]
+fn a_new_message_of_the_same_moment_is_unread_again_and_a_repeat_isnt() {
+    let mut m = Messages::new();
+    let mut host = FakeHost::default();
+    m.receive(
+        &full(vec![thread("a", 1, vec![msg("1", 10, false)])]),
+        &mut host,
+    );
+    m.command(Command::Open(Some("a".into())), &mut host);
+    m.command(Command::Open(None), &mut host);
+    m.receive(
+        &change(vec![thread("a", 1, vec![msg("1", 10, false)])]),
+        &mut host,
+    );
+    assert_eq!(m.view().threads[0].unread, 0, "the same message again");
+    m.receive(
+        &change(vec![thread(
+            "a",
+            1,
+            vec![msg("1", 10, false), msg("2", 10, false)],
+        )]),
+        &mut host,
+    );
+    assert_eq!(m.view().threads[0].unread, 1);
+}
+
+#[test]
+fn a_text_from_here_that_changes_id_on_the_phone_shows_once() {
+    // Before the phone's SMS store has it, it's under the computer's id; then under the store's
+    let mut m = Messages::new();
+    let mut host = FakeHost::default();
+    m.receive(&full(vec![thread("a", 0, vec![])]), &mut host);
+    m.command(Command::Open(Some("a".into())), &mut host);
+    send(&mut m, &mut host, Some("a"), "hello");
+    let client_id = last_send(&host).client_id;
+    let mut early = msg(&format!("c:{client_id}"), 20, true);
+    early.client_id = client_id.clone();
+    early.status = SendStatus::Sending.into();
+    m.receive(&change(vec![thread("a", 0, vec![early])]), &mut host);
+    let mut stored = msg("s9", 21, true);
+    stored.client_id = client_id;
+    stored.status = SendStatus::Sent.into();
+    m.receive(&change(vec![thread("a", 0, vec![stored])]), &mut host);
+    let v = m.view();
+    let ids: Vec<_> = v.bubbles.iter().map(|b| b.message.id.as_str()).collect();
+    assert_eq!(ids, ["s9"]);
+    assert_eq!(v.bubbles[0].message.status(), SendStatus::Sent);
+}
+
+#[test]
+fn a_text_waiting_in_a_conversation_is_its_preview_and_brings_it_to_the_top() {
+    let mut m = Messages::new();
+    let mut host = FakeHost {
+        reach: Reach::Away,
+        ..Default::default()
+    };
+    m.receive(
+        &full(vec![
+            thread("a", 0, vec![msg("1", 10, false)]),
+            thread("b", 0, vec![msg("2", 20, false)]),
+        ]),
+        &mut host,
+    );
+    send(&mut m, &mut host, Some("a"), "on my way");
+    let v = m.view();
+    assert_eq!(v.threads[0].thread.id, "a");
+    assert_eq!(v.threads[0].last.as_ref().unwrap().text, "on my way");
+    assert_eq!(v.threads[0].local, Some(Local::Waiting));
+    // The phone's newer message is the preview once there is one
+    m.receive(
+        &change(vec![thread("a", 0, vec![msg("3", host.now + 1, false)])]),
+        &mut host,
+    );
+    assert_eq!(m.view().threads[0].last.as_ref().unwrap().id, "3");
+}
+
+#[test]
+fn a_reply_into_a_group_text_is_never_sent_and_says_why() {
+    let mut m = Messages::new();
+    let mut host = FakeHost::default();
+    let mut group = thread("sms:1", 0, vec![msg("1", 10, false)]);
+    group.group = true;
+    group.addresses = vec!["+447700900000".into(), "+447700900001".into()];
+    m.receive(&full(vec![group]), &mut host);
+    m.command(Command::Open(Some("sms:1".into())), &mut host);
+    send(&mut m, &mut host, Some("sms:1"), "hi all");
+    assert!(sends(&host).is_empty());
+    assert_eq!(
+        m.view().bubbles.last().unwrap().local,
+        Some(Local::NotSent(NotSent::Group))
+    );
+}
+
+#[test]
+fn a_conversation_read_while_paused_is_marked_read_on_the_phone_after_the_resume() {
+    let mut m = Messages::new();
+    let mut host = FakeHost {
+        reach: Reach::Off,
+        ..Default::default()
+    };
+    m.receive(
+        &full(vec![thread(
+            "a",
+            2,
+            vec![msg("1", 10, false), msg("2", 20, false)],
+        )]),
+        &mut host,
+    );
+    m.command(Command::Open(Some("a".into())), &mut host);
+    m.command(Command::Open(None), &mut host);
+    m.command(Command::Open(Some("a".into())), &mut host);
+    assert!(reads(&host).is_empty());
+    host.reach = Reach::Connected;
+    m.phone_hello(&mut host);
+    m.connected(&mut host);
+    // Up to what was seen here, so what arrives meanwhile stays unread on the phone
+    assert_eq!(
+        reads(&host),
+        [MessageRead {
+            thread_id: "a".into(),
+            through: 20
+        }]
+    );
 }

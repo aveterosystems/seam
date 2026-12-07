@@ -9,6 +9,7 @@ import com.avetero.seam.protocol.v1.MessageThread
 import com.avetero.seam.protocol.v1.ReplyKind
 import com.avetero.seam.protocol.v1.SendStatus
 import com.avetero.seam.protocol.v1.TextMessage
+import kotlin.math.abs
 
 /** One message as the phone's SMS store holds it: an SMS, or an MMS read down to its text and kind. */
 data class StoredText(
@@ -63,9 +64,14 @@ object Threads {
         val group = t.addresses.size > 1
         val mine = sent.filter { it.threadId == t.id }
         val matched = HashMap<String, SentText>() // store id → the computer's text
-        for (s in mine) {
-            t.messages.lastOrNull { m -> m.outgoing && m.id !in matched && m.body == s.text && m.at >= s.at - MATCH_MS && m.at <= s.at + MATCH_MS }
-                ?.let { matched[it.id] = s }
+        // Oldest first, each to the nearest copy: the same words sent twice keep their own ids and statuses
+        for (s in mine.sortedBy { it.at }) {
+            t.messages.filter { m ->
+                m.outgoing && m.id !in matched && m.body == s.text && abs(m.at - s.at) <= MATCH_MS &&
+                    // One that failed may never have reached the store: only the store's own failed copy is it,
+                    // never a text that went
+                    (s.status != SendStatus.SEND_STATUS_FAILED || m.status == SendStatus.SEND_STATUS_FAILED)
+            }.minByOrNull { abs(it.at - s.at) }?.let { matched[it.id] = s }
         }
         val messages = t.messages.map { m ->
             val s = matched[m.id]
@@ -127,6 +133,48 @@ object Threads {
 
     /** Store dates: SMS in ms, MMS in seconds. */
     fun mmsMs(seconds: Long) = seconds * 1000
+
+    /** The MMS date (seconds) to page before so its ms are before [ms]: rounded up, so none in its last second is skipped. */
+    fun mmsBefore(ms: Long) = (ms + 999) / 1000
+
+    /**
+     * The default SMS app's notification names this store text's other party, [shown]: by number,
+     * or by the contact's name ([names]). Without contacts ([canName] false) a name can't be checked,
+     * so text and time alone decide, as they must.
+     */
+    fun sameParty(address: String, shown: String, canName: Boolean, names: (String) -> String?): Boolean = when {
+        shown.count(Char::isDigit) >= MIN_NUMBER_DIGITS -> sameNumber(address, shown)
+        !canName -> true
+        else -> names(address)?.equals(shown.trim(), ignoreCase = true) == true
+    }
+
+    /**
+     * The SMS conversations to send after the store changed: those whose signature moved since [old],
+     * or every one when there's nothing to compare with (the computer may have missed any of them).
+     */
+    fun moved(old: Map<Long, String>, now: Map<Long, String>): List<Long> =
+        if (old.isEmpty()) now.keys.toList() else now.filter { old[it.key] != it.value }.keys.toList()
+
+    /** Signatures as kept on the phone between runs: "id=signature". */
+    fun signaturesTo(s: Map<Long, String>): Set<String> = s.map { (id, sig) -> "$id=$sig" }.toSet()
+
+    fun signaturesFrom(kept: Set<String>): Map<Long, String> = kept.mapNotNull { line ->
+        val id = line.substringBefore('=', "").toLongOrNull() ?: return@mapNotNull null
+        id to line.substringAfter('=')
+    }.toMap()
+
+    /**
+     * A GSM delivery report's TP-Status: true delivered (below 0x20), null still trying (0x20-0x3F,
+     * a temporary error; another report follows), false failed (0x40 and up).
+     */
+    fun deliveryReport(status: Int): Boolean? = when {
+        status < 0x20 -> true
+        status < 0x40 -> null
+        else -> false
+    }
+
+    /** Fewer digits than this is a name with a number in it, not a phone number. */
+    private const val MIN_NUMBER_DIGITS = 6
 
     /** A store row's send state: SMS type and status columns (Telephony.TextBasedSmsColumns). */
     fun status(type: Int, status: Int): SendStatus = when {

@@ -17,7 +17,8 @@ internal object ChatReader {
         val bundles: Array<Parcelable> = extras.getParcelableArray(Notification.EXTRA_MESSAGES) ?: return null
         // The phone's owner: their own messages carry no sender, or this one
         @Suppress("DEPRECATION")
-        val me = (extras.getParcelable<Person>(Notification.EXTRA_MESSAGING_PERSON)?.name ?: extras.getCharSequence(Notification.EXTRA_SELF_DISPLAY_NAME))?.toString()
+        val mePerson = extras.getParcelable<Person>(Notification.EXTRA_MESSAGING_PERSON)
+        val me = Me(mePerson?.let(::identity), (mePerson?.name ?: extras.getCharSequence(Notification.EXTRA_SELF_DISPLAY_NAME))?.toString())
         val messages = bundles.mapNotNull { (it as? Bundle)?.let { b -> message(b, me) } }
         if (messages.isEmpty()) return null
         val group = extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION)
@@ -26,8 +27,7 @@ internal object ChatReader {
         return ChatEvent(
             appId = sbn.packageName,
             appName = appName,
-            // The shortcut is the app's own id for the conversation; without one, its title is the best there is
-            conversation = n.shortcutId?.takeIf { it.isNotBlank() } ?: title,
+            conversation = conversation(n.shortcutId, sbn.key, title),
             title = title.take(MAX_TITLE),
             group = group,
             key = sbn.key,
@@ -37,14 +37,34 @@ internal object ChatReader {
         )
     }
 
+    /**
+     * The app's own id for the conversation (its shortcut). Without one, the title on this one
+     * notification: two people with one name are never one conversation, so a reply can't reach the other.
+     */
+    fun conversation(shortcutId: String?, key: String, title: String): String =
+        shortcutId?.takeIf { it.isNotBlank() } ?: "$title/$key"
+
+    /**
+     * A sender is the phone's owner when they're the same person: by the people's keys (or contact
+     * links) when either has one, so two people called Alex stay two; by name only when neither does.
+     */
+    fun isOwner(sender: String?, senderName: String, me: String?, meName: String?): Boolean =
+        if (sender != null || me != null) sender == me else meName != null && senderName == meName
+
+    /** The phone's owner as the notification names them. */
+    private class Me(val id: String?, val name: String?)
+
+    private fun identity(p: Person): String? = p.key ?: p.uri
+
     /** One of MessagingStyle's message bundles: "text", "time", and "sender_person" or "sender" (none: the owner). */
-    private fun message(b: Bundle, me: String?): ChatMessage? {
+    private fun message(b: Bundle, me: Me): ChatMessage? {
         val text = b.getCharSequence("text")?.toString().orEmpty()
         val at = b.getLong("time")
         if (at <= 0) return null
         @Suppress("DEPRECATION")
         val person = b.getParcelable<Person>("sender_person")
-        val from = (person?.name ?: b.getCharSequence("sender"))?.toString().orEmpty().takeIf { it != me }.orEmpty()
+        val name = (person?.name ?: b.getCharSequence("sender"))?.toString().orEmpty()
+        val from = if (isOwner(person?.let(::identity), name, me.id, me.name)) "" else name
         val type = b.getString("type").orEmpty()
         @Suppress("DEPRECATION")
         val uri = b.getParcelable<android.net.Uri>("uri")

@@ -506,6 +506,47 @@ fn a_picture_needs_no_words_but_still_one_number() {
 }
 
 #[test]
+fn a_picture_after_the_phone_has_the_conversation_goes_to_its_thread() {
+    let mut host = FakeHost::default();
+    let mut m = with_a_picture(&mut host);
+    m.command(
+        Command::Send {
+            thread_id: None,
+            addresses: vec!["+447700900123".into()],
+            text: "Hi".into(),
+        },
+        &mut host,
+    );
+    let here = m.view().open.unwrap();
+    let Some(Body::MessageSend(first)) = host.bodies().last().cloned().cloned() else {
+        panic!("the first text went");
+    };
+    let mut theirs = photo("m9", 20, Vec::new());
+    theirs.outgoing = true;
+    theirs.client_id = first.client_id;
+    m.receive(
+        &Body::MessageSync(MessageSync {
+            threads: vec![thread("b", vec![theirs])],
+            ..Default::default()
+        }),
+        &mut host,
+    );
+    // The window still shows the old id when the picture is written
+    send_picture(&mut m, &mut host, Some(&here), &[], outgoing(1_000));
+    let Some(Body::MessageSend(send)) = host.bodies().last().cloned().cloned() else {
+        panic!("the picture's text went");
+    };
+    assert_eq!(send.thread_id, "b");
+    assert!(send.addresses.is_empty());
+    assert!(send.picture.is_some());
+    assert!(
+        host.bodies()
+            .iter()
+            .any(|b| matches!(b, Body::PicturePiece(p) if p.r#ref == send.client_id))
+    );
+}
+
+#[test]
 fn a_picture_not_sent_goes_whole_again_on_retry() {
     let mut host = FakeHost {
         reach: Reach::Off,

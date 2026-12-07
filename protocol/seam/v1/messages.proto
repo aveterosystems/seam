@@ -124,4 +124,7 @@ message MessageRequest {
 // Computer → phone: a thread was read on the computer, so the phone's count can follow.
 message MessageRead {
   string thread_id = 1;
+  // unix ms of the newest message seen on the computer: what's newer stays unread on the phone,
+  // however late this arrives. 0 from a computer before this field: read when it arrives.
+  int64 through = 2;
 }

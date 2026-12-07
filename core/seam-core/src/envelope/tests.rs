@@ -206,3 +206,45 @@ fn sr_2_09_a_removed_peer_is_refused_on_every_path_and_its_session_is_gone() {
     );
     assert!(mac.open(&from_phone).is_err(), "old session state is gone");
 }
+
+fn text_send() -> Payload {
+    Payload {
+        body: Some(payload::Body::MessageSend(crate::proto::v1::MessageSend {
+            thread_id: "sms:1".into(),
+            text: "hi".into(),
+            client_id: "c".into(),
+            addresses: Vec::new(),
+            picture: None,
+        })),
+    }
+}
+
+#[test]
+fn a_text_held_back_past_its_hour_is_refused_on_first_delivery() {
+    // A relay that sits on a text can't make the phone send it late
+    let (mut mac, mut phone, _, p) = linked();
+    let hour = crate::features::messages::SEND_WAIT_S;
+    let ago = |s: i64| now_millis() as i64 - s * 1000;
+    let late = mac
+        .seal_payload_at(&p, text_send(), hour, ago(i64::from(hour) + 5))
+        .unwrap();
+    assert!(matches!(
+        phone.open(&late.encode_to_vec()),
+        Err(Error::Expired)
+    ));
+    let in_time = mac
+        .seal_payload_at(&p, text_send(), hour, ago(i64::from(hour) - 60))
+        .unwrap();
+    assert!(phone.open(&in_time.encode_to_vec()).is_ok());
+}
+
+#[test]
+fn only_payloads_with_a_deadline_are_refused_late() {
+    // A status has no deadline: a late one is merely old news
+    let (mut mac, mut phone, _, p) = linked();
+    let old = now_millis() as i64 - 2 * 86_400_000;
+    let env = mac
+        .seal_payload_at(&p, Payload::decode(status(5).as_slice()).unwrap(), 60, old)
+        .unwrap();
+    assert!(phone.open(&env.encode_to_vec()).is_ok());
+}

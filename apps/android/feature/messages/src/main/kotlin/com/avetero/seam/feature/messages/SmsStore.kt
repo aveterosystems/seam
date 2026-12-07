@@ -47,13 +47,13 @@ internal class SmsStore(private val resolver: ContentResolver) {
         { c -> c.getLong(0) to "${c.getLong(1)}/${c.getInt(2)}/${c.getInt(3)}" }.take(limit).toMap()
 
     /**
-     * An SMS with this text within two minutes of [at], received or (for [outgoing]) sent: the default
-     * SMS app's notification repeats it, the owner's own replies included.
+     * Who the SMS with this text within two minutes of [at] came from or (for [outgoing]) went to: the
+     * default SMS app's notification repeats it, the owner's own replies included, if it's the same party.
      */
-    fun has(body: String, at: Long, outgoing: Boolean): Boolean = query(
-        if (outgoing) Telephony.Sms.Sent.CONTENT_URI else Telephony.Sms.Inbox.CONTENT_URI, arrayOf("_id"), "body = ? AND date BETWEEN ? AND ?", null,
+    fun partiesOf(body: String, at: Long, outgoing: Boolean): List<String> = query(
+        if (outgoing) Telephony.Sms.Sent.CONTENT_URI else Telephony.Sms.Inbox.CONTENT_URI, arrayOf("address"), "body = ? AND date BETWEEN ? AND ?", null,
         arrayOf(body, (at - 120_000).toString(), (at + 120_000).toString()),
-    ) { it.getLong(0) }.isNotEmpty()
+    ) { it.getString(0).orEmpty() }
 
     /** A contact's name for a number (READ_CONTACTS is checked by the caller). */
     fun name(number: String): String? = query(
@@ -85,7 +85,7 @@ internal class SmsStore(private val resolver: ContentResolver) {
     private fun mms(thread: Long, before: Long, limit: Int): List<StoredText> = query(
         Telephony.Mms.CONTENT_URI, arrayOf("_id", "date", "msg_box", "read"),
         "thread_id = ? AND msg_box != ${Telephony.Mms.MESSAGE_BOX_DRAFTS}" + if (before > 0) " AND date < ?" else "", "date DESC LIMIT $limit",
-        listOfNotNull(thread.toString(), before.takeIf { it > 0 }?.let { (it / 1000).toString() }).toTypedArray(),
+        listOfNotNull(thread.toString(), before.takeIf { it > 0 }?.let { Threads.mmsBefore(it).toString() }).toTypedArray(),
     ) { c -> listOf(c.getLong(0), c.getLong(1), c.getLong(2), c.getLong(3)) }.map { (id, date, box, read) ->
         val outgoing = box.toInt() != Telephony.Mms.MESSAGE_BOX_INBOX
         val parts = query(Uri.parse("content://mms/part"), arrayOf("ct", "text", "_id"), "mid = ?", null, arrayOf(id.toString())) {

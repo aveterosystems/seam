@@ -33,6 +33,13 @@ data class NotificationPrefs(
     /** [secret]: the app marks the notification secret; mirroring shows only its sender, so it's no chat. */
     fun sharesChats(app: String, now: Long, secret: Boolean = false) = !secret && enabled && !paused(now) && mode(app) == AppMode.On
 
+    /**
+     * Messages may take this notification's chat now: as [sharesChats], and never while Quiet while
+     * unlocked holds and someone is using the phone ([phoneInUse], asked only then): nothing goes to the computer.
+     */
+    fun takesChat(app: String, now: Long, secret: Boolean, phoneInUse: () -> Boolean) =
+        sharesChats(app, now, secret) && !(quietWhileUsingPhone && phoneInUse())
+
     /** An app posted something worth mirroring: list it, or note it can reply. */
     fun seen(id: String, name: String, canReply: Boolean): NotificationPrefs {
         val old = apps.firstOrNull { it.id == id }

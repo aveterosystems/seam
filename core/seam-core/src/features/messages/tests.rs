@@ -140,6 +140,101 @@ fn threads_with_previews_lose_none_of_them_when_they_fit_and_a_message_too_big_a
 }
 
 #[test]
+fn a_thread_too_big_for_one_piece_goes_in_several_with_every_message() {
+    // A chat the phone keeps whole: none of it may be left behind for paging the phone can't do
+    let t = thread("a", 100, 5_000);
+    let p = pages(MessageSync {
+        threads: vec![t.clone()],
+        ..Default::default()
+    });
+    assert!(p.len() > 1);
+    for piece in &p {
+        assert!(piece.encoded_len() <= MAX_SYNC_BYTES);
+        assert!(piece.threads.iter().all(|x| x.id == "a" && !x.older));
+    }
+    let all: Vec<_> = p
+        .iter()
+        .flat_map(|s| s.threads[0].messages.clone())
+        .collect();
+    assert_eq!(all, t.messages, "every message, in order");
+}
+
+#[test]
+fn a_message_too_big_for_a_piece_on_its_own_loses_its_end() {
+    let mut t = thread("a", 1, 0);
+    t.messages[0].text = "é".repeat(MAX_SYNC_BYTES);
+    let p = pages(MessageSync {
+        threads: vec![t],
+        ..Default::default()
+    });
+    assert_eq!(p.len(), 1);
+    assert!(p[0].encoded_len() <= MAX_SYNC_BYTES);
+    assert!(p[0].threads[0].messages[0].text.starts_with("éé"));
+}
+
+#[test]
+fn removed_ids_that_dont_fit_go_in_a_piece_of_their_own_never_dropped() {
+    // A thread that all but fills a piece, then deletions the phone won't send again
+    let threads = vec![thread("a", 1, 197_900)];
+    let removed: Vec<String> = (0..1_000).map(|i| format!("sms:{i}")).collect();
+    let p = pages(MessageSync {
+        threads,
+        removed_threads: removed.clone(),
+        more: true,
+        answers: Some(MessageRequest {
+            thread_id: "sms:1".into(),
+            before: 1,
+        }),
+        ..Default::default()
+    });
+    assert!(p.len() > 1);
+    for piece in &p {
+        assert!(piece.encoded_len() <= MAX_SYNC_BYTES);
+    }
+    let all: Vec<_> = p.iter().flat_map(|s| s.removed_threads.clone()).collect();
+    assert_eq!(all, removed);
+    let last = p.last().unwrap();
+    assert!(last.more && last.answers.is_some());
+}
+
+#[test]
+fn the_answer_and_more_fit_in_the_last_piece_whatever_came_before() {
+    for size in (99_900..100_000).step_by(7) {
+        let p = pages(MessageSync {
+            threads: vec![thread("a", 1, size), thread("b", 1, size)],
+            more: true,
+            answers: Some(MessageRequest {
+                thread_id: "sms:1".into(),
+                before: 1,
+            }),
+            ..Default::default()
+        });
+        assert!(
+            p.iter().all(|s| s.encoded_len() <= MAX_SYNC_BYTES),
+            "{size}"
+        );
+        assert!(p.last().unwrap().answers.is_some());
+    }
+}
+
+#[test]
+fn a_thread_whose_id_is_too_long_is_left_out_never_cut() {
+    let long = "a".repeat(MAX_ID + 1);
+    let mut huge = thread(&long, 1, 10);
+    huge.id = "x".repeat(300_000);
+    let p = pages(MessageSync {
+        threads: vec![thread(&long, 1, 10), huge, thread("b", 1, 10)],
+        removed_threads: vec![long.clone(), "sms:1".into()],
+        ..Default::default()
+    });
+    assert_eq!(p.len(), 1);
+    assert!(p[0].encoded_len() <= MAX_SYNC_BYTES);
+    let ids: Vec<_> = p[0].threads.iter().map(|t| t.id.as_str()).collect();
+    assert_eq!(ids, ["b"]);
+    assert_eq!(p[0].removed_threads, ["sms:1"]);
+}
+
+#[test]
 fn a_thread_with_a_huge_title_and_no_messages_is_cut_without_splitting_a_character() {
     let mut t = thread("a", 0, 0);
     t.title = "é".repeat(150_000); // two bytes each: byte 200 falls inside none, 201 would

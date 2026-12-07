@@ -414,6 +414,10 @@ public nonisolated struct Seam_V1_MessageRead: Sendable {
 
   public var threadID: String = String()
 
+  /// unix ms of the newest message seen on the computer: what's newer stays unread on the phone,
+  /// however late this arrives. 0 from a computer before this field: read when it arrives.
+  public var through: Int64 = 0
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -976,7 +980,7 @@ nonisolated extension Seam_V1_MessageRequest: SwiftProtobuf.Message, SwiftProtob
 
 nonisolated extension Seam_V1_MessageRead: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".MessageRead"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}thread_id\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}thread_id\0\u{1}through\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -985,6 +989,7 @@ nonisolated extension Seam_V1_MessageRead: SwiftProtobuf.Message, SwiftProtobuf.
       // enabled. https://github.com/apple/swift-protobuf/issues/1034
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularStringField(value: &self.threadID) }()
+      case 2: try { try decoder.decodeSingularInt64Field(value: &self.through) }()
       default: break
       }
     }
@@ -994,11 +999,15 @@ nonisolated extension Seam_V1_MessageRead: SwiftProtobuf.Message, SwiftProtobuf.
     if !self.threadID.isEmpty {
       try visitor.visitSingularStringField(value: self.threadID, fieldNumber: 1)
     }
+    if self.through != 0 {
+      try visitor.visitSingularInt64Field(value: self.through, fieldNumber: 2)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Seam_V1_MessageRead, rhs: Seam_V1_MessageRead) -> Bool {
     if lhs.threadID != rhs.threadID {return false}
+    if lhs.through != rhs.through {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

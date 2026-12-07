@@ -73,7 +73,7 @@ class ChatPicturesTest {
         assertNull(e.messages.first().picture) // words only
         assertNull(e.bigPicture) // nothing kept of the original
         val log = ChatLog()
-        val m = log.thread(log.add(e)!!, 0)!!.messagesList.last()
+        val m = log.thread(log.add(e).single(), 0)!!.messagesList.last()
         assertEquals("", m.attachment) // shown, so no label
         assertEquals(p.id, m.picturesList.single().id)
         assertTrue(m.picturesList.single().preview.size() in 1..16_000)
@@ -101,7 +101,7 @@ class ChatPicturesTest {
         val e = read(notification(uri = photo))
         assertNull(e.messages.last().picture)
         val log = ChatLog()
-        val m = log.thread(log.add(e)!!, 0)!!.messagesList.last()
+        val m = log.thread(log.add(e).single(), 0)!!.messagesList.last()
         assertEquals("Photo", m.attachment)
         assertEquals(0, m.picturesCount)
     }
@@ -109,13 +109,13 @@ class ChatPicturesTest {
     @Test
     fun posted_again_the_same_picture_isnt_added_twice_and_one_downloaded_since_joins_its_message() {
         val log = ChatLog()
-        val id = log.add(read(notification()))!! // the photo not downloaded yet: a label
+        val id = log.add(read(notification())).single() // the photo not downloaded yet: a label
         val big = bitmap(900, 700)
-        assertEquals(id, log.add(read(notification(big = big))))
+        assertEquals(listOf(id), log.add(read(notification(big = big))))
         val m = log.thread(id, 0)!!.messagesList.last()
         assertEquals(1, m.picturesCount)
         assertEquals("", m.attachment)
-        assertNull(log.add(read(notification(big = big)))) // re-posted: nothing changed
+        assertEquals(emptyList<String>(), log.add(read(notification(big = big)))) // re-posted: nothing changed
         assertEquals(1, log.thread(id, 0)!!.messagesList.last().picturesCount)
         // Another picture is another id
         assertNotEquals(m.picturesList.single().id, read(notification(big = bitmap(901, 700))).messages.last().picture!!.id)
@@ -124,7 +124,7 @@ class ChatPicturesTest {
     @Test
     fun pausing_drops_the_pictures_back_to_their_label() {
         val log = ChatLog()
-        val id = log.add(read(notification(big = bitmap(400, 300))))!!
+        val id = log.add(read(notification(big = bitmap(400, 300)))).single()
         log.dropPictures()
         val m = log.thread(id, 0)!!.messagesList.last()
         assertEquals(0, m.picturesCount)

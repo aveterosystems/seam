@@ -61,6 +61,8 @@ pub struct Page {
     narrow: Cell<bool>,
     /// A picture open whole.
     viewer: RefCell<Option<Rc<viewer::Viewer>>>,
+    /// The paired phone's id at the last render (outer None: not rendered yet).
+    paired: RefCell<Option<Option<String>>>,
     controller: std::rc::Weak<Controller>,
 }
 
@@ -230,6 +232,7 @@ impl Page {
             quiet: Cell::new(false),
             narrow: Cell::new(false),
             viewer: RefCell::default(),
+            paired: RefCell::default(),
             controller: Rc::downgrade(c),
         });
         page.accept_drops(&thread_view);
@@ -444,8 +447,12 @@ impl Page {
         let Some(c) = self.controller.upgrade() else {
             return;
         };
-        let want = self.opening.borrow().target(self.active.get());
-        if c.model().messages.open != want {
+        let open = c.model().messages.open.clone();
+        let ask = self
+            .opening
+            .borrow_mut()
+            .sync(self.active.get(), open.as_deref());
+        if let Some(want) = ask {
             c.messages(Command::Open(want));
         }
     }
@@ -601,7 +608,7 @@ impl Page {
                     // The core opens the conversation it starts, and follows it once it syncs back
                     let stale = c.model().messages.open.clone();
                     self.opening.borrow_mut().start(stale);
-                    c.messages(Command::Open(None));
+                    self.sync_open();
                     c.messages(command(None, addresses, text));
                 }
             }
@@ -645,6 +652,17 @@ impl Page {
         let m = c.model();
         let now = crate::ui::now_ms();
         let paused = m.messages_paused(now);
+
+        // Forgotten, or another phone paired: nothing half-written here goes from it. A phone
+        // that's only out of reach is still the same one
+        let phone = m.phone.as_ref().map(|p| p.id.clone());
+        let before = self.paired.replace(Some(phone.clone()));
+        if before.is_some_and(|b| b != phone) {
+            self.new_mode.set(false);
+            self.opening.borrow_mut().choose(None);
+            self.new.reset();
+            self.composer.clear();
+        }
 
         // Whole-page states, unless New Message is open from one
         let screen = m.messages_screen();
