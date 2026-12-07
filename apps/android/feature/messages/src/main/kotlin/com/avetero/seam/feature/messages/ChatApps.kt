@@ -47,6 +47,18 @@ data class ChatApps(val seen: List<ChatApp> = emptyList(), val off: Set<String> 
          */
         fun takes(app: String, own: String, secret: Boolean, asked: Boolean, paused: Boolean, apps: ChatApps) =
             app != own && !secret && asked && !paused && apps.on(app)
+
+        /**
+         * A chat's [number] may take a reply as a text once its notification is gone: a one-to-one chat
+         * from the default texting app, to someone the phone already texts one-to-one ([hasSmsThread]),
+         * so a misread number never reaches a stranger or a premium line.
+         */
+        fun textable(appId: String, number: String, group: Boolean, defaultSms: String?, hasSmsThread: (String) -> Boolean) =
+            number.isNotEmpty() && !group && appId == defaultSms && hasSmsThread(number)
+
+        /** A reply goes as a text now: [textable], from an app on in Messages, on a phone allowed to send texts. */
+        fun mayText(appId: String, number: String, group: Boolean, defaultSms: String?, on: Boolean, canSendSms: Boolean, hasSmsThread: (String) -> Boolean) =
+            on && canSendSms && textable(appId, number, group, defaultSms, hasSmsThread)
     }
 }
 

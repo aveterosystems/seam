@@ -104,12 +104,32 @@ class ChatAppsTest {
         assertEquals("com.google.android.apps.messaging", Threads.chatApp(id))
     }
 
+    /** A UK phone's reading: national numbers of ten or more digits, nothing shorter. */
+    private val e164 = { n: String -> n.filter(Char::isDigit).let { d -> if (d.startsWith("0") && d.length >= 10) "+44" + d.drop(1) else if (n.startsWith("+")) "+$d" else null } }
+
     @Test fun aNumberIsReadOnlyWhenItIsOneAndUnambiguous() {
-        assertEquals("+15551234567", ChatReader.numberOf(listOf("tel:+1 (555) 123-4567"), listOf(null)))
-        assertEquals("a key that's a number", "07700900123", ChatReader.numberOf(listOf(null), listOf("07700 900123")))
-        assertEquals("a tel: link wins over a key", "123456", ChatReader.numberOf(listOf("tel:123456"), listOf("999999")))
-        assertEquals("a contact lookup key isn't a number", "", ChatReader.numberOf(listOf(null), listOf("0r1-2C3E4A")))
-        assertEquals("two numbers: never guess", "", ChatReader.numberOf(listOf("tel:111111", "tel:222222"), emptyList()))
-        assertEquals("", ChatReader.numberOf(listOf("mailto:jo@example.com"), listOf(null)))
+        assertEquals("+15551234567", ChatReader.numberOf(listOf("tel:+1 (555) 123-4567"), listOf(null), e164))
+        assertEquals("a key that's a full number", "+447700900123", ChatReader.numberOf(listOf(null), listOf("07700 900123"), e164))
+        assertEquals("a tel: link wins over a key", "123456", ChatReader.numberOf(listOf("tel:123456"), listOf("07700900123"), e164))
+        assertEquals("a contact lookup key isn't a number", "", ChatReader.numberOf(listOf(null), listOf("0r1-2C3E4A"), e164))
+        assertEquals("two numbers: never guess", "", ChatReader.numberOf(listOf("tel:111111", "tel:222222"), emptyList(), e164))
+        assertEquals("", ChatReader.numberOf(listOf("mailto:jo@example.com"), listOf(null), e164))
+    }
+
+    @Test fun aKeyThatIsAShortOrPremiumNumberIsNeverTexted() {
+        assertEquals("a short code", "", ChatReader.numberOf(listOf(null), listOf("87654"), e164))
+        assertEquals("digits a key happens to hold", "", ChatReader.numberOf(listOf(null), listOf("123"), e164))
+        assertEquals("no country known: no number from a key", "", ChatReader.numberOf(listOf(null), listOf("07700 900123")) { null })
+        assertEquals("too short to be international", "", ChatReader.numberOf(listOf(null), listOf("+12345")) { "+12345" })
+    }
+
+    @Test fun onlyAOneToOneDefaultAppChatWithAnSmsConversationIsTextable() {
+        val sms = "com.google.android.apps.messaging"
+        val known = { n: String -> n == "+447700900123" }
+        assertTrue(ChatApps.textable(sms, "+447700900123", group = false, defaultSms = sms, hasSmsThread = known))
+        assertFalse("no SMS conversation with them yet", ChatApps.textable(sms, "+447700900999", group = false, defaultSms = sms, hasSmsThread = known))
+        assertFalse("a group", ChatApps.textable(sms, "+447700900123", group = true, defaultSms = sms, hasSmsThread = known))
+        assertFalse("another app's chat: its number is blanked", ChatApps.textable("com.whatsapp", "+447700900123", group = false, defaultSms = sms, hasSmsThread = known))
+        assertFalse("no number", ChatApps.textable(sms, "", group = false, defaultSms = sms) { true })
     }
 }

@@ -204,14 +204,15 @@ class MessagesFeature(
         if (sbn.packageName != app.packageName && !session.pausedNow()) appSwitches.update { it.seen(sbn.packageName, appName) }
         // Paused means nothing is captured, not even kept here to send later
         if (!takes(sbn)) return
-        val read = runCatching { ChatReader.read(sbn, appName, canReply) }.getOrNull() ?: return
-        // Only the default texting app's number takes a text: another app's chat is never answered by SMS
-        val event = if (read.appId == defaultSmsApp()) read else read.copy(number = "")
+        val read = runCatching { ChatReader.read(sbn, appName, canReply, ::e164) }.getOrNull() ?: return
+        val defaultSms = defaultSmsApp()
         worker.execute {
             // Paused since it was posted: nothing is read or kept
             if (pausedNow()) return@execute
+            // Only the default texting app's one-to-one chat with a known SMS contact takes a text: never another app's
+            val number = if (ChatApps.textable(read.appId, read.number, read.group, defaultSms, ::hasSmsThread)) read.number else ""
             // Read once, now: the app's grant to its pictures can go with the notification
-            val event = ChatPictures.load(app, event)
+            val event = ChatPictures.load(app, read.copy(number = number))
             for (m in event.messages) m.picture?.let { pictures.cache.put(it.id, it.full, it.mime, event.appId) }
             // The default SMS app repeats texts Seam already reads from the store: those stay SMS
             // (from the same party: someone else's SMS saying the same never hides an RCS message)
@@ -381,12 +382,17 @@ class MessagesFeature(
      */
     private fun textTo(threadId: String, number: String, text: String): Boolean {
         val appId = Threads.chatApp(threadId) ?: return false
-        if (!source().canSendSms || appId != defaultSmsApp() || !chatsOn(appId)) return false
+        // group: false, as ChatLog gives a group no number to text
+        if (!ChatApps.mayText(appId, number, group = false, defaultSmsApp(), chatsOn(appId), source().canSendSms, ::hasSmsThread)) return false
         // A new text to that number: the same thread, placement and Not sent rules as one from the computer
         val clientId = "reply:${UUID.randomUUID()}"
         send(MessageSend.newBuilder().setClientId(clientId).setText(text).addAddresses(number).build())
         return sent[clientId].let { it != null && it.status != SendStatus.SEND_STATUS_FAILED }
     }
+
+    /** The phone already has a one-to-one SMS conversation with [number]. Worker thread. */
+    private fun hasSmsThread(number: String): Boolean =
+        source().sms && runCatching { store.threadWith(number, ::e164) }.onFailure { logFailure("thread", it) }.getOrNull() != null
 
     /** The exception's kind only: never a number or a word of the text. */
     private fun logFailure(what: String, e: Throwable) {

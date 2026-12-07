@@ -10,7 +10,8 @@ import java.security.MessageDigest
 
 /** Reads a MessagingStyle notification down to its conversation; anything else is no chat. */
 internal object ChatReader {
-    fun read(sbn: StatusBarNotification, appName: String, canReply: Boolean): ChatEvent? {
+    /** [e164]: a number in full international form, or null (a key is a number only if it turns into one). */
+    fun read(sbn: StatusBarNotification, appName: String, canReply: Boolean, e164: (String) -> String? = { null }): ChatEvent? {
         val n = sbn.notification
         val extras = n.extras
         if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return null
@@ -35,7 +36,7 @@ internal object ChatReader {
             canReply = repliable(n.shortcutId, canReply),
             messages = messages,
             bigPicture = bigPicture(extras),
-            number = if (group) "" else others(bundles, me).let { p -> numberOf(p.map { it.uri }, p.map { it.key }) },
+            number = if (group) "" else others(bundles, me).let { p -> numberOf(p.map { it.uri }, p.map { it.key }, e164) },
         )
     }
 
@@ -45,17 +46,20 @@ internal object ChatReader {
         bundles.mapNotNull { (it as? Bundle)?.getParcelable<Person>("sender_person") }.filter { identity(it).let { id -> id != null && id != me.id } }
 
     /**
-     * The one phone number the other person is named by: their `tel:` links, else keys that are
-     * numbers. "" when none, or more than one, is: a reply as a text never guesses.
+     * The one phone number the other person is named by: their `tel:` links, else keys that [e164]
+     * turns into a full international number (a key can be anything, "12345" a premium short code).
+     * "" when none, or more than one, is: a reply as a text never guesses.
      */
-    fun numberOf(uris: List<String?>, keys: List<String?>): String {
-        val tel = uris.filterNotNull().filter { it.startsWith("tel:") }.map { it.removePrefix("tel:") }
-        return numbers(tel.ifEmpty { keys })
+    fun numberOf(uris: List<String?>, keys: List<String?>, e164: (String) -> String?): String {
+        val tel = uris.filterNotNull().filter { it.startsWith("tel:") }.mapNotNull { phone(it.removePrefix("tel:"))?.filter { c -> c.isDigit() || c == '+' } }
+        val keyed = { keys.mapNotNull { k -> k?.let(::phone)?.let(e164)?.takeIf { it.startsWith("+") && it.count(Char::isDigit) >= MIN_INTERNATIONAL } } }
+        return tel.ifEmpty(keyed).distinct().singleOrNull().orEmpty()
     }
 
-    private fun numbers(ids: List<String?>): String =
-        ids.mapNotNull { it?.let(android.net.Uri::decode)?.trim()?.takeIf { n -> PHONE.matches(n) && n.count(Char::isDigit) >= 3 } }
-            .map { n -> n.filter { it.isDigit() || it == '+' } }.distinct().singleOrNull().orEmpty()
+    private fun phone(id: String): String? = android.net.Uri.decode(id).trim().takeIf { PHONE.matches(it) && it.count(Char::isDigit) >= 3 }
+
+    /** The fewest digits a full international number has (country code and subscriber number). */
+    private const val MIN_INTERNATIONAL = 7
 
     /** As people write a number: an optional +, then digits, spaces, dots, dashes and brackets. */
     private val PHONE = Regex("""\+?[0-9 ().\-]+""")
