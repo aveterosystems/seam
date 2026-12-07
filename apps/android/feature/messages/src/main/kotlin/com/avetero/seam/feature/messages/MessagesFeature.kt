@@ -329,9 +329,9 @@ class MessagesFeature(
         // those resend shows, never one place may still move (it would show in both)
         val unplaced = Threads.unplaced(sent.values, System.currentTimeMillis(), source.sms)
             .map { (id, texts) -> smsThread(StoredThread(id, texts.map { it.address }.distinct(), emptyList(), false)) }
-        push(Threads.full(stored.map(::smsThread) + unplaced, chats.threads(::readThrough, ::chatsOn, textsFrom()), more, source))
-        // Only now is nothing owed: had Seam stopped before, the next catch-up sends everything
-        prefs.edit().remove(ANSWER_OWED).remove(FULL_DUE).apply()
+        val sent = push(Threads.full(stored.map(::smsThread) + unplaced, chats.threads(::readThrough, ::chatsOn, textsFrom()), more, source))
+        // Only now is nothing owed: had Seam stopped before, or the sync not gone, the next catch-up sends everything
+        if (sent) prefs.edit().remove(ANSWER_OWED).remove(FULL_DUE).apply()
     }
 
     /** The SMS store changed: what's new goes to the computer as a change. */
@@ -618,9 +618,11 @@ class MessagesFeature(
 
     private val settle = Runnable { worker.execute { storeChanged() } }
 
-    private fun push(sync: MessageSync) {
+    /** Whether anything went to the session: a sync that couldn't be paged sends nothing. */
+    private fun push(sync: MessageSync): Boolean {
         val pages = runCatching { messageSyncPages(sync.toByteArray()) }.getOrDefault(emptyList())
         for (p in pages) session.send(Payload.newBuilder().setMessageSync(MessageSync.parseFrom(p)).build())
+        return pages.isNotEmpty()
     }
 
     // Last: it hands out the receiver and observer declared above
