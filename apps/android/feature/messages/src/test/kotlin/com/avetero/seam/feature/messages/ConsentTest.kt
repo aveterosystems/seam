@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+package com.avetero.seam.feature.messages
+
+import com.avetero.seam.protocol.v1.MessageRead
+import com.avetero.seam.protocol.v1.MessageRequest
+import com.avetero.seam.protocol.v1.MessageSend
+import com.avetero.seam.protocol.v1.Payload
+import com.avetero.seam.protocol.v1.PictureRequest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ConsentTest {
+    private val saved = ArrayList<Pair<Boolean, String>>()
+    private var asks = 0
+    private val consent = Consent(allowed = false, ask = "", save = { a, w -> saved += a to w }, newAsk = { "ask-${asks + 1}" })
+
+    private val askAll = Payload.newBuilder().setMessageRequest(MessageRequest.getDefaultInstance()).build()
+    private val everything = listOf(
+        askAll,
+        Payload.newBuilder().setMessageRequest(MessageRequest.newBuilder().setThreadId("sms:1")).build(),
+        Payload.newBuilder().setMessageSend(MessageSend.newBuilder().setClientId("c").setText("Hi").addAddresses("+447700900123")).build(),
+        Payload.newBuilder().setMessageRead(MessageRead.newBuilder().setThreadId("sms:1").setThrough(1)).build(),
+        Payload.newBuilder().setPictureRequest(PictureRequest.getDefaultInstance()).build(),
+    )
+
+    private val posted = ArrayList<String>()
+
+    private fun lets(p: Payload) = consent.lets(p) { asks++; posted += it }
+
+    @Test fun nothingIsActedOnBeforeAllow() {
+        for (p in everything) assertFalse(p.bodyCase.name, lets(p))
+        assertTrue("the ask for everything is held", consent.waiting.value)
+        assertFalse("asked again on the next connection", lets(askAll))
+        assertEquals("the user is asked once", 1, asks)
+        assertEquals(listOf(false to "ask-1"), saved)
+    }
+
+    @Test fun allowAnswersTheHeldAskAndEverythingWorksAfter() {
+        lets(askAll)
+        assertTrue("answer the computer with everything now", consent.allow())
+        assertTrue(consent.allowed.value)
+        assertFalse(consent.waiting.value)
+        assertEquals("the held ask was saved first", false to "ask-1", saved.first())
+        assertEquals(true to "", saved.last())
+        for (p in everything) assertTrue(p.bodyCase.name, lets(p))
+        assertEquals("asked once", 1, asks)
+    }
+
+    @Test fun allowWithNoAskWaitingAnswersNothing() {
+        assertFalse(consent.allow())
+        assertTrue(consent.allowed.value)
+    }
+
+    @Test fun forgettingTheComputerForgetsTheConsent() {
+        consent.allow()
+        consent.reset()
+        assertFalse(consent.allowed.value)
+        assertFalse(lets(askAll))
+        assertEquals(false to "", saved[1])
+    }
+
+    @Test fun theNotificationsAllowAnswersOnlyTheAskItWasPostedFor() {
+        lets(askAll)
+        val stale = posted.single()
+        // The computer is forgotten with its ask still showing, and a new one asks
+        consent.reset()
+        assertFalse("no ask waits now", consent.allow(stale))
+        assertFalse(consent.allowed.value)
+        lets(askAll)
+        assertFalse("the old ask's Allow doesn't let the new computer in", consent.allow(stale))
+        assertFalse(consent.allowed.value)
+        assertTrue(consent.waiting.value)
+        assertTrue("the new ask's own Allow does", consent.allow(posted.last()))
+        assertTrue(consent.allowed.value)
+    }
+
+    @Test fun aWaitingAskOutlivesARestart() {
+        val again = Consent(allowed = false, ask = "ask-9", save = { _, _ -> })
+        assertTrue(again.waiting.value)
+        assertTrue(again.allow("ask-9"))
+    }
+
+    @Test fun aPhoneSetUpBeforeTheUpdateCountsAsAllowed() {
+        assertTrue(Consent.initial(saved = null, setUpBefore = true))
+        assertFalse(Consent.initial(saved = null, setUpBefore = false))
+        assertFalse("a saved choice wins", Consent.initial(saved = false, setUpBefore = true))
+    }
+}

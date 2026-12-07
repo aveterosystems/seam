@@ -7,6 +7,7 @@ import android.provider.Settings
 import com.avetero.seam.feature.StatusFeature
 import com.avetero.seam.feature.clipboard.ClipboardFeature
 import com.avetero.seam.feature.messages.MessagesFeature
+import com.avetero.seam.feature.messages.PauseWatch
 import com.avetero.seam.feature.notifications.NotificationsFeature
 import com.avetero.seam.session.SessionState
 import com.avetero.seam.session.PairingOutcome
@@ -71,6 +72,16 @@ class SeamApplication : Application() {
         val notifications = NotificationsFeature(this, session)
         val messages = MessagesFeature(this, session, smsAvailable = BuildConfig.FLAVOR == "full", notifications = notifications)
         listOf(StatusFeature(this), ClipboardFeature(this, session), notifications, messages).forEach(session::register)
+        // The computer asked for conversations before the user allowed it: ask once, by its name
+        messages.onAsk = { ask ->
+            val name = when (val st = session.state.value) {
+                is SessionState.Connected -> st.macName
+                is SessionState.Idle -> st.macName
+                is SessionState.Connecting -> st.macName
+                else -> "your computer"
+            }
+            MessagesAsk.post(this, name, ask)
+        }
         session.start()
         // Checks only once paired and the user has answered the updates question (SR-17-04)
         updater = Updater(this) { session.paired }.also { it.start() }
@@ -83,15 +94,21 @@ class SeamApplication : Application() {
                 ui.edit().putLong(PAIRED_AT, _pairedAt.value!!).apply()
             }
         }
-        // Pausing drops every picture Messages kept, at the moment it starts
+        // Pausing drops every picture Messages kept, at the moment it starts. A pause seen only after
+        // it ran out still counts: no resume came to settle it (a quick resume settles its own)
         CoroutineScope(Dispatchers.Main).launch {
-            session.settings.collect { if (it.pausedUntil > System.currentTimeMillis()) messages.paused() }
+            val pauses = PauseWatch(ui.getLong(PAUSE_SETTLED, 0L)) { ui.edit().putLong(PAUSE_SETTLED, it).apply() }
+            session.settings.collect { settings ->
+                val until = settings.pausedUntil
+                if (pauses.isNew(until)) messages.paused { pauses.settled(until) }
+            }
         }
         // Forgetting the Mac forgets its last copy too (SR-11-09), and when it was paired
         CoroutineScope(Dispatchers.Main).launch {
             session.state.collect {
                 if (it != SessionState.Unpaired) return@collect
                 session.feature<ClipboardFeature>().clearFromMac()
+                MessagesAsk.cancel(this@SeamApplication) // its Allow was for the computer forgotten
                 _pairedAt.value = null
                 ui.edit().remove(PAIRED_AT).apply()
             }
@@ -100,5 +117,6 @@ class SeamApplication : Application() {
 
     private companion object {
         const val PAIRED_AT = "paired_at"
+        const val PAUSE_SETTLED = "pause_settled"
     }
 }

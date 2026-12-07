@@ -35,6 +35,7 @@ import com.avetero.seam.feature.ScanResult
 import com.avetero.seam.feature.StatusFeature
 import com.avetero.seam.feature.clipboard.ClipboardFeature
 import com.avetero.seam.feature.clipboard.CLIPBOARD_CAPABILITY
+import com.avetero.seam.feature.messages.MessagesFeature
 import com.avetero.seam.feature.notifications.NotificationsFeature
 import com.avetero.seam.feature.clipboard.AutoClipboard
 import com.avetero.seam.session.PairingQr
@@ -55,6 +56,7 @@ class MainActivity : ComponentActivity() {
         val session = app.session
         val clipboard = session.feature<ClipboardFeature>()
         val notifications = session.feature<NotificationsFeature>()
+        val messages = session.feature<MessagesFeature>()
         val status = session.feature<StatusFeature>()
         if (session.paired) ConnectionService.start(this)
         BootReceiver.dismiss(this)
@@ -94,7 +96,11 @@ class MainActivity : ComponentActivity() {
                 }
                 // The notification's Settings button opens straight there
                 var pages by remember {
-                    mutableStateOf(listOf(Page.Home) + if (intent?.getBooleanExtra(EXTRA_OPEN_SETTINGS, false) == true) listOf(Page.Settings) else emptyList())
+                    mutableStateOf(listOf(Page.Home) + when {
+                        intent?.getBooleanExtra(EXTRA_OPEN_MESSAGES, false) == true -> listOf(Page.Settings, Page.Messages)
+                        intent?.getBooleanExtra(EXTRA_OPEN_SETTINGS, false) == true -> listOf(Page.Settings)
+                        else -> emptyList()
+                    })
                 }
                 var scanning by remember { mutableStateOf(false) }
                 if (state is SessionState.Pairing) scanned = null
@@ -142,6 +148,7 @@ class MainActivity : ComponentActivity() {
                 Pages(pages, onPop = { pages = pages.dropLast(1) }) { page, back ->
                 when (page) {
                 Page.Notifications -> NotificationsScreen(notifications, onBack = back)
+                Page.Messages -> MessagesPage(messages, onBack = back)
                 Page.Settings -> SettingsScreen(
                     macName = macName,
                     clipboard = clipboardStatus,
@@ -164,6 +171,8 @@ class MainActivity : ComponentActivity() {
                     onReconnect = if (macName != null) ({ session.reconnect() }) else null,
                     reconnecting = (state as? SessionState.Connecting)?.reconnecting == true,
                     pause = look.short.takeIf { look.pausedHere },
+                    messagesLine = rememberMessagesLine(messages),
+                    onOpenMessages = { pages = pages + Page.Messages },
                 )
                 Page.Home -> SeamScreen(
                     cameraOn = cameraAllowed,
@@ -249,5 +258,6 @@ class MainActivity : ComponentActivity() {
     companion object {
         /** Opens Settings straight away (the notification's Settings button). */
         const val EXTRA_OPEN_SETTINGS = "com.avetero.seam.OPEN_SETTINGS"
+        const val EXTRA_OPEN_MESSAGES = "com.avetero.seam.OPEN_MESSAGES"
     }
 }

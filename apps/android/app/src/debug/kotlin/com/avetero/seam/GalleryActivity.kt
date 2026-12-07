@@ -62,6 +62,7 @@ class GalleryActivity : ComponentActivity() {
         val start = when (intent.getStringExtra("page")) {
             "settings" -> listOf(Page.Home, Page.Settings)
             "notifications" -> listOf(Page.Home, Page.Notifications)
+            "messages" -> listOf(Page.Home, Page.Settings, Page.Messages)
             else -> listOf(Page.Home)
         }
         setContent {
@@ -84,11 +85,17 @@ class GalleryActivity : ComponentActivity() {
                                 Pages(pages, onPop = { pages = pages.dropLast(1) }) { page, back ->
                                     when (page) {
                                         Page.Notifications -> NotificationsScreen(notifications, back)
+                                        Page.Messages -> {
+                                            var chats by remember { mutableStateOf(SAMPLE_CHATS) }
+                                            MessagesScreen(chats, SAMPLE_SMS_APP, asked = true, { id, on -> chats = chats.switched(id, on) }, onBack = back)
+                                        }
                                         Page.Settings -> SettingsScreen(
                                             "MacBook Pro", clipboard, "482913", "0.2.3 (7, full)", {}, back,
                                             app.updater, notifications, { pages = pages + Page.Notifications },
                                             ConnectionSettings(wifi = wifi, tor = tor), { w, t -> wifi = w; tor = t },
                                             pairedAt = 1_789_380_000_000L,
+                                            messagesLine = "On · texts and 3 chat apps",
+                                            onOpenMessages = { pages = pages + Page.Messages },
                                         )
                                         Page.Home -> SeamScreen(
                                             state = SessionState.Connected("MacBook Pro"), scanError = null, toConfirm = null,
@@ -114,3 +121,11 @@ class GalleryActivity : ComponentActivity() {
         }
     }
 }
+
+/** Made-up messaging apps for Messages' settings: the texting app, and one switched off. */
+internal val SAMPLE_SMS_APP = com.avetero.seam.feature.messages.ChatApp("demo.messages", "Messages")
+internal val SAMPLE_CHATS = com.avetero.seam.feature.messages.ChatApps(
+    listOf(SAMPLE_SMS_APP, com.avetero.seam.feature.messages.ChatApp("demo.signal", "Signal"),
+        com.avetero.seam.feature.messages.ChatApp("demo.telegram", "Telegram"), com.avetero.seam.feature.messages.ChatApp("demo.whatsapp", "WhatsApp")),
+    off = setOf("demo.telegram"),
+)

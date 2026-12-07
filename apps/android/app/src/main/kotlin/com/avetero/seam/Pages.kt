@@ -68,7 +68,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /** The app's screens above Home. Pairing and set-up aren't here: the session's state decides those. */
-enum class Page { Home, Settings, Notifications }
+enum class Page { Home, Settings, Notifications, Messages }
 
 /**
  * The page stack, moving as the prototype's views do. Forward: the new page slides in from 30%

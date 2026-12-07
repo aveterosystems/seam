@@ -69,7 +69,7 @@ class ChatLogTest {
     @Test fun aReplyFromHereIsNotDoubledByTheAppsEcho() {
         val log = ChatLog()
         val id = log.add(event(hi)).single()
-        log.sent(id, "c-1", "See you there", at = 5_000, ok = true)
+        log.sent(id, "c-1", "See you there", at = 5_000, status = SendStatus.SEND_STATUS_SENT)
         log.add(event(hi, ChatMessage("", "See you there", 5_400)))
         val t = log.thread(id, 0)!!
         assertEquals(2, t.messagesCount)
@@ -129,7 +129,7 @@ class ChatLogTest {
     @Test fun aFailedReplyDoesntHideTheSameTextSentFromThePhone() {
         val log = ChatLog()
         val id = log.add(event(hi)).single()
-        log.sent(id, "c-1", "See you there", at = 5_000, ok = false)
+        log.sent(id, "c-1", "See you there", at = 5_000, status = SendStatus.SEND_STATUS_FAILED)
         log.add(event(hi, ChatMessage("", "See you there", 5_400)))
         val t = log.thread(id, 0)!!
         assertEquals(listOf("", "c-1", ""), t.messagesList.map { it.clientId })
@@ -139,8 +139,8 @@ class ChatLogTest {
     @Test fun aRetryReplacesTheAttemptBeforeIt() {
         val log = ChatLog()
         val id = log.add(event(hi)).single()
-        log.sent(id, "c-1", "See you there", at = 5_000, ok = false)
-        log.sent(id, "c-1", "See you there", at = 6_000, ok = true)
+        log.sent(id, "c-1", "See you there", at = 5_000, status = SendStatus.SEND_STATUS_FAILED)
+        log.sent(id, "c-1", "See you there", at = 6_000, status = SendStatus.SEND_STATUS_SENT)
         val t = log.thread(id, 0)!!
         assertEquals(2, t.messagesCount)
         assertEquals(SendStatus.SEND_STATUS_SENT, t.messagesList.last().status)
@@ -149,7 +149,7 @@ class ChatLogTest {
     @Test fun anEchoHidesOnlyTheReplyItEchoesNotTheSameWordsTypedLater() {
         val log = ChatLog()
         val id = log.add(event(hi)).single()
-        log.sent(id, "c-1", "OK", at = 5_000, ok = true)
+        log.sent(id, "c-1", "OK", at = 5_000, status = SendStatus.SEND_STATUS_SENT)
         log.add(event(hi, ChatMessage("", "OK", 5_400)))
         log.add(event(hi, ChatMessage("", "OK", 5_400), ChatMessage("", "OK", 7_000)))
         assertEquals("the reply from here, then the one typed on the phone", listOf("", "c-1", ""), log.thread(id, 0)!!.messagesList.map { it.clientId })

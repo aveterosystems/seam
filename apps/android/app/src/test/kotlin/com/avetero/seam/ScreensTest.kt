@@ -14,7 +14,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -30,6 +32,7 @@ import com.avetero.seam.session.ConnectionSettings
 import com.avetero.seam.session.PairingQr
 import com.avetero.seam.session.SessionState
 import com.github.takahirom.roborazzi.captureScreenRoboImage
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.BeforeClass
@@ -155,6 +158,7 @@ class ScreensTest(private val dark: Boolean) {
     private fun settings() = SettingsScreen(
         "MacBook Pro", ClipboardStatus.Automatic, "482913", "0.2.3 (7, full)", {}, {},
         notifications = notifications, connection = ConnectionSettings(), pairedAt = 1_789_380_000_000L,
+        messagesLine = "On · texts and 3 chat apps",
     )
 
     @Test fun homeWifi() {
@@ -195,6 +199,37 @@ class ScreensTest(private val dark: Boolean) {
     @Test fun forgetDialog() {
         show { settings() }
         open(rule.onNodeWithText("Forget"), "forget")
+    }
+
+    private val chats = com.avetero.seam.feature.messages.ChatApps(
+        listOf("demo.messages" to "Messages", "demo.signal" to "Signal", "demo.telegram" to "Telegram", "demo.whatsapp" to "WhatsApp")
+            .map { (id, n) -> com.avetero.seam.feature.messages.ChatApp(id, n) },
+        off = setOf("demo.telegram"),
+    )
+    private val textingApp = com.avetero.seam.feature.messages.ChatApp("demo.messages", "Messages")
+
+    @Test fun messages() { show { MessagesScreen(chats, textingApp, asked = true, { _, _ -> }) {} }; shot("messages") }
+
+    @Test fun messagesNoAccess() { access(false); show { MessagesScreen(chats, textingApp, asked = true, { _, _ -> }) {} }; shot("messages-no-access") }
+
+    @Test fun messagesEmpty() {
+        show { MessagesScreen(com.avetero.seam.feature.messages.ChatApps(), null, asked = true, { _, _ -> }) {} }
+        shot("messages-empty")
+    }
+
+    @Test fun messagesNotSetUp() {
+        show { MessagesScreen(com.avetero.seam.feature.messages.ChatApps(), null, asked = false, { _, _ -> }) {} }
+        shot("messages-not-set-up")
+    }
+
+    @Test fun messagesWaitingForAllow() {
+        var allowed = false
+        show { MessagesScreen(com.avetero.seam.feature.messages.ChatApps(), null, asked = false, { _, _ -> }, waiting = true, onAllow = { allowed = true }) {} }
+        rule.onNodeWithText("Off · waiting for you to allow it").assertExists()
+        shot("messages-waiting")
+        // The full build's texts row has its own Allow (for SMS access): this is the one in Show on your computer
+        rule.onNode(hasText("Allow") and hasAnyAncestor(hasText("Show on your computer"))).performClick()
+        assertTrue(allowed)
     }
 
     @Test fun notificationsList() { show { NotificationsScreen(notifications) {} }; shot("notifications") }

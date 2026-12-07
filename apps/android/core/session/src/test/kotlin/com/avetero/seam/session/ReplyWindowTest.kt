@@ -22,10 +22,11 @@ class ReplyWindowTest {
         at: Long = now - 1_000,
         answers: Boolean = false,
         updatedAt: Long = 0,
+        group: Boolean = false,
     ) =
         Payload.newBuilder().setMessageSync(
             MessageSync.newBuilder().setFull(full).addThreads(
-                MessageThread.newBuilder().setReply(reply).setUpdatedAt(updatedAt).addMessages(TextMessage.newBuilder().setOutgoing(outgoing).setAt(at)),
+                MessageThread.newBuilder().setGroup(group).setReply(reply).setUpdatedAt(updatedAt).addMessages(TextMessage.newBuilder().setOutgoing(outgoing).setAt(at)),
             ).apply { if (answers) setAnswers(MessageRequest.newBuilder().setThreadId("sms:1")) },
         ).build()
 
@@ -49,6 +50,10 @@ class ReplyWindowTest {
             window(sync(ReplyKind.REPLY_KIND_SMS, outgoing = false, at = now - 30_000, updatedAt = now - 1_000)))
         assertEquals("the conversation's newest text still opens it", Wakefulness.REPLY_WINDOW_MS,
             window(sync(ReplyKind.REPLY_KIND_SMS, outgoing = false, at = now - 1_000, updatedAt = now - 1_000)))
+    }
+
+    @Test fun aGroupChatOpensNoReplyWindowEvenIfItCanBeAnswered() {
+        assertEquals(Wakefulness.IDLE_MS, window(sync(ReplyKind.REPLY_KIND_NOTIFICATION, outgoing = false, group = true)))
     }
 
     @Test fun theMiddleOfAnAnswerSplitIntoPiecesOpensNoReplyWindow() {

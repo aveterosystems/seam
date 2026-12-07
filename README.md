@@ -43,9 +43,9 @@ Your phone's charge sits right on your desktop, so you know when it needs a char
 
 ### 💬 Texts on your computer
 
-Read and reply to your texts from your phone's number, in a full Messages window. Your SMS conversations come from the phone itself, and chats from apps like Google Messages (RCS), WhatsApp and Signal come from their notifications, for the apps you've turned on. A reply goes out from the phone at once while it's connected; one written while the phone is asleep or out of reach says it's waiting, and never leaves more than an hour late.
+Read and reply to your texts from your phone's number, in a full Messages window. Turning on Messages covers SMS, MMS, RCS and chat apps: your SMS and MMS conversations come from the phone itself, and chats from apps like Google Messages (RCS), WhatsApp and Signal come from their notifications. You don't need Computer notifications on for that. A reply goes out from the phone at once while it's connected; one written while the phone is asleep or out of reach says it's waiting, and never leaves more than an hour late.
 
-RCS chats aren't in the phone's SMS store, so they reach your computer only through their notifications, and only when that app is set to On in Seam's chat settings. RCS messages you send from the phone itself don't show.
+On Android, RCS and chat apps need Seam to have notification access, since their chats aren't in the phone's SMS store; Messages' settings on the phone ask for it. The first time your computer asks, your phone asks you to allow it, and nothing is shared until you do. Every messaging app is on to start with (except any you set to Sender only in Computer notifications), and each can be switched off in Messages' settings, which takes its chats off your computer. Pausing Computer notifications, or its Quiet while unlocked, doesn't stop chats in Messages; only pausing Seam does. RCS messages you send from the phone itself don't show.
 
 Conversations are never saved on your computer: they come from the phone each time Seam starts. Chats are kept only in the phone's memory, so after the phone restarts they begin again from the next notification. Only a reply still waiting for the phone is kept, encrypted, until it goes or its hour is up, then removed from disk.
 

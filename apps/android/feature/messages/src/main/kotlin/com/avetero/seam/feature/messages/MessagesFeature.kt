@@ -35,7 +35,10 @@ import com.avetero.seam.protocol.v1.Payload
 import com.avetero.seam.protocol.v1.SendStatus
 import com.avetero.seam.session.Feature
 import com.avetero.seam.session.SessionApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import java.util.Locale
+import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -70,6 +73,13 @@ class MessagesFeature(
      */
     private val prefs = app.getSharedPreferences("messages", Context.MODE_PRIVATE)
     private val limits = messageLimits()
+    private val appSwitches = ChatAppsStore(app) { notifications.prefs.value }
+    private val askedState = MutableStateFlow(prefs.getBoolean(ASKED, false))
+    private val consent = Consent(
+        Consent.initial(if (prefs.contains(ALLOWED)) prefs.getBoolean(ALLOWED, false) else null, setUpBefore = prefs.getBoolean(ASKED, false)),
+        prefs.getString(ASK, null).orEmpty(),
+        save = { allowed, ask -> prefs.edit().putBoolean(ALLOWED, allowed).putString(ASK, ask).apply() },
+    )
     /** Texts from the computer, by client id, until they're well settled. */
     private val sent = object : LinkedHashMap<String, SentText>() {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, SentText>) = size > MAX_SENT
@@ -79,9 +89,10 @@ class MessagesFeature(
         onMain = { f -> main.post { f() } },
         onWorker = { f -> worker.execute { f() } },
         reply = { key, appName, text, isFor ->
-            notifications.replyTo(key, text) { sbn -> isFor(runCatching { ChatReader.read(sbn, appName, canReply = true) }.getOrNull()) }
+            notifications.replyTo(key, text) { sbn -> takes(sbn) && isFor(runCatching { ChatReader.read(sbn, appName, canReply = true) }.getOrNull()) }
         },
-        changed = { changed(chats.thread(it, readThrough(it), notifications::sharesChats)) },
+        textTo = ::textTo,
+        changed = { changed(chatThread(it)) },
         max = MAX_SENT,
     )
     /** Read marks: an SMS thread's on disk, a chat's (its id can hold a name) in memory only. */
@@ -94,19 +105,26 @@ class MessagesFeature(
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, Pair<Long, String>>) = size > MAX_SENT
     }
     private val names = HashMap<String, String?>()
+    // A full sync owed after a pause is kept until one has gone: Seam can stop before then
+    private val held = Held(prefs.getBoolean(FULL_DUE, false)) { prefs.edit().putBoolean(FULL_DUE, true).apply() }
+    private val pauses = Pauses(held, { session.pausedNow() }, ::dropPictures, ::catchUp)
     /** Each SMS conversation's newest date, count and read state, as last sent; null until read from [prefs]. */
     private var signatures: Map<Long, String>? = null
     private var observing = false
 
     override fun receive(payload: Payload, fromPeer: String) {
+        worker.execute { if (consent.lets(payload) { ask -> main.post { onAsk?.invoke(ask) } }) act(payload) }
+    }
+
+    private fun act(payload: Payload) {
         when (payload.bodyCase) {
             // Paused: answered by nothing, so no MMS picture is read for it, nor a preview kept
-            Payload.BodyCase.MESSAGE_REQUEST -> payload.messageRequest.let { worker.execute { if (!pausedNow()) request(it) } }
-            Payload.BodyCase.MESSAGE_SEND -> payload.messageSend.let { worker.execute { send(it) } }
-            Payload.BodyCase.MESSAGE_READ -> payload.messageRead.let { worker.execute { read(it) } }
+            Payload.BodyCase.MESSAGE_REQUEST -> if (!pausedNow()) request(payload.messageRequest)
+            Payload.BodyCase.MESSAGE_SEND -> send(payload.messageSend)
+            Payload.BodyCase.MESSAGE_READ -> read(payload.messageRead)
             // Paused: no picture is read or kept, and an ask goes unanswered
-            Payload.BodyCase.PICTURE_REQUEST -> payload.pictureRequest.let { worker.execute { if (!pausedNow()) pictures.request(it, notifications::sharesChats) } }
-            Payload.BodyCase.PICTURE_PIECE -> payload.picturePiece.toByteArray().let { worker.execute { if (!pausedNow()) piece(it) } }
+            Payload.BodyCase.PICTURE_REQUEST -> if (!pausedNow()) pictures.request(payload.pictureRequest, ::chatsOn)
+            Payload.BodyCase.PICTURE_PIECE -> if (!pausedNow()) piece(payload.picturePiece.toByteArray())
             else -> Unit
         }
     }
@@ -116,12 +134,33 @@ class MessagesFeature(
      * but moved nothing since, so they're looked for now rather than at the next text.
      */
     override fun onConnected(session: SessionApi) {
-        worker.execute { storeChanged() }
+        worker.execute { catchUp() }
     }
 
-    /** Resumed with the computer still connected: the same look, since [onConnected] won't come again. */
+    /**
+     * Resumed with the computer still connected: the same look, since [onConnected] won't come again.
+     * The session only calls this after a pause, so the pause is settled here (pictures dropped, a full
+     * sync due), in order on the worker, rather than trusting [paused] to have come first: its settings
+     * collector can run late, or miss a pause and resume close together altogether.
+     */
     override fun onResumed(session: SessionApi) {
-        worker.execute { storeChanged() }
+        worker.execute { pauses.resumed() }
+    }
+
+    /**
+     * After a pause, everything again (if a full sync ever went, so the user allowed it): what was sent
+     * just before the pause may never have left. So too an Allow given while paused, which the computer's
+     * ask still waits on. Otherwise only what's held.
+     */
+    private fun catchUp() {
+        val full = Pauses.fullNow(
+            paused = session.pausedNow(),
+            answerOwed = prefs.getBoolean(ANSWER_OWED, false),
+            shared = prefs.getInt(SHARED, -1) >= 0,
+            held = held,
+        )
+        if (full) full() else flushHeld()
+        storeChanged()
     }
 
     override fun reset() {
@@ -131,16 +170,22 @@ class MessagesFeature(
             sent.clear()
             moved.clear()
             replies.clear()
+            held.clear()
             reads.clear()
             names.clear()
             signatures = emptyMap()
             prefs.edit().clear().apply()
+            consent.reset()
+            askedState.value = false
         }
     }
 
-    /** Seam was paused on the phone: every picture kept here goes. */
-    fun paused() {
-        worker.execute { dropPictures() }
+    /** Seam was paused on the phone: every picture kept here goes, and what was just sent may not have. [settled] follows, on the worker. */
+    fun paused(settled: () -> Unit = {}) {
+        worker.execute {
+            pauses.paused()
+            settled() // only once it's done, so a pause Seam stopped in the middle of is settled next time
+        }
     }
 
     /** Paused now, and nothing of a picture kept from before it. */
@@ -159,30 +204,92 @@ class MessagesFeature(
 
     // MARK: Chats
 
+    /** For Messages' settings: the messaging apps seen so far, and which are switched off. */
+    val apps: StateFlow<ChatApps> = appSwitches.state
+
+    /** The computer has asked for conversations: Messages is set up. */
+    val asked: StateFlow<Boolean> = askedState
+
+    /** The user allowed Messages on this phone: until then nothing is read, kept or sent. */
+    val allowed: StateFlow<Boolean> get() = consent.allowed
+
+    /** The computer asked for conversations and waits for the user to allow it. */
+    val waitingForAllow: StateFlow<Boolean> get() = consent.waiting
+
+    /** The computer asked before the user allowed it: the app asks the user (its notification), for this ask's id. Main thread. */
+    @Volatile var onAsk: ((ask: String) -> Unit)? = null
+
+    /**
+     * The user allowed Messages (in its settings, or with no [ask]), or answered the notification for
+     * [ask], which counts only while that ask still waits: the computer's held ask is answered with everything. Any thread.
+     */
+    fun allow(ask: String? = null) {
+        worker.execute {
+            if (!consent.allow(ask)) return@execute
+            // Paused, the answer waits for the resume, and is owed even if Seam stops before then
+            if (session.pausedNow()) prefs.edit().putBoolean(ANSWER_OWED, true).apply() else full()
+        }
+    }
+
+    /** The default texting app, which carries RCS; null if there's none. */
+    fun defaultSmsApp(): String? = Telephony.Sms.getDefaultSmsPackage(app)
+
+    /**
+     * Switches one app's chats on or off in Messages. Off, what was kept of its chats and pictures
+     * goes at once, and the computer drops its conversations. Main thread.
+     */
+    fun setApp(id: String, on: Boolean) {
+        appSwitches.update { it.switched(id, on) }
+        if (!on) worker.execute {
+            // Held until it can go: paused, a removal would be dropped and the chats stay on the computer
+            held.removed(chats.drop(id))
+            pictures.cache.drop(id)
+            flushHeld()
+        }
+    }
+
+    /** Messages' own rules for a conversation's notification; Computer notifications' settings play no part. */
+    private fun takes(sbn: StatusBarNotification) =
+        ChatApps.takes(sbn, app.packageName, asked = prefs.getBoolean(ASKED, false), paused = session.pausedNow(), apps = appSwitches.state.value)
+
+    private fun chatsOn(appId: String) = appSwitches.state.value.on(appId)
+
+    private fun chatThread(id: String) = chats.thread(id, readThrough(id), ::chatsOn, textsFrom())
+
+    /** The app whose chats may be answered by text: the default texting app, while this phone may send texts. */
+    private fun textsFrom(): String? = defaultSmsApp()?.takeIf { source().canSendSms }
+
     override fun posted(sbn: StatusBarNotification, appName: String, canReply: Boolean) {
+        // Listed in Messages' settings even before it's set up; never Seam's own, nor while paused
+        if (sbn.packageName != app.packageName && !session.pausedNow()) appSwitches.update { it.seen(sbn.packageName, appName) }
         // Paused means nothing is captured, not even kept here to send later
-        if (session.pausedNow()) return
-        val event = runCatching { ChatReader.read(sbn, appName, canReply) }.getOrNull() ?: return
+        if (!takes(sbn)) return
+        val read = runCatching { ChatReader.read(sbn, appName, canReply, ::e164) }.getOrNull() ?: return
+        val defaultSms = defaultSmsApp()
         worker.execute {
             // Paused since it was posted: nothing is read or kept
             if (pausedNow()) return@execute
+            // Only the default texting app's one-to-one chat with a known SMS contact takes a text: never another app's
+            val number = if (ChatApps.textable(read.appId, read.number, read.group, defaultSms, ::hasSmsThread)) read.number else ""
             // Read once, now: the app's grant to its pictures can go with the notification
-            val event = ChatPictures.load(app, event)
+            val event = ChatPictures.load(app, read.copy(number = number))
             for (m in event.messages) m.picture?.let { pictures.cache.put(it.id, it.full, it.mime, event.appId) }
             // The default SMS app repeats texts Seam already reads from the store: those stay SMS
             // (from the same party: someone else's SMS saying the same never hides an RCS message)
             val smsApp = source().sms && event.appId == Telephony.Sms.getDefaultSmsPackage(app)
             val canName = granted(Manifest.permission.READ_CONTACTS)
-            val ids = chats.add(event) { m ->
+            // Only its number changed: how it can be replied to, which waits like a gone notification (rule 8)
+            val ids = chats.add(event, quiet = held::changed) { m ->
                 smsApp && store.partiesOf(m.text, m.at, m.outgoing).any { Threads.sameParty(it, if (m.outgoing) event.title else m.from, canName, ::name, ::e164) }
             }
             // Its own, and any that can no longer reply through this notification
-            changed(ids.mapNotNull { chats.thread(it, readThrough(it), notifications::sharesChats) })
+            changed(ids.mapNotNull(::chatThread))
         }
     }
 
     override fun removed(key: String) {
-        worker.execute { chats.removed(key)?.let { changed(chats.thread(it, readThrough(it), notifications::sharesChats)) } }
+        // Only its reply kind changed: never worth a connection (rule 8), so it waits for the next sync or connection
+        worker.execute { chats.removed(key)?.let(held::changed) }
     }
 
     // MARK: Requests
@@ -200,8 +307,8 @@ class MessagesFeature(
                 }
             }
         } else {
-            // An app turned Off or Sender only since gives nothing more, even what was kept
-            chats.thread(r.threadId, readThrough(r.threadId), notifications::sharesChats)
+            // An app switched off in Messages since gives nothing more
+            chatThread(r.threadId)
         }
         push(MessageSync.newBuilder().apply { thread?.let { addThreads(it) } }.setAnswers(r).build())
     }
@@ -209,9 +316,11 @@ class MessagesFeature(
     /** Everything, for a computer that asked: the newest SMS conversations and the chats, newest first. */
     private fun full() {
         prefs.edit().putBoolean(ASKED, true).apply()
+        askedState.value = true
         val source = source()
         prefs.edit().putInt(SHARED, Threads.shareBits(source)).apply()
         names.clear()
+        held.clear() // everything goes now, and what's left out the computer drops
         // Signatures first: a text that lands between the two reads is then in the threads, or a change
         // storeChanged finds, never neither
         if (source.sms) keep(store.signatures(limits.threadsPerSync.toInt()))
@@ -220,7 +329,9 @@ class MessagesFeature(
         // those resend shows, never one place may still move (it would show in both)
         val unplaced = Threads.unplaced(sent.values, System.currentTimeMillis(), source.sms)
             .map { (id, texts) -> smsThread(StoredThread(id, texts.map { it.address }.distinct(), emptyList(), false)) }
-        push(Threads.full(stored.map(::smsThread) + unplaced, chats.threads(::readThrough, notifications::sharesChats), more, source))
+        val sent = push(Threads.full(stored.map(::smsThread) + unplaced, chats.threads(::readThrough, ::chatsOn, textsFrom()), more, source))
+        // Only now is nothing owed: had Seam stopped before, or the sync not gone, the next catch-up sends everything
+        if (sent) prefs.edit().remove(ANSWER_OWED).remove(FULL_DUE).apply() else held.fullFailed()
     }
 
     /** The SMS store changed: what's new goes to the computer as a change. */
@@ -246,6 +357,11 @@ class MessagesFeature(
     private fun changed(threads: List<MessageThread>) {
         if (threads.isEmpty() || !prefs.getBoolean(ASKED, false)) return
         push(MessageSync.newBuilder().addAllThreads(threads).build())
+        flushHeld() // on the connection this one makes
+    }
+
+    private fun flushHeld() {
+        if (prefs.getBoolean(ASKED, false)) held.flush(session.pausedNow(), chats::has, ::chatThread, ::push)
     }
 
     /** The signatures last sent: kept across restarts, so a change while Seam wasn't running is still found. */
@@ -328,6 +444,25 @@ class MessagesFeature(
         val country = listOfNotNull(tm?.simCountryIso, tm?.networkCountryIso).firstOrNull { it.isNotBlank() } ?: return null
         return runCatching { PhoneNumberUtils.formatNumberToE164(number, country.uppercase(Locale.ROOT)) }.getOrNull()
     }
+
+    /**
+     * A reply to the default SMS app's chat whose notification is gone: sent as a text to the number
+     * the notification named. Only while that app is still the default and this build may send texts.
+     * It goes into the phone's own SMS store, so the computer sees it there too.
+     */
+    private fun textTo(threadId: String, number: String, text: String): String? {
+        val appId = Threads.chatApp(threadId) ?: return null
+        // group: false, as ChatLog gives a group no number to text
+        if (!ChatApps.mayText(appId, number, group = false, defaultSmsApp(), chatsOn(appId), source().canSendSms, ::hasSmsThread)) return null
+        // A new text to that number: the same thread, placement and Not sent rules as one from the computer
+        val clientId = "reply:${UUID.randomUUID()}"
+        send(MessageSend.newBuilder().setClientId(clientId).setText(text).addAddresses(number).build())
+        return clientId.takeIf { sent[it].let { s -> s != null && s.status != SendStatus.SEND_STATUS_FAILED } }
+    }
+
+    /** The phone already has a one-to-one SMS conversation with [number]. Worker thread. */
+    private fun hasSmsThread(number: String): Boolean =
+        source().sms && runCatching { store.threadWith(number, ::e164) }.onFailure { logFailure("thread", it) }.getOrNull() != null
 
     /** The exception's kind only: never a number or a word of the text. */
     private fun logFailure(what: String, e: Throwable) {
@@ -414,6 +549,8 @@ class MessagesFeature(
         // Delivered and Failed are final; a late Sent never undoes Delivered
         if (s.status == SendStatus.SEND_STATUS_DELIVERED || s.status == SendStatus.SEND_STATUS_FAILED) return
         sent[clientId] = s.copy(status = status)
+        // A chat's reply sent as a text: the chat shows how it went too
+        replies.status(clientId, status)
         resend(s.threadId)
     }
 
@@ -481,9 +618,11 @@ class MessagesFeature(
 
     private val settle = Runnable { worker.execute { storeChanged() } }
 
-    private fun push(sync: MessageSync) {
+    /** Whether anything went to the session: a sync that couldn't be paged sends nothing. */
+    private fun push(sync: MessageSync): Boolean {
         val pages = runCatching { messageSyncPages(sync.toByteArray()) }.getOrDefault(emptyList())
         for (p in pages) session.send(Payload.newBuilder().setMessageSync(MessageSync.parseFrom(p)).build())
+        return pages.isNotEmpty()
     }
 
     // Last: it hands out the receiver and observer declared above
@@ -514,6 +653,10 @@ class MessagesFeature(
         const val CODE = "request_code"
         const val PARTS = "parts"
         const val ASKED = "asked"
+        const val ALLOWED = "allowed"
+        const val ASK = "ask"
+        const val ANSWER_OWED = "answer_owed"
+        const val FULL_DUE = "full_due"
         const val READ = "read:"
         const val SIGNATURES = "signatures"
         const val SHARED = "shared"

@@ -227,6 +227,10 @@ object Threads {
     /** An MMS's message id ("m<id>") as its store id. */
     fun mmsId(messageId: String): Long? = messageId.removePrefix("m").takeIf { messageId.startsWith("m") }?.toLongOrNull()
 
+    /** A chat's app, from its id ("app:<package>:<conversation>"; a package has no colon). */
+    fun chatApp(threadId: String): String? =
+        threadId.removePrefix("app:").substringBefore(':', "").takeIf { threadId.startsWith("app:") && it.isNotEmpty() }
+
     /** The send's thread id as a number, or null when it isn't an SMS thread. */
     fun smsId(threadId: String): Long? = threadId.removePrefix("sms:").takeIf { threadId.startsWith("sms:") }?.toLongOrNull()
 

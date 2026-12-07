@@ -107,6 +107,7 @@ internal class Wakefulness(
          * A text that arrived in the last [FRESH_MS] the computer can answer: the reply goes at once,
          * not when the phone next wakes. Not for an answer to the computer's ask (older messages, or
          * everything), nor a change to an old text (read on the phone, a status): nothing new to answer.
+         * Nor a group's: with every app's chats here, a busy group would keep the phone connected.
          */
         fun windowFor(payload: Payload, now: Long): Long = when {
             payload.hasNotification() && payload.notification.canReply -> REPLY_WINDOW_MS
@@ -115,7 +116,7 @@ internal class Wakefulness(
                     val last = t.messagesList.lastOrNull()
                     // Not from the future either (a clock put back): only a text from the last two minutes, and
                     // the conversation's newest (a page of older ones, even recent, is an answer, not a new text)
-                    t.reply != ReplyKind.REPLY_KIND_UNSPECIFIED && last != null && !last.outgoing && last.at <= now &&
+                    !t.group && t.reply != ReplyKind.REPLY_KIND_UNSPECIFIED && last != null && !last.outgoing && last.at <= now &&
                         now - last.at < FRESH_MS && last.at >= t.updatedAt
                 } -> REPLY_WINDOW_MS
             else -> IDLE_MS

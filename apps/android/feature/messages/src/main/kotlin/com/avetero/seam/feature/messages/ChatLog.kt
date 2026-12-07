@@ -19,6 +19,11 @@ data class ChatMessage(
     val pictureMime: String = "",
     /** The picture read from it, made ready to travel. */
     val picture: Picture? = null,
+    /**
+     * Who sent it, for telling people apart: "" for the owner, else the sender's key or contact link
+     * when the app gives one (a renamed contact stays one person, two with one name stay two), else [from].
+     */
+    val who: String = from,
 ) {
     val outgoing get() = from.isEmpty()
 
@@ -26,7 +31,7 @@ data class ChatMessage(
     val id get() = "n:$at:${Integer.toHexString((from + "\u0000" + text).hashCode())}"
 }
 
-/** A chat app's notification, read down to its conversation (by an app that's On in Seam's settings). */
+/** A chat app's notification, read down to its conversation (from an app switched on in Messages' settings). */
 data class ChatEvent(
     val appId: String,
     val appName: String,
@@ -40,6 +45,11 @@ data class ChatEvent(
     val messages: List<ChatMessage>,
     /** The notification's own big picture (a Bitmap or an Icon), for its newest incoming message. */
     val bigPicture: Any? = null,
+    /**
+     * The other person's phone number, as the notification names them (one-to-one only): set only
+     * for the default SMS app's chats, so a reply can go as a text once the notification is gone.
+     */
+    val number: String = "",
 ) {
     /** The conversation's id on the computer: one app's, one conversation's. */
     val threadId get() = "app:$appId:$conversation"
@@ -54,6 +64,9 @@ class ChatLog(private val maxThreads: Int = 50, private val maxMessages: Int = 2
     private class Chat(var meta: ChatEvent, val messages: MutableList<TextMessage> = ArrayList()) {
         /** Each reply from here and the app's echo of it: one echo each, so the same words typed on the phone later still show. */
         val echoes = HashMap<String, String>()
+        /** Everyone who has written in it ([ChatMessage.who]), and every number it was named by. */
+        val senders = HashSet<String>()
+        val numbers = HashSet<String>()
     }
 
     private val chats = LinkedHashMap<String, Chat>()
@@ -62,8 +75,9 @@ class ChatLog(private val maxThreads: Int = 50, private val maxMessages: Int = 2
      * Takes a notification's messages, merging by id. [inSms] says a message is already in the SMS
      * store (the default SMS app posting a text Seam reads anyway): those are skipped. Returns the
      * ids of the threads that changed: this one, and any that can no longer reply through its notification.
+     * A change to only how it can be replied to (its number) goes to [quiet] instead: not worth a connection.
      */
-    fun add(e: ChatEvent, inSms: (ChatMessage) -> Boolean = { false }): List<String> {
+    fun add(e: ChatEvent, quiet: (String) -> Unit = {}, inSms: (ChatMessage) -> Boolean = { false }): List<String> {
         val id = e.threadId
         // An app that reuses one notification for several conversations: its reply now answers this
         // one, so no other conversation may reply through it, and the computer hears so
@@ -72,10 +86,20 @@ class ChatLog(private val maxThreads: Int = 50, private val maxMessages: Int = 2
         val fresh = e.messages.filter { (it.text.isNotBlank() || it.attachment.isNotEmpty() || it.picture != null) && !inSms(it) }
         val chat = chats[id]
         if (chat == null && fresh.isEmpty()) return revoked
-        // Only how to reply: its messages (and their pictures) live in [Chat.messages], where pausing drops them
-        val meta = e.copy(messages = emptyList(), bigPicture = null)
+        // A group once is a group for good: an app that drops its flag, or two people in all it showed, say so
+        val group = e.group || chat?.meta?.group == true ||
+            ChatReader.isGroup(false, null, chat?.senders.orEmpty().toList() + fresh.map { it.who })
+        // Named by two numbers (an app reusing one notification for two people with one name): no number is
+        // its for sure, so it's never texted again
+        val numbers = (chat?.numbers.orEmpty() + e.number).filter { it.isNotEmpty() }.toSet()
+        // Only how to reply: its messages (and their pictures) live in [Chat.messages], where pausing drops them.
+        // A group has no number to text
+        val meta = e.copy(messages = emptyList(), bigPicture = null, group = group, number = if (group || numbers.size > 1) "" else e.number)
         val c = chat ?: Chat(meta).also { chats[id] = it }
-        var changed = chat == null || c.meta.canReply != e.canReply || c.meta.key != e.key || c.meta.title != e.title
+        c.senders += fresh.map { it.who }
+        c.numbers += numbers
+        var changed = chat == null || c.meta.canReply != e.canReply || c.meta.key != e.key || c.meta.title != e.title || c.meta.group != group
+        val numberChanged = c.meta.number != meta.number
         c.meta = meta
         for (m in fresh) {
             val mid = m.id
@@ -110,21 +134,23 @@ class ChatLog(private val maxThreads: Int = 50, private val maxMessages: Int = 2
                 .build()
             changed = true
         }
-        c.messages.sortWith(compareBy({ it.at }, { it.id }))
+        c.messages.sortWith(ORDER)
         trim(c)
         // The most recent stay: re-inserting moves it to the end
         chats.remove(id)
         chats[id] = c
         while (chats.size > maxThreads) chats.remove(chats.keys.first())
+        if (!changed && numberChanged) quiet(id)
         return if (changed) listOf(id) + revoked else revoked
     }
 
-    /** A reply sent from the computer through the notification, as it went: a retry replaces the attempt before it. */
-    fun sent(threadId: String, clientId: String, text: String, at: Long, ok: Boolean) {
+    /** A reply from the computer, as it went (or, sent as a text, as it now stands): a retry replaces the attempt before it. */
+    fun sent(threadId: String, clientId: String, text: String, at: Long, status: SendStatus) {
         val c = chats[threadId] ?: return
         c.messages.removeAll { it.id == "c:$clientId" }
         c.messages += TextMessage.newBuilder().setId("c:$clientId").setText(text).setAt(at).setOutgoing(true).setClientId(clientId)
-            .setStatus(if (ok) SendStatus.SEND_STATUS_SENT else SendStatus.SEND_STATUS_FAILED).build()
+            .setStatus(status).build()
+        c.messages.sortWith(ORDER) // a reply settled after a newer message still sits at its own time
         trim(c)
     }
 
@@ -149,8 +175,19 @@ class ChatLog(private val maxThreads: Int = 50, private val maxMessages: Int = 2
 
     fun has(threadId: String) = threadId in chats
 
-    /** Null for an app that [shares] no longer allows (turned Off or Sender only since): what was kept stays here. */
-    fun thread(id: String, readThrough: Long, shares: (String) -> Boolean = { true }): MessageThread? {
+    /** The number a reply may go to as a text, once its notification is gone (the default SMS app's one-to-one chats). */
+    fun textTarget(threadId: String): String? = chats[threadId]?.meta?.takeIf { !it.group }?.number?.takeIf { it.isNotEmpty() }
+
+    /** An app switched off in Messages: its chats go, and their ids are returned for the computer to drop. */
+    fun drop(appId: String): List<String> =
+        chats.filterValues { it.meta.appId == appId }.keys.toList().onEach { chats.remove(it) }
+
+    /**
+     * Null for an app [shares] no longer allows. [textsFrom]: the default texting app, when replies can
+     * go as texts from this phone; its chats with a known number stay answerable after their
+     * notification goes. Another app's never are, even one that was the default when it posted.
+     */
+    fun thread(id: String, readThrough: Long, shares: (String) -> Boolean = { true }, textsFrom: String? = null): MessageThread? {
         val c = chats[id] ?: return null
         val m = c.meta
         if (!shares(m.appId)) return null
@@ -163,12 +200,16 @@ class ChatLog(private val maxThreads: Int = 50, private val maxMessages: Int = 2
             .setAppId(m.appId)
             .setAppName(m.appName)
             .setGroup(m.group)
-            .setReply(if (m.canReply) ReplyKind.REPLY_KIND_NOTIFICATION else ReplyKind.REPLY_KIND_UNSPECIFIED)
+            .setReply(when {
+                m.canReply -> ReplyKind.REPLY_KIND_NOTIFICATION
+                m.appId == textsFrom && m.number.isNotEmpty() -> ReplyKind.REPLY_KIND_SMS
+                else -> ReplyKind.REPLY_KIND_UNSPECIFIED
+            })
             .build()
     }
 
-    fun threads(readThrough: (String) -> Long, shares: (String) -> Boolean = { true }): List<MessageThread> =
-        chats.keys.mapNotNull { thread(it, readThrough(it), shares) }
+    fun threads(readThrough: (String) -> Long, shares: (String) -> Boolean = { true }, textsFrom: String? = null): List<MessageThread> =
+        chats.keys.mapNotNull { thread(it, readThrough(it), shares, textsFrom) }
 
     fun clear() = chats.clear()
 
@@ -181,6 +222,8 @@ class ChatLog(private val maxThreads: Int = 50, private val maxMessages: Int = 2
 
     internal companion object {
         const val ECHO_MS = 120_000L
+
+        private val ORDER = compareBy<TextMessage>({ it.at }, { it.id })
 
         /**
          * A shown picture's text, less the app's own word for it: WhatsApp and others write "📷 Photo"

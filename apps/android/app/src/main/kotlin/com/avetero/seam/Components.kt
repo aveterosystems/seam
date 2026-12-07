@@ -301,6 +301,8 @@ internal fun Item(
     checked: Boolean? = null,
     /** The subtitle's leading number counts to a new value (catalogue 4) instead of swapping. */
     countSubtitle: Boolean = false,
+    /** Dims the lead and words but not the end's switch or button, which shows its own state (a list held without access). */
+    faded: Float = 1f,
     start: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
@@ -339,12 +341,12 @@ internal fun Item(
                 Spacer(Modifier.size(14.dp))
             }
             if (lead != null) {
-                Box(Modifier.align(leadAlign)) { Lead(lead, leadIsImage, highlighted, selected, bounce) }
+                Box(Modifier.align(leadAlign).graphicsLayer { alpha = faded }) { Lead(lead, leadIsImage, highlighted, selected, bounce) }
                 Spacer(Modifier.size(14.dp))
             }
             Layout(
                 content = {
-                    Column {
+                    Column(Modifier.graphicsLayer { alpha = faded }) {
                         Text(title, style = titleStyle)
                         if (subtitle != null || mono != null) {
                             val sub = if (highlighted || plain) ink.copy(alpha = 0.75f) else scheme.onSurfaceVariant
@@ -457,9 +459,11 @@ internal fun SwitchItem(
     lead: Painter? = null,
     highlightWhenOn: Boolean = false,
     enabled: Boolean = true,
+    /** [lead] is an app's own icon, shown as is. */
+    leadIsImage: Boolean = false,
 ) {
     val toggle = withToggleHaptic(onChange)
-    Item(title, subtitle, lead = lead, highlighted = highlightWhenOn && checked, role = Role.Switch, onClick = if (enabled) ({ toggle(!checked) }) else null, bounce = checked, checked = checked) {
+    Item(title, subtitle, lead = lead, leadIsImage = leadIsImage, highlighted = highlightWhenOn && checked, role = Role.Switch, onClick = if (enabled) ({ toggle(!checked) }) else null, bounce = checked, checked = checked) {
         // The row is the one toggle TalkBack stops on; the switch only shows it
         SeamSwitch(checked, null, enabled)
     }

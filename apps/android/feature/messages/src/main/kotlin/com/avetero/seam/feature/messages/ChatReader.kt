@@ -10,7 +10,8 @@ import java.security.MessageDigest
 
 /** Reads a MessagingStyle notification down to its conversation; anything else is no chat. */
 internal object ChatReader {
-    fun read(sbn: StatusBarNotification, appName: String, canReply: Boolean): ChatEvent? {
+    /** [e164]: a number in full international form, or null (a key is a number only if it turns into one). */
+    fun read(sbn: StatusBarNotification, appName: String, canReply: Boolean, e164: (String) -> String? = { null }): ChatEvent? {
         val n = sbn.notification
         val extras = n.extras
         if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return null
@@ -24,7 +25,7 @@ internal object ChatReader {
             ?.toString().orEmpty().ifBlank { appName }
         val messages = bundles.mapNotNull { (it as? Bundle)?.let { b -> message(b, me, title) } }
         if (messages.isEmpty()) return null
-        val group = extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION)
+        val group = isGroup(extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION), extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE), messages.map { it.who })
         return ChatEvent(
             appId = sbn.packageName,
             appName = appName,
@@ -35,8 +36,42 @@ internal object ChatReader {
             canReply = repliable(n.shortcutId, canReply),
             messages = messages,
             bigPicture = bigPicture(extras),
+            number = if (group) "" else others(bundles, me).let { p -> numberOf(p.map { it.uri }, p.map { it.key }, e164) },
         )
     }
+
+    /**
+     * A group: the app says so, gives the conversation a title (MessagingStyle titles only groups), or
+     * more than one person other than the owner ("") wrote in it ([senders]: [ChatMessage.who]). Never
+     * answered as a one-to-one text.
+     */
+    fun isGroup(flagged: Boolean, conversationTitle: CharSequence?, senders: List<String>): Boolean =
+        flagged || !conversationTitle.isNullOrBlank() || senders.filter { it.isNotEmpty() }.distinct().size > 1
+
+    /** The people other than the owner who sent the messages, as their Person carries them. */
+    @Suppress("DEPRECATION")
+    private fun others(bundles: Array<Parcelable>, me: Me): List<Person> =
+        bundles.mapNotNull { (it as? Bundle)?.getParcelable<Person>("sender_person") }.filter { identity(it).let { id -> id != null && id != me.id } }
+
+    /**
+     * The one phone number the other person is named by: their `tel:` links, else their keys, each
+     * only as a full international number (written so, or one [e164] turns it into): a short code
+     * ("12345", maybe premium) never is. "" when none, or more than one, is: a reply as a text never guesses.
+     */
+    fun numberOf(uris: List<String?>, keys: List<String?>, e164: (String) -> String?): String {
+        fun full(id: String) = phone(id)?.let { p -> p.filter { c -> c.isDigit() || c == '+' }.takeIf { it.startsWith("+") } ?: e164(p) }
+            ?.takeIf { it.startsWith("+") && it.count(Char::isDigit) >= MIN_INTERNATIONAL }
+        val tel = uris.filterNotNull().filter { it.startsWith("tel:") }.mapNotNull { full(it.removePrefix("tel:")) }
+        return tel.ifEmpty { keys.mapNotNull { it?.let(::full) } }.distinct().singleOrNull().orEmpty()
+    }
+
+    private fun phone(id: String): String? = android.net.Uri.decode(id).trim().takeIf { PHONE.matches(it) && it.count(Char::isDigit) >= 3 }
+
+    /** The fewest digits a full international number has (country code and subscriber number). */
+    private const val MIN_INTERNATIONAL = 7
+
+    /** As people write a number: an optional +, then digits, spaces, dots, dashes and brackets. */
+    private val PHONE = Regex("""\+?[0-9 ().\-]+""")
 
     /**
      * The app's own id for the conversation (its shortcut). Without one, the title on this one
@@ -88,7 +123,8 @@ internal object ChatReader {
         val person = b.getParcelable<Person>("sender_person")
         val sender = b.getCharSequence("sender")
         val name = (person?.name ?: sender)?.toString().orEmpty()
-        val from = senderOf(person != null || sender != null, person?.let(::identity), name, me.id, me.name, title)
+        val id = person?.let(::identity)
+        val from = senderOf(person != null || sender != null, id, name, me.id, me.name, title)
         val type = b.getString("type").orEmpty()
         @Suppress("DEPRECATION")
         val uri = b.getParcelable<android.net.Uri>("uri")
@@ -96,6 +132,8 @@ internal object ChatReader {
         return ChatMessage(
             from = from.take(MAX_TITLE), text = text.take(MAX_TEXT), at = at, attachment = attachment,
             pictureUri = uri.takeIf { type.startsWith("image/") }, pictureMime = type,
+            // Never "" but for the owner; told apart from any name, so a key is never taken for one
+            who = if (from.isEmpty() || id == null) from.take(MAX_TITLE) else "\u0000$id",
         )
     }
 
