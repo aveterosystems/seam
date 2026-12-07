@@ -16,9 +16,6 @@ import com.avetero.seam.feature.messages.ChatApp
 import com.avetero.seam.feature.messages.ChatApps
 import com.avetero.seam.feature.messages.MessagesFeature
 
-/** The messaging apps to list: those seen so far, and the default texting app (RCS) even before it posts. */
-private fun listed(apps: ChatApps, defaultSms: ChatApp?): List<ChatApp> =
-    (apps.seen + listOfNotNull(defaultSms?.takeIf { d -> apps.seen.none { it.id == d.id } })).sortedBy { it.name.lowercase() }
 
 /** Messages' one line, in Settings and on its own card: "On · texts and 4 chat apps", or what it still needs. */
 internal fun messagesLine(asked: Boolean, access: Boolean, texts: Boolean, appsOn: Int, waiting: Boolean = false): String = when {
@@ -50,6 +47,21 @@ private fun rememberDefaultSms(feature: MessagesFeature): ChatApp? {
     return app
 }
 
+/** The well-known messaging apps on this phone, named as it names them; looked at again on coming back, as apps come and go. */
+@Composable
+private fun rememberInstalledChatApps(): List<ChatApp> {
+    val context = LocalContext.current
+    fun read() = ChatApps.KNOWN.mapNotNull { id ->
+        runCatching { context.packageManager.run { ChatApp(id, getApplicationLabel(getApplicationInfo(id, 0)).toString()) } }.getOrNull()
+    }
+    var apps by remember { mutableStateOf(read()) }
+    LifecycleResumeEffect(Unit) {
+        apps = read()
+        onPauseOrDispose {}
+    }
+    return apps
+}
+
 /** Settings › Messages, bound to the feature. */
 @Composable
 fun MessagesPage(feature: MessagesFeature, onBack: () -> Unit) {
@@ -60,7 +72,7 @@ fun MessagesPage(feature: MessagesFeature, onBack: () -> Unit) {
     MessagesScreen(apps, rememberDefaultSms(feature), asked, feature::setApp, waiting, onAllow = {
         feature.allow()
         MessagesAsk.cancel(context)
-    }, onBack)
+    }, installed = rememberInstalledChatApps(), onBack = onBack)
 }
 
 /**
@@ -70,11 +82,11 @@ fun MessagesPage(feature: MessagesFeature, onBack: () -> Unit) {
 @Composable
 fun MessagesScreen(
     apps: ChatApps, defaultSms: ChatApp?, asked: Boolean, onSwitch: (String, Boolean) -> Unit,
-    waiting: Boolean = false, onAllow: () -> Unit = {}, onBack: () -> Unit,
+    waiting: Boolean = false, onAllow: () -> Unit = {}, installed: List<ChatApp> = emptyList(), onBack: () -> Unit,
 ) {
     val access = rememberNotificationAccess()
     val texts = textsInThisBuild && rememberTextsAllowed()
-    val list = listed(apps, defaultSms)
+    val list = apps.listed(defaultSms, installed)
     // Without access no chat can arrive: the switches dim and hold, as Computer notifications' list does
     val dim by animateFloatAsState(if (access) 1f else 0.4f, Motion.ease(400), label = "dim")
     SubScreen("Messages", onBack) {
@@ -130,6 +142,6 @@ internal fun rememberMessagesLine(feature: MessagesFeature): String {
     val apps by feature.apps.collectAsStateWithLifecycle()
     val asked by feature.asked.collectAsStateWithLifecycle()
     val waiting by feature.waitingForAllow.collectAsStateWithLifecycle()
-    val list = listed(apps, rememberDefaultSms(feature))
+    val list = apps.listed(rememberDefaultSms(feature), rememberInstalledChatApps())
     return messagesLine(asked, rememberNotificationAccess(), textsInThisBuild && rememberTextsAllowed(), list.count { apps.on(it.id) }, waiting)
 }

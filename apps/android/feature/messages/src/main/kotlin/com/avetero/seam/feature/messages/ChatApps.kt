@@ -28,12 +28,37 @@ data class ChatApps(val seen: List<ChatApp> = emptyList(), val off: Set<String> 
 
     fun switched(id: String, on: Boolean) = copy(off = if (on) off - id else off + id)
 
+    /**
+     * The apps to list in Messages' settings: those seen so far, the default texting app (RCS) and the
+     * well-known messaging apps [installed] on the phone, each once, even before a chat comes from it.
+     */
+    fun listed(defaultSms: ChatApp?, installed: List<ChatApp> = emptyList()): List<ChatApp> {
+        val ids = seen.mapTo(HashSet()) { it.id }
+        val more = (listOfNotNull(defaultSms) + installed).filter { ids.add(it.id) }
+        return (seen + more).sortedBy { it.name.lowercase() }
+    }
+
     fun toJson(): String = JSONObject()
         .put("seen", JSONArray(seen.map { JSONObject().put("id", it.id).put("name", it.name) }))
         .put("off", JSONArray(off.toList()))
         .toString()
 
     companion object {
+        /**
+         * Messaging apps listed as soon as they're installed, so their switches are there before a first
+         * chat. Any other app still shows once a chat comes from it. Only package names: nothing is read
+         * from them here, and they're visible to Seam as launchable apps. Texting apps aren't among them:
+         * the default one is always listed, and another carries no chats.
+         */
+        val KNOWN = listOf(
+            "com.whatsapp", "com.whatsapp.w4b", "org.thoughtcrime.securesms", "im.molly.app",
+            "org.telegram.messenger", "org.telegram.messenger.web", "org.thunderdog.challegram",
+            "com.facebook.orca", "com.instagram.android", "com.discord", "com.Slack", "com.viber.voip",
+            "com.microsoft.teams", "com.google.android.apps.dynamite", "jp.naver.line.android", "com.tencent.mm",
+            "ch.threema.app", "ch.threema.app.libre", "im.vector.app", "network.loki.messenger", "com.wire",
+            "com.kakao.talk", "com.skype.raider", "com.snapchat.android", "com.beeper.android",
+        )
+
         fun fromJson(s: String): ChatApps = runCatching {
             val o = JSONObject(s)
             val seen = o.getJSONArray("seen")

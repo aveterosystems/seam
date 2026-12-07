@@ -275,4 +275,21 @@ class ChatAppsTest {
         assertTrue(apps.on("com.whatsapp"))
         assertFalse(apps.on("org.signal"))
     }
+
+    @Test fun installedMessagingAppsAreListedBeforeAnyChatComesFromThem() {
+        val sms = ChatApp("com.google.android.apps.messaging", "Messages")
+        val apps = ChatApps().seen("org.telegram.messenger", "Telegram")
+        val installed = listOf(ChatApp("com.whatsapp", "WhatsApp"), ChatApp("org.thoughtcrime.securesms", "Signal"), ChatApp("org.telegram.messenger", "Telegram"))
+        assertEquals(
+            "each once, by name",
+            listOf("Messages", "Signal", "Telegram", "WhatsApp"),
+            apps.listed(sms, installed).map { it.name },
+        )
+        assertTrue("listed apps start on", apps.listed(sms, installed).all { apps.on(it.id) })
+    }
+
+    @Test fun theKnownMessagingAppsLeaveOutTextingApps() {
+        assertFalse("com.google.android.apps.messaging" in ChatApps.KNOWN)
+        assertTrue("com.whatsapp" in ChatApps.KNOWN && "org.thoughtcrime.securesms" in ChatApps.KNOWN && "org.telegram.messenger" in ChatApps.KNOWN)
+    }
 }
