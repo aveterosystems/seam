@@ -518,6 +518,43 @@ fn a_follow_up_in_a_conversation_started_here_goes_to_its_number_and_stays_in_it
 }
 
 #[test]
+fn a_follow_up_after_the_phone_has_the_conversation_goes_to_its_thread() {
+    let mut m = Messages::new();
+    let mut host = FakeHost::default();
+    send_new(&mut m, &mut host, &["+447700900123"], "Hi");
+    let here = m.view().open.unwrap();
+    let first = m.view().bubbles[0].message.client_id.clone();
+    let mut theirs = msg("9", 90, true);
+    theirs.client_id = first;
+    m.receive(&change(vec![thread("b", 0, vec![theirs])]), &mut host);
+    // The window still shows the old id when the next one is written
+    send(&mut m, &mut host, Some(&here), "It's Sam");
+    let s = last_send(&host);
+    assert_eq!(s.thread_id, "b");
+    assert!(s.addresses.is_empty());
+    assert_eq!(m.view().threads.len(), 1);
+}
+
+#[test]
+fn only_so_many_started_here_conversations_are_remembered() {
+    let mut m = Messages::new();
+    let mut host = FakeHost::default();
+    for i in 0..(super::MAX_MOVED + 5) {
+        // A different number each time, so each starts its own conversation
+        let number = format!("+44770090{i:04}");
+        send_new(&mut m, &mut host, &[&number], "Hi");
+        let first = last_send(&host).client_id;
+        let mut theirs = msg(&format!("m{i}"), 90, true);
+        theirs.client_id = first;
+        m.receive(
+            &change(vec![thread(&format!("t{i}"), 0, vec![theirs])]),
+            &mut host,
+        );
+    }
+    assert_eq!(m.moved.len(), super::MAX_MOVED);
+}
+
+#[test]
 fn a_text_to_several_numbers_is_never_sent_and_says_why() {
     let mut m = Messages::new();
     let mut host = FakeHost::default();

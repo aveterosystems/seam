@@ -165,7 +165,13 @@ pub struct Messages {
     /// Read here while Seam was paused on the phone: the newest message seen, by thread, to tell
     /// the phone once it's back.
     unsent_reads: BTreeMap<String, i64>,
+    /// Conversations started here that the phone has given a thread, by their "new:" id, so a
+    /// window still showing the old id sends into the real one. Bounded by [MAX_MOVED].
+    moved: BTreeMap<String, String>,
 }
+
+/// How many started-here conversations' real threads are remembered.
+const MAX_MOVED: usize = 100;
 
 impl Messages {
     pub fn new() -> Self {
@@ -404,12 +410,16 @@ impl Messages {
         let mut here = None;
         let thread_id = match thread_id {
             Some(t) if t.starts_with(NEW_PREFIX) => {
-                let Some(first) = self.pending.values().find(|p| p.thread_id == t) else {
+                if let Some(first) = self.pending.values().find(|p| p.thread_id == t) {
+                    addresses = first.send.addresses.clone();
+                    here = Some(t);
+                    None
+                } else if let Some(real) = self.moved.get(&t) {
+                    // The phone has its thread now: the window just hasn't caught up
+                    Some(real.clone())
+                } else {
                     return; // its texts were all deleted: nowhere to send
-                };
-                addresses = first.send.addresses.clone();
-                here = Some(t);
-                None
+                }
             }
             t => t,
         };
@@ -529,6 +539,10 @@ impl Messages {
                     timer.cancel();
                 }
                 if p.thread_id.starts_with(NEW_PREFIX) {
+                    if self.moved.len() >= MAX_MOVED {
+                        self.moved.pop_first();
+                    }
+                    self.moved.insert(p.thread_id.clone(), t.id.clone());
                     // The window, and any follow-ups still on their way, move to its real thread
                     if self.open.as_deref() == Some(&p.thread_id) {
                         self.open = Some(t.id.clone());
