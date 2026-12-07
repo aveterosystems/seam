@@ -8,7 +8,6 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.database.ContentObserver
 import android.os.Bundle
@@ -249,8 +248,7 @@ class MessagesFeature(
             val parts = sms.divideMessage(text)
             fun intents(action: String, flags: Int) = ArrayList(parts.indices.map { i ->
                 val code = requestCodes.incrementAndGet()
-                // The data makes each one distinct: two texts never share a PendingIntent, whatever their codes
-                val intent = Intent(action, Uri.parse("seam-text://${s.clientId}/$i")).setPackage(app.packageName)
+                val intent = SendReports.intent(app.packageName, action, s.clientId, i)
                     .putExtra(CLIENT_ID, s.clientId).putExtra(PARTS, parts.size).putExtra(CODE, code)
                 PendingIntent.getBroadcast(app, code, intent, flags)
             })
@@ -410,7 +408,7 @@ class MessagesFeature(
     // Last: it hands out the receiver and observer declared above
     init {
         notifications.chats = this
-        val filter = IntentFilter().apply { addAction(ACTION_SENT); addAction(ACTION_DELIVERED); addAction(ACTION_MMS_SENT) }
+        val filter = SendReports.filter().apply { addAction(ACTION_MMS_SENT) }
         // Not exported from Android 13; before it, only holders of Seam's signature permission may send
         app.registerReceiver(statusReceiver, filter, "${app.packageName}.permission.MESSAGE_STATUS", null, Context.RECEIVER_NOT_EXPORTED)
         observe()
@@ -427,8 +425,8 @@ class MessagesFeature(
     }
 
     private companion object {
-        const val ACTION_SENT = "com.avetero.seam.messages.SENT"
-        const val ACTION_DELIVERED = "com.avetero.seam.messages.DELIVERED"
+        const val ACTION_SENT = SendReports.SENT
+        const val ACTION_DELIVERED = SendReports.DELIVERED
         const val ACTION_MMS_SENT = "com.avetero.seam.messages.MMS_SENT"
         const val PDU = "pdu_file"
         const val EXPIRE_CHECK_MS = 30_000L
