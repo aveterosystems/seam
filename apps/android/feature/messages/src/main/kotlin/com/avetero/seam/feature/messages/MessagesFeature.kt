@@ -135,9 +135,17 @@ class MessagesFeature(
         worker.execute { catchUp() }
     }
 
-    /** Resumed with the computer still connected: the same look, since [onConnected] won't come again. */
+    /**
+     * Resumed with the computer still connected: the same look, since [onConnected] won't come again.
+     * The session only calls this after a pause, so the pause is settled here, in order on the worker,
+     * rather than trusting [paused] to have come first: its settings collector can run late, or miss a
+     * pause and resume close together altogether.
+     */
     override fun onResumed(session: SessionApi) {
-        worker.execute { catchUp() }
+        worker.execute {
+            held.resumed()
+            catchUp()
+        }
     }
 
     /**
@@ -169,6 +177,7 @@ class MessagesFeature(
     /** Seam was paused on the phone: every picture kept here goes, and what was just sent may not have. */
     fun paused() {
         worker.execute {
+            if (!session.pausedNow()) return@execute // resumed already: [onResumed] settled it
             dropPictures()
             held.paused()
         }

@@ -113,4 +113,14 @@ class HeldTest {
         flush(paused = false)
         assertEquals(false, held.takeFullDue(paused = false))
     }
+
+    @Test fun aResumeThePauseCallbackNeverReachedStillSendsEverythingAgain() {
+        held.removed(listOf("app:a:1"))
+        flush(paused = false)
+        // A pause overtakes that push, then a resume comes before the pause's collector runs
+        held.resumed()
+        assertEquals("a full sync is due", true, held.takeFullDue(paused = false))
+        flush(paused = false)
+        assertEquals(listOf("app:a:1"), pushed.last().removedThreadsList)
+    }
 }
