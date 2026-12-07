@@ -205,7 +205,7 @@ struct PictureViewer: View {
                 if let image {
                     // Share as Quick Look and Photos have it: the symbol alone, named on hover and for VoiceOver
                     ShareLink(item: Image(nsImage: image), preview: SharePreview(title, image: Image(nsImage: image))) {
-                        Image(systemName: "square.and.arrow.up")
+                        Image(systemName: "square.and.arrow.up").frame(width: 22)
                     }
                     .buttonStyle(.bordered)
                     .help("Share").accessibilityLabel("Share")

@@ -286,7 +286,6 @@ private struct StatusLine: View {
                         Button("Retry") { messages.retry(bubble.message.clientID) }.buttonStyle(.borderedProminent)
                     }
                 }
-                .padding(.top, 2)
                 .transition(.unfold(false))
             }
         }
