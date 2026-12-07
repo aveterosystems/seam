@@ -254,7 +254,8 @@ class MessagesFeature(
             // (from the same party: someone else's SMS saying the same never hides an RCS message)
             val smsApp = source().sms && event.appId == Telephony.Sms.getDefaultSmsPackage(app)
             val canName = granted(Manifest.permission.READ_CONTACTS)
-            val ids = chats.add(event) { m ->
+            // Only its number changed: how it can be replied to, which waits like a gone notification (rule 8)
+            val ids = chats.add(event, quiet = held::changed) { m ->
                 smsApp && store.partiesOf(m.text, m.at, m.outgoing).any { Threads.sameParty(it, if (m.outgoing) event.title else m.from, canName, ::name, ::e164) }
             }
             // Its own, and any that can no longer reply through this notification

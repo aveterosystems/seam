@@ -19,6 +19,11 @@ data class ChatMessage(
     val pictureMime: String = "",
     /** The picture read from it, made ready to travel. */
     val picture: Picture? = null,
+    /**
+     * Who sent it, for telling people apart: "" for the owner, else the sender's key or contact link
+     * when the app gives one (a renamed contact stays one person, two with one name stay two), else [from].
+     */
+    val who: String = from,
 ) {
     val outgoing get() = from.isEmpty()
 
@@ -59,6 +64,9 @@ class ChatLog(private val maxThreads: Int = 50, private val maxMessages: Int = 2
     private class Chat(var meta: ChatEvent, val messages: MutableList<TextMessage> = ArrayList()) {
         /** Each reply from here and the app's echo of it: one echo each, so the same words typed on the phone later still show. */
         val echoes = HashMap<String, String>()
+        /** Everyone who has written in it ([ChatMessage.who]), and every number it was named by. */
+        val senders = HashSet<String>()
+        val numbers = HashSet<String>()
     }
 
     private val chats = LinkedHashMap<String, Chat>()
@@ -67,8 +75,9 @@ class ChatLog(private val maxThreads: Int = 50, private val maxMessages: Int = 2
      * Takes a notification's messages, merging by id. [inSms] says a message is already in the SMS
      * store (the default SMS app posting a text Seam reads anyway): those are skipped. Returns the
      * ids of the threads that changed: this one, and any that can no longer reply through its notification.
+     * A change to only how it can be replied to (its number) goes to [quiet] instead: not worth a connection.
      */
-    fun add(e: ChatEvent, inSms: (ChatMessage) -> Boolean = { false }): List<String> {
+    fun add(e: ChatEvent, quiet: (String) -> Unit = {}, inSms: (ChatMessage) -> Boolean = { false }): List<String> {
         val id = e.threadId
         // An app that reuses one notification for several conversations: its reply now answers this
         // one, so no other conversation may reply through it, and the computer hears so
@@ -77,14 +86,20 @@ class ChatLog(private val maxThreads: Int = 50, private val maxMessages: Int = 2
         val fresh = e.messages.filter { (it.text.isNotBlank() || it.attachment.isNotEmpty() || it.picture != null) && !inSms(it) }
         val chat = chats[id]
         if (chat == null && fresh.isEmpty()) return revoked
-        // A group once is a group for good: an app that drops its flag, or two people in the kept history, say so
+        // A group once is a group for good: an app that drops its flag, or two people in all it showed, say so
         val group = e.group || chat?.meta?.group == true ||
-            ChatReader.isGroup(false, null, chat?.messages.orEmpty().map { it.from } + fresh.map { it.from })
+            ChatReader.isGroup(false, null, chat?.senders.orEmpty().toList() + fresh.map { it.who })
+        // Named by two numbers (an app reusing one notification for two people with one name): no number is
+        // its for sure, so it's never texted again
+        val numbers = (chat?.numbers.orEmpty() + e.number).filter { it.isNotEmpty() }.toSet()
         // Only how to reply: its messages (and their pictures) live in [Chat.messages], where pausing drops them.
         // A group has no number to text
-        val meta = e.copy(messages = emptyList(), bigPicture = null, group = group, number = if (group) "" else e.number)
+        val meta = e.copy(messages = emptyList(), bigPicture = null, group = group, number = if (group || numbers.size > 1) "" else e.number)
         val c = chat ?: Chat(meta).also { chats[id] = it }
+        c.senders += fresh.map { it.who }
+        c.numbers += numbers
         var changed = chat == null || c.meta.canReply != e.canReply || c.meta.key != e.key || c.meta.title != e.title || c.meta.group != group
+        val numberChanged = c.meta.number != meta.number
         c.meta = meta
         for (m in fresh) {
             val mid = m.id
@@ -125,6 +140,7 @@ class ChatLog(private val maxThreads: Int = 50, private val maxMessages: Int = 2
         chats.remove(id)
         chats[id] = c
         while (chats.size > maxThreads) chats.remove(chats.keys.first())
+        if (!changed && numberChanged) quiet(id)
         return if (changed) listOf(id) + revoked else revoked
     }
 

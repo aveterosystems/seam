@@ -189,6 +189,70 @@ class ChatAppsTest {
         assertTrue(ChatReader.isGroup(true, null, emptyList()))
     }
 
+    /** The default texting app's notification, with no shortcut, on one reused key, of [messages]. */
+    private fun sms(vararg messages: Notification.MessagingStyle.Message): StatusBarNotification {
+        val style = Notification.MessagingStyle(Person.Builder().setName("Me").build()).apply { messages.forEach(::addMessage) }
+        val n = Notification.Builder(context, "chats").setSmallIcon(android.R.drawable.ic_dialog_info).setStyle(style).build()
+        @Suppress("DEPRECATION")
+        return StatusBarNotification("com.google.android.apps.messaging", "x", 7, null, Process.myUid(), 0, 0, n, Process.myUserHandle(), 1_000)
+    }
+
+    private fun readSms(vararg messages: Notification.MessagingStyle.Message) = ChatReader.read(sms(*messages), "Messages", canReply = false, e164)!!
+
+    @Test fun twoPeopleWithOneNameInOneNotificationAreAGroup() {
+        val alex = Person.Builder().setName("Alex").setUri("tel:+44 7700 900123").build()
+        val otherAlex = Person.Builder().setName("Alex").setKey("lookup-2").build()
+        val e = readSms(Notification.MessagingStyle.Message("Hi", 1_000, alex), Notification.MessagingStyle.Message("Hey", 2_000, otherAlex))
+        assertTrue(e.group)
+        assertEquals("never texted to one of them", "", e.number)
+    }
+
+    @Test fun aRenamedContactIsStillOnePerson() {
+        fun jo(name: String) = Person.Builder().setName(name).setKey("lookup-1").setUri("tel:+44 7700 900123").build()
+        val log = ChatLog()
+        val id = log.add(readSms(Notification.MessagingStyle.Message("Hi", 1_000, jo("Jo")))).single()
+        log.add(readSms(Notification.MessagingStyle.Message("Hi", 1_000, jo("Jo")), Notification.MessagingStyle.Message("Still on?", 2_000, jo("Joseph"))))
+        assertFalse(log.thread(id, 0)!!.group)
+        assertEquals("+447700900123", log.textTarget(id))
+    }
+
+    @Test fun twoContactsWithOneNameOnOneReusedNotificationAreNeverTextedEitherNumber() {
+        fun alex(number: String) = Person.Builder().setName("Alex").setUri("tel:$number").build()
+        val log = ChatLog()
+        val id = log.add(readSms(Notification.MessagingStyle.Message("Hi", 1_000, alex("+447700900123")))).single()
+        assertEquals("+447700900123", log.textTarget(id))
+        // The app reuses its notification (same key, same title, no shortcut) for the other Alex
+        assertEquals(id, log.add(readSms(Notification.MessagingStyle.Message("Hello", 2_000, alex("+447700900456")))).single())
+        assertNull(log.textTarget(id))
+        log.add(readSms(Notification.MessagingStyle.Message("Again", 3_000, alex("+447700900123"))))
+        assertNull("not the first one's either, for good", log.textTarget(id))
+    }
+
+    @Test fun twoNumbersForOneConversationAreNeverTexted() {
+        val sms = "com.google.android.apps.messaging"
+        fun named(number: String, at: Long) = ChatEvent(sms, "Messages", "Alex/k", "Alex", group = false, key = "k", canReply = false,
+            messages = listOf(ChatMessage("Alex", "Hi", at)), number = number)
+        val log = ChatLog()
+        val id = log.add(named("+447700900123", 1_000)).single()
+        log.add(named("+447700900456", 2_000))
+        assertNull(log.textTarget(id))
+        assertEquals(ReplyKind.REPLY_KIND_UNSPECIFIED, log.thread(id, 0, textsFrom = sms)!!.reply)
+    }
+
+    @Test fun aNumberLearnedLaterChangesHowItCanBeRepliedToWithoutAConnection() {
+        val sms = "com.google.android.apps.messaging"
+        fun event(number: String) = ChatEvent(sms, "Messages", "jo", "Jo", group = false, key = "k", canReply = false,
+            messages = listOf(ChatMessage("Jo", "Hi", 1_000)), number = number)
+        val log = ChatLog()
+        val id = log.add(event("")).single()
+        val held = ArrayList<String>()
+        assertEquals("not worth a connection of its own", emptyList<String>(), log.add(event("+447700900123"), quiet = { held += it }))
+        assertEquals("but the computer hears with the next sync", listOf(id), held)
+        assertEquals(ReplyKind.REPLY_KIND_SMS, log.thread(id, 0, textsFrom = sms)!!.reply)
+        log.add(event("+447700900123"), quiet = { held += it })
+        assertEquals("the same again is no change", 1, held.size)
+    }
+
     @Test fun theFirstLoadStartsAppsSetToSenderOnlyOffAndEveryOtherOn() {
         val old = NotificationPrefs(apps = listOf(
             AppEntry("com.whatsapp", "WhatsApp", AppMode.TitleOnly),

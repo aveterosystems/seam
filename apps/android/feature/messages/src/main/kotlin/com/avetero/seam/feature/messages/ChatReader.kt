@@ -25,7 +25,7 @@ internal object ChatReader {
             ?.toString().orEmpty().ifBlank { appName }
         val messages = bundles.mapNotNull { (it as? Bundle)?.let { b -> message(b, me, title) } }
         if (messages.isEmpty()) return null
-        val group = isGroup(extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION), extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE), messages.map { it.from })
+        val group = isGroup(extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION), extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE), messages.map { it.who })
         return ChatEvent(
             appId = sbn.packageName,
             appName = appName,
@@ -42,7 +42,8 @@ internal object ChatReader {
 
     /**
      * A group: the app says so, gives the conversation a title (MessagingStyle titles only groups), or
-     * more than one person other than the owner ("") wrote in it. Never answered as a one-to-one text.
+     * more than one person other than the owner ("") wrote in it ([senders]: [ChatMessage.who]). Never
+     * answered as a one-to-one text.
      */
     fun isGroup(flagged: Boolean, conversationTitle: CharSequence?, senders: List<String>): Boolean =
         flagged || !conversationTitle.isNullOrBlank() || senders.filter { it.isNotEmpty() }.distinct().size > 1
@@ -121,7 +122,8 @@ internal object ChatReader {
         val person = b.getParcelable<Person>("sender_person")
         val sender = b.getCharSequence("sender")
         val name = (person?.name ?: sender)?.toString().orEmpty()
-        val from = senderOf(person != null || sender != null, person?.let(::identity), name, me.id, me.name, title)
+        val id = person?.let(::identity)
+        val from = senderOf(person != null || sender != null, id, name, me.id, me.name, title)
         val type = b.getString("type").orEmpty()
         @Suppress("DEPRECATION")
         val uri = b.getParcelable<android.net.Uri>("uri")
@@ -129,6 +131,8 @@ internal object ChatReader {
         return ChatMessage(
             from = from.take(MAX_TITLE), text = text.take(MAX_TEXT), at = at, attachment = attachment,
             pictureUri = uri.takeIf { type.startsWith("image/") }, pictureMime = type,
+            // Never "" but for the owner; told apart from any name, so a key is never taken for one
+            who = if (from.isEmpty() || id == null) from.take(MAX_TITLE) else "\u0000$id",
         )
     }
 
