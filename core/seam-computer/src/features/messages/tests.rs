@@ -781,6 +781,58 @@ fn a_page_of_older_messages_that_brings_some_can_ask_again() {
 }
 
 #[test]
+fn a_page_in_several_pieces_counts_all_of_them_and_a_late_answer_ends_no_newer_ask() {
+    let mut m = Messages::new();
+    let mut host = FakeHost::default();
+    m.receive(
+        &full(vec![thread("a", 0, vec![msg("3", 50, false)])]),
+        &mut host,
+    );
+    m.command(Command::Open(Some("a".into())), &mut host);
+    m.command(Command::LoadOlder, &mut host);
+    let first = requests(&host).pop().unwrap();
+    // The page's new messages come in an earlier piece; its last piece only repeats one
+    m.receive(
+        &change(vec![thread(
+            "a",
+            0,
+            vec![msg("1", 30, false), msg("2", 40, false)],
+        )]),
+        &mut host,
+    );
+    assert!(
+        m.view().loading_older,
+        "not over until the piece with the answer"
+    );
+    m.receive(
+        &Body::MessageSync(MessageSync {
+            threads: vec![thread("a", 0, vec![msg("3", 50, false)])],
+            answers: Some(first.clone()),
+            ..Default::default()
+        }),
+        &mut host,
+    );
+    assert!(!m.view().loading_older);
+    assert!(
+        m.view().threads[0].thread.older,
+        "it brought two, so there may be more"
+    );
+    // A reconnect forgets the ask; the next one is from the new oldest
+    m.command(Command::LoadOlder, &mut host);
+    let second = requests(&host).pop().unwrap();
+    assert_ne!(second.before, first.before);
+    // The first ask's answer again, late (the phone sent it twice): the second still waits
+    m.receive(
+        &Body::MessageSync(MessageSync {
+            answers: Some(first),
+            ..Default::default()
+        }),
+        &mut host,
+    );
+    assert!(m.view().loading_older);
+}
+
+#[test]
 fn an_older_page_asks_from_the_oldest_ones_moment_so_none_of_that_moment_is_skipped() {
     let mut m = Messages::new();
     let mut host = FakeHost::default();

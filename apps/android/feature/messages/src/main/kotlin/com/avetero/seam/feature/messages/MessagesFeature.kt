@@ -82,11 +82,8 @@ class MessagesFeature(
         changed = { changed(chats.thread(it, readThrough(it), notifications::sharesChats)) },
         max = MAX_SENT,
     )
-    /**
-     * Chats' read marks: in memory, like the chats. A chat's id can hold its title (a person's or a
-     * group's name), which never goes to disk.
-     */
-    private val chatReads = HashMap<String, Long>()
+    /** Read marks: an SMS thread's on disk, a chat's (its id can hold a name) in memory only. */
+    private val reads = ReadMarks({ prefs.getLong(READ + it, 0) }, { id, at -> prefs.edit().putLong(READ + id, at).apply() })
     private val partsDone = HashMap<String, Int>()
     private val requestCodes = AtomicInteger((System.currentTimeMillis() and 0xFFFFFF).toInt())
     private val names = HashMap<String, String?>()
@@ -112,7 +109,7 @@ class MessagesFeature(
             pictures.clear()
             sent.clear()
             replies.clear()
-            chatReads.clear()
+            reads.clear()
             names.clear()
             signatures = emptyMap()
             prefs.edit().clear().apply()
@@ -162,7 +159,14 @@ class MessagesFeature(
         if (r.threadId.isEmpty()) return full()
         val sms = Threads.smsId(r.threadId)
         val thread = if (sms != null && source().sms) {
-            store.thread(sms, r.before, limits.messagesPerPage.toInt())?.let { smsThread(it) }
+            store.thread(sms, r.before, limits.messagesPerPage.toInt())?.let { smsThread(it) }?.let { page ->
+                // A page of older texts is still updated as of the conversation's newest one: the
+                // computer's list order holds, and the phone doesn't take the page for a new text
+                if (r.before <= 0) page else {
+                    val newest = store.thread(sms, perPage = 1)?.messages?.lastOrNull()?.at ?: 0
+                    page.toBuilder().setUpdatedAt(maxOf(page.updatedAt, newest)).build()
+                }
+            }
         } else {
             // An app turned Off or Sender only since gives nothing more, even what was kept
             chats.thread(r.threadId, readThrough(r.threadId), notifications::sharesChats)
@@ -351,13 +355,9 @@ class MessagesFeature(
     // MARK: Read marks
 
     /** Read on the computer through the newest message it saw there; a later read never moves that back. */
-    private fun read(r: MessageRead) {
-        val mark = Threads.readMark(readThrough(r.threadId), r.through, System.currentTimeMillis())
-        if (r.threadId.startsWith("app:")) chatReads[r.threadId] = mark else prefs.edit().putLong(READ + r.threadId, mark).apply()
-    }
+    private fun read(r: MessageRead) = reads.read(r.threadId, r.through, System.currentTimeMillis())
 
-    private fun readThrough(threadId: String) =
-        if (threadId.startsWith("app:")) chatReads[threadId] ?: 0 else prefs.getLong(READ + threadId, 0)
+    private fun readThrough(threadId: String) = reads.through(threadId)
 
     // MARK: Android
 
