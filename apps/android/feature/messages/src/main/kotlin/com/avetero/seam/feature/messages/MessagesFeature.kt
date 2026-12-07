@@ -239,7 +239,8 @@ class MessagesFeature(
     }
 
     override fun removed(key: String) {
-        worker.execute { chats.removed(key)?.let { changed(chatThread(it)) } }
+        // Only its reply kind changed: never worth a connection (rule 8), so it waits for the next sync or connection
+        worker.execute { chats.removed(key)?.let(held::changed) }
     }
 
     // MARK: Requests
