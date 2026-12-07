@@ -166,10 +166,11 @@ class ChatLog(private val maxThreads: Int = 50, private val maxMessages: Int = 2
         chats.filterValues { it.meta.appId == appId }.keys.toList().onEach { chats.remove(it) }
 
     /**
-     * Null for an app [shares] no longer allows. [canText]: replies can go as texts from this phone,
-     * so a chat with a known number stays answerable after its notification goes.
+     * Null for an app [shares] no longer allows. [textsFrom]: the default texting app, when replies can
+     * go as texts from this phone; its chats with a known number stay answerable after their
+     * notification goes. Another app's never are, even one that was the default when it posted.
      */
-    fun thread(id: String, readThrough: Long, shares: (String) -> Boolean = { true }, canText: Boolean = false): MessageThread? {
+    fun thread(id: String, readThrough: Long, shares: (String) -> Boolean = { true }, textsFrom: String? = null): MessageThread? {
         val c = chats[id] ?: return null
         val m = c.meta
         if (!shares(m.appId)) return null
@@ -184,14 +185,14 @@ class ChatLog(private val maxThreads: Int = 50, private val maxMessages: Int = 2
             .setGroup(m.group)
             .setReply(when {
                 m.canReply -> ReplyKind.REPLY_KIND_NOTIFICATION
-                canText && m.number.isNotEmpty() -> ReplyKind.REPLY_KIND_SMS
+                m.appId == textsFrom && m.number.isNotEmpty() -> ReplyKind.REPLY_KIND_SMS
                 else -> ReplyKind.REPLY_KIND_UNSPECIFIED
             })
             .build()
     }
 
-    fun threads(readThrough: (String) -> Long, shares: (String) -> Boolean = { true }, canText: Boolean = false): List<MessageThread> =
-        chats.keys.mapNotNull { thread(it, readThrough(it), shares, canText) }
+    fun threads(readThrough: (String) -> Long, shares: (String) -> Boolean = { true }, textsFrom: String? = null): List<MessageThread> =
+        chats.keys.mapNotNull { thread(it, readThrough(it), shares, textsFrom) }
 
     fun clear() = chats.clear()
 

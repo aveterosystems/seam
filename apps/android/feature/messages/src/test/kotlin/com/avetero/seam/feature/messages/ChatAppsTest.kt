@@ -100,7 +100,9 @@ class ChatAppsTest {
         val log = ChatLog()
         val id = log.add(e).single()
         assertEquals("no notification, can't text", ReplyKind.REPLY_KIND_UNSPECIFIED, log.thread(id, 0)!!.reply)
-        assertEquals("no notification, can text", ReplyKind.REPLY_KIND_SMS, log.thread(id, 0, canText = true)!!.reply)
+        assertEquals("no notification, can text", ReplyKind.REPLY_KIND_SMS, log.thread(id, 0, textsFrom = "com.google.android.apps.messaging")!!.reply)
+        assertEquals("the texting app changed since: no text reply", ReplyKind.REPLY_KIND_UNSPECIFIED, log.thread(id, 0, textsFrom = "com.other.sms")!!.reply)
+        assertEquals(ReplyKind.REPLY_KIND_UNSPECIFIED, log.threads({ 0 }, textsFrom = "com.other.sms").single().reply)
         assertEquals("com.google.android.apps.messaging", Threads.chatApp(id))
     }
 
@@ -162,7 +164,7 @@ class ChatAppsTest {
         log.add(from("Sam", 2_000))
         assertNull("one notification each, two people in all: a group", log.textTarget(id))
         assertTrue(log.thread(id, 0)!!.group)
-        assertEquals(ReplyKind.REPLY_KIND_UNSPECIFIED, log.thread(id, 0, canText = true)!!.reply)
+        assertEquals(ReplyKind.REPLY_KIND_UNSPECIFIED, log.thread(id, 0, textsFrom = sms)!!.reply)
         log.add(from("Jo", 3_000))
         assertNull("still a group, though this notification shows one person", log.textTarget(id))
         assertFalse(ChatReader.isGroup(false, " ", listOf("Jo", "", "Jo")))

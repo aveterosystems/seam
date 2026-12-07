@@ -197,7 +197,10 @@ class MessagesFeature(
 
     private fun chatsOn(appId: String) = appSwitches.state.value.on(appId)
 
-    private fun chatThread(id: String) = chats.thread(id, readThrough(id), ::chatsOn, source().canSendSms)
+    private fun chatThread(id: String) = chats.thread(id, readThrough(id), ::chatsOn, textsFrom())
+
+    /** The app whose chats may be answered by text: the default texting app, while this phone may send texts. */
+    private fun textsFrom(): String? = defaultSmsApp()?.takeIf { source().canSendSms }
 
     override fun posted(sbn: StatusBarNotification, appName: String, canReply: Boolean) {
         // Listed in Messages' settings even before it's set up; never Seam's own, nor while paused
@@ -266,7 +269,7 @@ class MessagesFeature(
         // those resend shows, never one place may still move (it would show in both)
         val unplaced = Threads.unplaced(sent.values, System.currentTimeMillis(), source.sms)
             .map { (id, texts) -> smsThread(StoredThread(id, texts.map { it.address }.distinct(), emptyList(), false)) }
-        push(Threads.full(stored.map(::smsThread) + unplaced, chats.threads(::readThrough, ::chatsOn, source.canSendSms), more, source))
+        push(Threads.full(stored.map(::smsThread) + unplaced, chats.threads(::readThrough, ::chatsOn, textsFrom()), more, source))
     }
 
     /** The SMS store changed: what's new goes to the computer as a change. */
