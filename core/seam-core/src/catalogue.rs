@@ -114,9 +114,11 @@ pub fn rules(payload: &Payload) -> Rules {
             ..DEFAULT
         },
         // The phone's answer to a request, stale with it. The computer's pieces of a picture it
-        // sends wait as long as their text: see [`rules_from_computer`]
+        // sends wait as long as their text: see [`rules_from_computer`]. Refused late like the
+        // text, or a relay that held the pieces back could still make the phone send it late
         Body::PicturePiece(_) => Rules {
             ttl_s: crate::features::messages::pictures::REQUEST_WAIT_S,
+            deadline: true,
             ..DEFAULT
         },
         _ => DEFAULT,

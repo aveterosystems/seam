@@ -167,7 +167,7 @@ fn a_picture_sent_from_the_computer_waits_as_long_as_its_text() {
     let r = rules_from_computer(&piece);
     assert_eq!(r.ttl_s, rules_from_computer(&send).ttl_s);
     assert_eq!(r.ttl_s, crate::features::messages::SEND_WAIT_S);
-    assert!(r.paused && !r.latest_only && !r.lazy);
+    assert!(r.paused && !r.latest_only && !r.lazy && r.deadline);
     // Everything else is as the table says
     let request = Payload {
         body: Some(Body::PictureRequest(PictureRequest::default())),

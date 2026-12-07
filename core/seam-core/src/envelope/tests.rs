@@ -238,6 +238,41 @@ fn a_text_held_back_past_its_hour_is_refused_on_first_delivery() {
     assert!(phone.open(&in_time.encode_to_vec()).is_ok());
 }
 
+fn picture_piece() -> Payload {
+    Payload {
+        body: Some(payload::Body::PicturePiece(
+            crate::proto::v1::PicturePiece {
+                r#ref: "c".into(),
+                index: 0,
+                count: 1,
+                data: vec![0xFF, 0xD8, 0xFF],
+                mime: "image/jpeg".into(),
+                sha256: vec![0; 32],
+            },
+        )),
+    }
+}
+
+#[test]
+fn a_picture_held_back_past_its_texts_hour_is_refused_on_first_delivery() {
+    // Its text came in time, so only the pieces' own deadline stops a late send
+    let (mut mac, mut phone, _, p) = linked();
+    let piece = picture_piece();
+    let ttl = crate::catalogue::rules_from_computer(&piece).ttl_s;
+    let ago = |s: i64| now_millis() as i64 - s * 1000;
+    let late = mac
+        .seal_payload_at(&p, piece.clone(), ttl, ago(i64::from(ttl) + 5))
+        .unwrap();
+    assert!(matches!(
+        phone.open(&late.encode_to_vec()),
+        Err(Error::Expired)
+    ));
+    let in_time = mac
+        .seal_payload_at(&p, piece, ttl, ago(i64::from(ttl) - 60))
+        .unwrap();
+    assert!(phone.open(&in_time.encode_to_vec()).is_ok());
+}
+
 #[test]
 fn only_payloads_with_a_deadline_are_refused_late() {
     // A status has no deadline: a late one is merely old news
