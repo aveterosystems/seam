@@ -7,6 +7,7 @@ import android.provider.Settings
 import com.avetero.seam.feature.StatusFeature
 import com.avetero.seam.feature.clipboard.ClipboardFeature
 import com.avetero.seam.feature.messages.MessagesFeature
+import com.avetero.seam.feature.messages.PauseWatch
 import com.avetero.seam.feature.notifications.NotificationsFeature
 import com.avetero.seam.session.SessionState
 import com.avetero.seam.session.PairingOutcome
@@ -93,9 +94,11 @@ class SeamApplication : Application() {
                 ui.edit().putLong(PAIRED_AT, _pairedAt.value!!).apply()
             }
         }
-        // Pausing drops every picture Messages kept, at the moment it starts
+        // Pausing drops every picture Messages kept, at the moment it starts. A pause seen only after
+        // it ran out still counts: no resume came to settle it (a quick resume settles its own)
         CoroutineScope(Dispatchers.Main).launch {
-            session.settings.collect { if (it.pausedUntil > System.currentTimeMillis()) messages.paused() }
+            val pauses = PauseWatch()
+            session.settings.collect { if (pauses.isNew(it.pausedUntil)) messages.paused() }
         }
         // Forgetting the Mac forgets its last copy too (SR-11-09), and when it was paired
         CoroutineScope(Dispatchers.Main).launch {
