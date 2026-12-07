@@ -230,16 +230,18 @@ class NotificationsFeature(context: Context, private val session: SessionApi) : 
         }
     }
 
-    /**
-     * Messages' reply through a chat's notification: only while it's up, from an app still On, and
-     * only through its own reply action. False when it couldn't go. Main thread.
-     */
     /** Whether Messages may share this app's chats now: it's On, and notifications aren't off or paused. */
     fun sharesChats(app: String): Boolean = store.state.value.sharesChats(app, System.currentTimeMillis())
 
-    fun replyTo(key: String, text: String): Boolean {
+    /**
+     * Messages' reply through a chat's notification: only while it's up, from an app still On, only
+     * while it's still the conversation replied to ([isFor]: an app can reuse one notification for
+     * another), and only through its own reply action. False when it couldn't go. Main thread.
+     */
+    fun replyTo(key: String, text: String, isFor: (StatusBarNotification) -> Boolean): Boolean {
         val sbn = runCatching { MirrorService.active?.getActiveNotifications(arrayOf(key)) }.getOrNull()?.firstOrNull() ?: return false
         if (!store.state.value.sharesChats(sbn.packageName, System.currentTimeMillis())) return false
+        if (!isFor(sbn)) return false
         val action = replyAction(sbn.notification) ?: return false
         return reply(action, text)
     }

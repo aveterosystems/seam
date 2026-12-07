@@ -23,7 +23,10 @@ data class ChatEvent(
     val key: String,
     val canReply: Boolean,
     val messages: List<ChatMessage>,
-)
+) {
+    /** The conversation's id on the computer: one app's, one conversation's. */
+    val threadId get() = "app:$appId:$conversation"
+}
 
 /**
  * Chat apps' conversations, built from their notifications: memory only, bounded, from when Seam
@@ -38,24 +41,29 @@ class ChatLog(private val maxThreads: Int = 50, private val maxMessages: Int = 2
     /**
      * Takes a notification's messages, merging by id. [inSms] says a message is already in the SMS
      * store (the default SMS app posting a text Seam reads anyway): those are skipped. Returns the
-     * thread's id when anything changed.
+     * ids of the threads that changed: this one, and any that can no longer reply through its notification.
      */
-    fun add(e: ChatEvent, inSms: (ChatMessage) -> Boolean = { false }): String? {
-        val id = "app:${e.appId}:${e.conversation}"
+    fun add(e: ChatEvent, inSms: (ChatMessage) -> Boolean = { false }): List<String> {
+        val id = e.threadId
+        // An app that reuses one notification for several conversations: its reply now answers this
+        // one, so no other conversation may reply through it, and the computer hears so
+        val revoked = chats.filter { (other, o) -> other != id && o.meta.key == e.key && o.meta.canReply }.keys.toList()
+        for (other in revoked) chats.getValue(other).let { it.meta = it.meta.copy(canReply = false) }
         val fresh = e.messages.filter { (it.text.isNotBlank() || it.attachment.isNotEmpty()) && !inSms(it) }
         val chat = chats[id]
-        if (chat == null && fresh.isEmpty()) return null
+        if (chat == null && fresh.isEmpty()) return revoked
         val c = chat ?: Chat(e).also { chats[id] = it }
         var changed = chat == null || c.meta.canReply != e.canReply || c.meta.key != e.key || c.meta.title != e.title
         c.meta = e
-        // An app that reuses one notification for several conversations: its reply now answers this
-        // one, so no other conversation may reply through it
-        for ((other, o) in chats) if (other != id && o.meta.key == e.key && o.meta.canReply) o.meta = o.meta.copy(canReply = false)
         for (m in fresh) {
             val mid = "n:${m.at}:${Integer.toHexString((m.from + "\u0000" + m.text).hashCode())}"
             if (c.messages.any { it.id == mid }) continue
-            // The app echoes a reply sent from here as its owner's message: the one from here already shows it
-            if (m.outgoing && c.messages.any { it.outgoing && it.clientId.isNotEmpty() && it.text == m.text && kotlin.math.abs(it.at - m.at) < ECHO_MS }) continue
+            // The app echoes a reply sent from here as its owner's message: the one from here already shows it.
+            // A reply that failed never went, so a text typed on the phone is its own
+            if (m.outgoing && c.messages.any {
+                    it.outgoing && it.clientId.isNotEmpty() && it.status != SendStatus.SEND_STATUS_FAILED &&
+                        it.text == m.text && kotlin.math.abs(it.at - m.at) < ECHO_MS
+                }) continue
             c.messages += TextMessage.newBuilder().setId(mid).setFrom(m.from).setText(m.text).setAt(m.at).setOutgoing(m.outgoing)
                 .setAttachment(m.attachment).build()
             changed = true
@@ -66,12 +74,13 @@ class ChatLog(private val maxThreads: Int = 50, private val maxMessages: Int = 2
         chats.remove(id)
         chats[id] = c
         while (chats.size > maxThreads) chats.remove(chats.keys.first())
-        return if (changed) id else null
+        return if (changed) listOf(id) + revoked else revoked
     }
 
-    /** A reply sent from the computer through the notification, as it went. */
+    /** A reply sent from the computer through the notification, as it went: a retry replaces the attempt before it. */
     fun sent(threadId: String, clientId: String, text: String, at: Long, ok: Boolean) {
         val c = chats[threadId] ?: return
+        c.messages.removeAll { it.id == "c:$clientId" }
         c.messages += TextMessage.newBuilder().setId("c:$clientId").setText(text).setAt(at).setOutgoing(true).setClientId(clientId)
             .setStatus(if (ok) SendStatus.SEND_STATUS_SENT else SendStatus.SEND_STATUS_FAILED).build()
         while (c.messages.size > maxMessages) c.messages.removeAt(0)
@@ -79,14 +88,17 @@ class ChatLog(private val maxThreads: Int = 50, private val maxMessages: Int = 2
 
     /** The notification went: replies can't go through it any more. Returns the thread that changed. */
     fun removed(key: String): String? {
-        val (id, c) = chats.entries.firstOrNull { it.value.meta.key == key }?.toPair() ?: return null
-        if (!c.meta.canReply) return null
+        // Only the conversation still replying through it: one the key was reused away from already can't
+        val (id, c) = chats.entries.firstOrNull { it.value.meta.key == key && it.value.meta.canReply }?.toPair() ?: return null
         c.meta = c.meta.copy(canReply = false)
         return id
     }
 
     /** The live notification for replying, if it can still be replied to. */
-    fun replyKey(threadId: String): String? = chats[threadId]?.meta?.takeIf { it.canReply }?.key
+    fun replyKey(threadId: String): String? = replyTarget(threadId)?.key
+
+    /** The notification a reply goes through (its key, app and conversation), if it can still be replied to. */
+    fun replyTarget(threadId: String): ChatEvent? = chats[threadId]?.meta?.takeIf { it.canReply }
 
     fun has(threadId: String) = threadId in chats
 
