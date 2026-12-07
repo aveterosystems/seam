@@ -77,11 +77,8 @@ class MessagesFeature(
         changed = { changed(chats.thread(it, readThrough(it), notifications::sharesChats)) },
         max = MAX_SENT,
     )
-    /**
-     * Chats' read marks: in memory, like the chats. A chat's id can hold its title (a person's or a
-     * group's name), which never goes to disk.
-     */
-    private val chatReads = HashMap<String, Long>()
+    /** Read marks: an SMS thread's on disk, a chat's (its id can hold a name) in memory only. */
+    private val reads = ReadMarks({ prefs.getLong(READ + it, 0) }, { id, at -> prefs.edit().putLong(READ + id, at).apply() })
     private val partsDone = HashMap<String, Int>()
     private val requestCodes = AtomicInteger((System.currentTimeMillis() and 0xFFFFFF).toInt())
     private val names = HashMap<String, String?>()
@@ -103,7 +100,7 @@ class MessagesFeature(
             chats.clear()
             sent.clear()
             replies.clear()
-            chatReads.clear()
+            reads.clear()
             names.clear()
             signatures = emptyMap()
             prefs.edit().clear().apply()
@@ -297,14 +294,9 @@ class MessagesFeature(
     // MARK: Read marks
 
     /** Read on the computer through the newest message it saw there; a later read never moves that back. */
-    private fun read(r: MessageRead) {
-        val mark = Threads.readMark(readThrough(r.threadId), r.through, System.currentTimeMillis())
-        // Only the SMS store's own threads are kept on disk: any other id (a chat's names) stays in memory
-        if (r.threadId.startsWith("sms:")) prefs.edit().putLong(READ + r.threadId, mark).apply() else chatReads[r.threadId] = mark
-    }
+    private fun read(r: MessageRead) = reads.read(r.threadId, r.through, System.currentTimeMillis())
 
-    private fun readThrough(threadId: String) =
-        if (threadId.startsWith("sms:")) prefs.getLong(READ + threadId, 0) else chatReads[threadId] ?: 0
+    private fun readThrough(threadId: String) = reads.through(threadId)
 
     // MARK: Android
 
