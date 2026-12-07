@@ -66,12 +66,6 @@ public enum MessageLooks {
         return thread.reply == .sms && !thread.group
     }
 
-    /// Where the attach button would be in a chat app's conversation: why there isn't one.
-    public static func attachTip(_ thread: Seam_V1_MessageThread?) -> String? {
-        guard let thread, thread.reply == .notification else { return nil }
-        return "Pictures can't be sent to \(thread.appName.isEmpty ? "this app" : thread.appName) from here"
-    }
-
     /// Send is on with words, or with a picture ready.
     public static func canSend(text: String, attachment: Attachment?) -> Bool {
         if attachment == .preparing || attachment == .unusable { return false }
@@ -88,8 +82,8 @@ public enum MessageLooks {
     }
 
     /// Under a chat's attachment that the phone couldn't read: where to see it.
-    public static func attachmentDetail(_ m: Seam_V1_TextMessage, chat: Bool) -> String {
-        chat && m.attachment == "Photo" ? "Open it on your phone" : "On your phone"
+    public static func attachmentDetail(_ m: Seam_V1_TextMessage, chat: Bool, phone: String) -> String {
+        chat && m.attachment == "Photo" ? "Open on \(phone)" : "On \(phone)"
     }
 
     /// VoiceOver's words for a picture: "Photo from Sam", "Your photo".
@@ -120,7 +114,8 @@ public enum MessageLooks {
     public static func subtitle(_ t: Seam_V1_MessageThread) -> String {
         switch t.reply {
         case .sms: "Text message · sent from your phone's number"
-        case .notification: "\(t.appName.isEmpty ? "Chat" : t.appName) · replies through its notification"
+        // A picture can't go this way: said in the header, where it's seen, rather than by a greyed attach button
+        case .notification: "\(t.appName.isEmpty ? "Chat" : t.appName) · replies are text only"
         default: t.group && t.appID.isEmpty ? "Group text" : "\(t.appName.isEmpty ? "Text message" : t.appName) · reply on your phone"
         }
     }

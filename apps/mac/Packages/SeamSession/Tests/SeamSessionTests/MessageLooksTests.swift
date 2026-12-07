@@ -59,7 +59,7 @@ import Testing
 
     @Test func subtitleSaysHowARepliesGo() {
         #expect(MessageLooks.subtitle(.with { $0.reply = .sms }) == "Text message · sent from your phone's number")
-        #expect(MessageLooks.subtitle(.with { $0.reply = .notification; $0.appName = "WhatsApp" }) == "WhatsApp · replies through its notification")
+        #expect(MessageLooks.subtitle(.with { $0.reply = .notification; $0.appName = "WhatsApp" }) == "WhatsApp · replies are text only")
         #expect(MessageLooks.subtitle(.with { $0.group = true }) == "Group text")
     }
 

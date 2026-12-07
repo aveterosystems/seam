@@ -48,7 +48,10 @@ struct Composer: View {
             } else {
                 if let attachment {
                     AttachmentChip(attachment: attachment) { self.attachment = nil }
-                        .padding(.horizontal, 14).padding(.top, 10)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        // Lined up with the field, past the attach button (14 + 30 + 8)
+                        .padding(.leading, 52).padding(.trailing, 14).padding(.top, 10)
                         .transition(.unfold(reduce))
                 }
                 HStack(alignment: .bottom, spacing: 8) {
@@ -65,14 +68,6 @@ struct Composer: View {
                         .help("Add a picture")
                         .accessibilityLabel("Add picture")
                         .transition(.opacity)
-                    } else if let tip = MessageLooks.attachTip(thread) {
-                        // Where the button would be: why there isn't one
-                        Image(systemName: "photo")
-                            .font(.system(size: 14, weight: .medium))
-                            .frame(width: 30, height: 30)
-                            .foregroundStyle(.quaternary)
-                            .help(tip)
-                            .accessibilityLabel(tip)
                     }
                     TextField(ready ? placeholder : "Add one number above first", text: $text, axis: .vertical)
                         .textFieldStyle(.plain)

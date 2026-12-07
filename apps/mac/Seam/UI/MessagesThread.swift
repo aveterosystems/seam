@@ -13,6 +13,7 @@ struct ThreadView: View {
     /// The picture clicked, shown once it's whole here.
     @State private var wanted: String?
     @State private var viewing: Viewing?
+    private var phoneName: String { controller.phone.map { $0.name.isEmpty ? "your phone" : $0.name } ?? "your phone" }
 
     private struct Viewing: Identifiable {
         let id: String
@@ -47,7 +48,7 @@ struct ThreadView: View {
                         }
                         let items = MessageLooks.items(messages.bubbles, group: t.group)
                         ForEach(items) { item in
-                            ItemView(item: item, thread: t, messages: messages, open: open).id(item.id)
+                            ItemView(item: item, thread: t, messages: messages, phoneName: phoneName, open: open).id(item.id)
                                 .transition(.asymmetric(insertion: reduce ? .opacity : .move(edge: .bottom).combined(with: .opacity), removal: .leave))
                         }
                     }
@@ -98,7 +99,7 @@ struct ThreadView: View {
     private func title(of id: String) -> String {
         guard let m = controller.messages.bubbles.first(where: { $0.message.pictures.contains { $0.id == id } })?.message else { return "Photo" }
         let who = MessageLooks.pictureLabel(m, from: row.thread.group ? "" : row.thread.title)
-        return "\(who) · \(MessageLooks.rowTime(m.at))"
+        return "\(who) · \(MessageLooks.separator(m.at))"
     }
 
     private func placeholder(_ t: Seam_V1_MessageThread) -> String {
@@ -111,6 +112,7 @@ private struct ItemView: View {
     let item: MessageLooks.Item
     let thread: Seam_V1_MessageThread
     let messages: MessagesFeature
+    let phoneName: String
     let open: (String) -> Void
 
     var body: some View {
@@ -126,7 +128,7 @@ private struct ItemView: View {
                 }
                 HStack(alignment: .center, spacing: 6) {
                     if m.outgoing { Spacer(minLength: 60) }
-                    BubbleShape(message: m, waiting: b.local != nil && !MessageLooks.notSent(b.local), thread: thread, messages: messages, open: open)
+                    BubbleShape(message: m, waiting: b.local != nil && !MessageLooks.notSent(b.local), thread: thread, messages: messages, phone: phoneName, open: open)
                         .overlay(alignment: .leading) {
                             if MessageLooks.notSent(b.local) {
                                 Image(systemName: b.local == .notSentOff ? "pause.circle.fill" : "exclamationmark.circle.fill")
@@ -153,12 +155,15 @@ private struct BubbleShape: View {
     let waiting: Bool
     let thread: Seam_V1_MessageThread
     let messages: MessagesFeature
+    /// The phone's own name, for where a picture is.
+    let phone: String
     let open: (String) -> Void
 
     var body: some View {
-        VStack(alignment: message.outgoing ? .trailing : .leading, spacing: 4) {
+        // A caption sits as close to its picture as the next message does to it
+        VStack(alignment: message.outgoing ? .trailing : .leading, spacing: 2) {
             ForEach(message.pictures, id: \.id) { p in
-                PictureTile(picture: p, message: message, thread: thread, messages: messages, open: open)
+                PictureTile(picture: p, message: message, thread: thread, messages: messages, phone: phone, open: open)
                     .opacity(waiting ? 0.6 : 1)
             }
             if !message.text.isEmpty || !message.attachment.isEmpty { words }
@@ -173,7 +178,7 @@ private struct BubbleShape: View {
                     Image(systemName: symbol).font(.system(size: 18, weight: .light))
                     VStack(alignment: .leading, spacing: 0) {
                         Text(message.attachment).font(.callout.weight(.medium))
-                        Text(MessageLooks.attachmentDetail(message, chat: !thread.appID.isEmpty)).font(.caption)
+                        Text(MessageLooks.attachmentDetail(message, chat: !thread.appID.isEmpty, phone: phone)).font(.caption)
                     }
                 }
                 .foregroundStyle(message.outgoing ? AnyShapeStyle(SeamStyle.onTeal) : AnyShapeStyle(SeamStyle.Win.fg2))

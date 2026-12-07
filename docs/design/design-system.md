@@ -158,6 +158,7 @@ Each meaning has one row, and every app uses that row's icon. A new meaning gets
 | Waiting to send (a text written while the phone is away) | `clock` | Material `schedule` | `document-open-recent-symbolic` |
 | Not sent while paused (calm, in the paused blue) | `pause` | Material `pause` | `media-playback-pause-symbolic` |
 | Not sent (the user decides: Retry or Delete) | `exclamationmark.triangle` | Material `warning` | `dialog-warning-symbolic` |
+| Picture (in a conversation, or to attach) | `photo` | Material `image` | `image-x-generic-symbolic` |
 | A note (why some conversations aren't shown) | `info.circle` | Material `info` | `dialog-information-symbolic` |
 | Update Seam on the phone | `arrow.down.app` | Material `system_update` | `software-update-available-symbolic` |
 | A picture (in a conversation, a placeholder with no preview, a chat app's photo) | `photo` | Material `image` | `image-x-generic-symbolic` |

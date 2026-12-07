@@ -14,6 +14,7 @@ struct PictureTile: View {
     let message: Seam_V1_TextMessage
     let thread: Seam_V1_MessageThread
     let messages: MessagesFeature
+    let phone: String
     let open: (String) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduce
     @State private var hover = false
@@ -26,12 +27,21 @@ struct PictureTile: View {
                 if let image = PictureImages.image(picture, full: messages.full[picture.id]) {
                     Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
                 } else {
-                    // No preview: a quiet stand-in the picture's own shape, saying what it is
+                    // No preview: a quiet stand-in the picture's own shape, saying what a click does
                     Rectangle().fill(SeamStyle.Win.fill2)
-                    Image(systemName: "photo").font(.system(size: 28, weight: .light)).foregroundStyle(SeamStyle.Win.fg2)
+                    if load == nil {
+                        VStack(spacing: 6) {
+                            Image(systemName: "photo").font(.system(size: 28, weight: .light))
+                            Text("Photo").font(.callout.weight(.medium))
+                            Text("Click to load from \(phone)").font(.caption).multilineTextAlignment(.center)
+                        }
+                        .foregroundStyle(SeamStyle.Win.fg2).padding(16)
+                    }
                 }
                 if load == .loading || load == .failed {
-                    PictureState(failed: load == .failed) { open(picture.id) }
+                    // A strip along the bottom, the same slot for both, so the picture stays in view
+                    PictureState(failed: load == .failed, phone: phone) { open(picture.id) }
+                        .frame(maxHeight: .infinity, alignment: .bottom)
                         .transition(.opacity)
                 }
             }
@@ -51,36 +61,53 @@ struct PictureTile: View {
         .contextMenu {
             if let full = messages.full[picture.id] {
                 Button("Copy") { PictureImages.copy(full) }
-                Button("Save…") { PictureImages.save(full) }
+                Button("Save") { PictureImages.save(full) }
             }
         }
     }
 }
 
-/// Over a picture being fetched: a small spinner and "Loading"; failed: what happened and Try again.
+/// Along a picture's foot while it's fetched: a spinner and where from; failed: so, and Try again.
 private struct PictureState: View {
     let failed: Bool
+    let phone: String
     let retry: () -> Void
 
     var body: some View {
-        VStack(spacing: 6) {
+        Group {
             if failed {
-                Image(systemName: "exclamationmark.circle").font(.system(size: 18))
-                Text("Couldn't load from your phone").font(.callout).multilineTextAlignment(.center)
-                Button("Try again", action: retry).controlSize(.small).buttonStyle(.bordered)
+                // One line where it fits, the button under the words on a narrow picture
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) { words; Spacer(minLength: 4); again }
+                    VStack(alignment: .leading, spacing: 6) { words; again }
+                }
             } else {
-                ProgressView().controlSize(.small)
-                Text("Loading").font(.callout)
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text("Getting full size from \(phone)").lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                }
             }
         }
-        .padding(.horizontal, 12).padding(.vertical, 10)
+        .font(.callout)
+        .padding(.horizontal, 10).padding(.vertical, 8)
+        .frame(maxWidth: .infinity, minHeight: 38, alignment: .leading)
         .foregroundStyle(SeamStyle.Win.fg)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.regularMaterial))
-        .padding(8)
+        // Solid, so the words never take the picture's colour
+        .background(SeamStyle.Win.background.opacity(0.94))
+    }
+
+    private var words: some View {
+        // What happened, plainly: a retry, not a warning (the triangle means "not sent")
+        Text("Full size is still on \(phone)").lineLimit(2).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var again: some View {
+        Button("Try again", action: retry).buttonStyle(.bordered).controlSize(.small)
     }
 }
 
-/// The picture whole, as Quick Look shows one: as big as fits, with who sent it, Copy and Save….
+/// The picture whole, as Quick Look shows one: as big as fits, with who sent it, Copy and Save.
 struct PictureViewer: View {
     let full: FullPicture
     let title: String
@@ -90,9 +117,9 @@ struct PictureViewer: View {
     var body: some View {
         VStack(spacing: 0) {
             if let image = PictureImages.whole(full) {
+                let size = PictureViewer.fit(image)
                 Image(nsImage: image).resizable().aspectRatio(contentMode: .fit)
-                    .frame(maxWidth: 760, maxHeight: 560)
-                    .frame(minWidth: 320, minHeight: 240)
+                    .frame(width: size.width, height: size.height)
                     .accessibilityLabel(title)
             }
             HStack(spacing: 8) {
@@ -104,13 +131,22 @@ struct PictureViewer: View {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 1.3) { copied = false }
                 } label: { SwapText(copied ? "✓ Copied" : "Copy", pane: true) }
                 .accessibilityValue(copied ? "Copied" : "")
-                Button("Save…") { PictureImages.save(full) }
-                Button("Done", action: close).keyboardShortcut(.defaultAction)
+                Button("Save") { PictureImages.save(full) }
+                Button("Done", action: close).keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent)
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
         }
         .background(SeamStyle.Win.background)
         .onExitCommand(perform: close)
+    }
+
+    /// As big as fits in 760 × 560, by its pixels (a file's own dpi can make it look tiny), never past
+    /// a point per pixel, and never narrower than the footer needs.
+    static func fit(_ image: NSImage) -> CGSize {
+        let rep = image.representations.first
+        let w = CGFloat(max(rep?.pixelsWide ?? 0, 1)), h = CGFloat(max(rep?.pixelsHigh ?? 0, 1))
+        let scale = min(760 / w, 560 / h, 1)
+        return CGSize(width: max(w * scale, 360), height: h * scale)
     }
 }
 
@@ -138,7 +174,6 @@ struct AttachmentChip: View {
             SwapText(MessageLooks.chipWords(attachment), symbol: attachment == .unusable ? "exclamationmark.circle.fill" : nil)
                 .font(.callout)
                 .foregroundStyle(attachment == .unusable ? AnyShapeStyle(SeamStyle.danger) : AnyShapeStyle(.secondary))
-            Spacer(minLength: 0)
             Button(action: remove) {
                 Image(systemName: "xmark.circle.fill").font(.system(size: 16)).foregroundStyle(.secondary)
                     .frame(width: 28, height: 28).contentShape(Circle())

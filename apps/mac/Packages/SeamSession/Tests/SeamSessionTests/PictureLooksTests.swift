@@ -88,8 +88,7 @@ import UniformTypeIdentifiers
     }
 
     @Test func aChatSaysWhyThereIsNoAttach() {
-        #expect(MessageLooks.attachTip(thread(reply: .notification, app: "WhatsApp")) == "Pictures can't be sent to WhatsApp from here")
-        #expect(MessageLooks.attachTip(thread(reply: .sms)) == nil)
+        #expect(MessageLooks.subtitle(thread(reply: .notification, app: "WhatsApp")) == "WhatsApp · replies are text only")
     }
 
     @Test func theChipDecidesWhenSendIsOnAndWhatItSays() {
@@ -122,8 +121,8 @@ import UniformTypeIdentifiers
         m.outgoing = true
         #expect(MessageLooks.pictureLabel(m, from: "") == "Your photo")
         let label = Seam_V1_TextMessage.with { $0.attachment = "Photo" }
-        #expect(MessageLooks.attachmentDetail(label, chat: true) == "Open it on your phone")
-        #expect(MessageLooks.attachmentDetail(Seam_V1_TextMessage.with { $0.attachment = "Video" }, chat: true) == "On your phone")
+        #expect(MessageLooks.attachmentDetail(label, chat: true, phone: "Pixel 9") == "Open on Pixel 9")
+        #expect(MessageLooks.attachmentDetail(Seam_V1_TextMessage.with { $0.attachment = "Video" }, chat: true, phone: "Pixel 9") == "On Pixel 9")
     }
 
     @Test func pictureSizeKeepsTheAspectWithin240() {
