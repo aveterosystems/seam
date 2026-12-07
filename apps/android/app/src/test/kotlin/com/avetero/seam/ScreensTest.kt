@@ -155,6 +155,7 @@ class ScreensTest(private val dark: Boolean) {
     private fun settings() = SettingsScreen(
         "MacBook Pro", ClipboardStatus.Automatic, "482913", "0.2.3 (7, full)", {}, {},
         notifications = notifications, connection = ConnectionSettings(), pairedAt = 1_789_380_000_000L,
+        messagesLine = "On · texts and 3 chat apps",
     )
 
     @Test fun homeWifi() {
@@ -195,6 +196,22 @@ class ScreensTest(private val dark: Boolean) {
     @Test fun forgetDialog() {
         show { settings() }
         open(rule.onNodeWithText("Forget"), "forget")
+    }
+
+    private val chats = com.avetero.seam.feature.messages.ChatApps(
+        listOf("demo.messages" to "Messages", "demo.signal" to "Signal", "demo.telegram" to "Telegram", "demo.whatsapp" to "WhatsApp")
+            .map { (id, n) -> com.avetero.seam.feature.messages.ChatApp(id, n) },
+        off = setOf("demo.telegram"),
+    )
+    private val textingApp = com.avetero.seam.feature.messages.ChatApp("demo.messages", "Messages")
+
+    @Test fun messages() { show { MessagesScreen(chats, textingApp, asked = true, { _, _ -> }) {} }; shot("messages") }
+
+    @Test fun messagesNoAccess() { access(false); show { MessagesScreen(chats, textingApp, asked = true, { _, _ -> }) {} }; shot("messages-no-access") }
+
+    @Test fun messagesNotSetUp() {
+        show { MessagesScreen(com.avetero.seam.feature.messages.ChatApps(), null, asked = false, { _, _ -> }) {} }
+        shot("messages-not-set-up")
     }
 
     @Test fun notificationsList() { show { NotificationsScreen(notifications) {} }; shot("notifications") }

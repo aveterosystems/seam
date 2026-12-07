@@ -457,9 +457,11 @@ internal fun SwitchItem(
     lead: Painter? = null,
     highlightWhenOn: Boolean = false,
     enabled: Boolean = true,
+    /** [lead] is an app's own icon, shown as is. */
+    leadIsImage: Boolean = false,
 ) {
     val toggle = withToggleHaptic(onChange)
-    Item(title, subtitle, lead = lead, highlighted = highlightWhenOn && checked, role = Role.Switch, onClick = if (enabled) ({ toggle(!checked) }) else null, bounce = checked, checked = checked) {
+    Item(title, subtitle, lead = lead, leadIsImage = leadIsImage, highlighted = highlightWhenOn && checked, role = Role.Switch, onClick = if (enabled) ({ toggle(!checked) }) else null, bounce = checked, checked = checked) {
         // The row is the one toggle TalkBack stops on; the switch only shows it
         SeamSwitch(checked, null, enabled)
     }

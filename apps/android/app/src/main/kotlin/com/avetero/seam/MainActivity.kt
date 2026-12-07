@@ -35,6 +35,7 @@ import com.avetero.seam.feature.ScanResult
 import com.avetero.seam.feature.StatusFeature
 import com.avetero.seam.feature.clipboard.ClipboardFeature
 import com.avetero.seam.feature.clipboard.CLIPBOARD_CAPABILITY
+import com.avetero.seam.feature.messages.MessagesFeature
 import com.avetero.seam.feature.notifications.NotificationsFeature
 import com.avetero.seam.feature.clipboard.AutoClipboard
 import com.avetero.seam.session.PairingQr
@@ -55,6 +56,7 @@ class MainActivity : ComponentActivity() {
         val session = app.session
         val clipboard = session.feature<ClipboardFeature>()
         val notifications = session.feature<NotificationsFeature>()
+        val messages = session.feature<MessagesFeature>()
         val status = session.feature<StatusFeature>()
         if (session.paired) ConnectionService.start(this)
         BootReceiver.dismiss(this)
@@ -142,6 +144,7 @@ class MainActivity : ComponentActivity() {
                 Pages(pages, onPop = { pages = pages.dropLast(1) }) { page, back ->
                 when (page) {
                 Page.Notifications -> NotificationsScreen(notifications, onBack = back)
+                Page.Messages -> MessagesPage(messages, onBack = back)
                 Page.Settings -> SettingsScreen(
                     macName = macName,
                     clipboard = clipboardStatus,
@@ -164,6 +167,8 @@ class MainActivity : ComponentActivity() {
                     onReconnect = if (macName != null) ({ session.reconnect() }) else null,
                     reconnecting = (state as? SessionState.Connecting)?.reconnecting == true,
                     pause = look.short.takeIf { look.pausedHere },
+                    messagesLine = rememberMessagesLine(messages),
+                    onOpenMessages = { pages = pages + Page.Messages },
                 )
                 Page.Home -> SeamScreen(
                     cameraOn = cameraAllowed,

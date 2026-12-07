@@ -40,7 +40,7 @@ struct MessagesPane: View {
                 EmptyPane(symbol: "message", title: "No conversations",
                           detail: MessageLooks.note(messages.source) == nil
                               ? "Texts from \(phoneName) show here."
-                              : "Chats from apps you allow in Notifications show here when they arrive.",
+                              : "Chats from apps like WhatsApp show here when they arrive.",
                           action: ("New message", { composing = true }))
             } else {
                 HStack(spacing: 0) {

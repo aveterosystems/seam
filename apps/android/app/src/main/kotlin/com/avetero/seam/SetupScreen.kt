@@ -141,7 +141,7 @@ internal fun rememberNotificationAccess(): Boolean {
  * a dialog gives the way past Android's "Restricted setting" block, which sideloaded installs hit first.
  */
 @Composable
-internal fun NotificationAccessItem(granted: Boolean) {
+internal fun NotificationAccessItem(granted: Boolean, title: String = "Phone notifications", why: String = "Sends them to your computer", optional: Boolean = false) {
     val context = LocalContext.current
     var asked by remember { mutableStateOf(false) }
     var trouble by remember { mutableStateOf(false) }
@@ -155,16 +155,16 @@ internal fun NotificationAccessItem(granted: Boolean) {
         context.startActivity(NotificationsFeature.accessIntent(context))
     }
     Item(
-        title = "Phone notifications",
-        subtitle = if (granted) "Allowed" else "Sends them to your computer",
+        title = title,
+        subtitle = if (granted) "Allowed" else why,
         lead = painterResource(R.drawable.ic_phone_notification),
         onClick = if (granted) null else open,
     ) {
-        if (granted) Done() else AllowButton(open)
+        if (granted) Done() else if (optional) Pill("Allow", open, PillKind.Tonal) else AllowButton(open)
     }
     if (trouble) {
         SeamDialog(
-            "Phone notifications",
+            title,
             "Still off. If Android said Restricted setting: App info › ⋮ › Allow restricted settings, then tap Allow again.",
             onDismiss = { trouble = false },
         ) { close ->

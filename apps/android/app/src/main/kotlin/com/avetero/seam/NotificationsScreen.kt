@@ -397,7 +397,7 @@ private val icons = LruCache<String, ImageBitmap>(200)
 
 /** The app's own icon, from the cache or decoded off the main thread; null while it loads, or if the app has none. */
 @Composable
-private fun appIcon(pkg: String): Painter? {
+internal fun appIcon(pkg: String): Painter? {
     val context = LocalContext.current
     val bitmap = produceState(icons.get(pkg), pkg) {
         value = icons.get(pkg) ?: withContext(Dispatchers.IO) {
