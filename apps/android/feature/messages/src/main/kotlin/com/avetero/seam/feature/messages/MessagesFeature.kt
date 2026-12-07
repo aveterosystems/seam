@@ -87,6 +87,7 @@ class MessagesFeature(
     /** Read marks: an SMS thread's on disk, a chat's (its id can hold a name) in memory only. */
     private val reads = ReadMarks({ prefs.getLong(READ + it, 0) }, { id, at -> prefs.edit().putLong(READ + id, at).apply() })
     private val partsDone = HashMap<String, Int>()
+    // Also the temporary thread ids: one may repeat after a restart, which is fine as the full sync on reconnect replaces the computer's threads
     private val requestCodes = AtomicInteger((System.currentTimeMillis() and 0xFFFFFF).toInt())
     /** A text's temporary thread id → the conversation and number [place] moved it to, so a follow-up written there follows. */
     private val moved = object : LinkedHashMap<Long, Pair<Long, String>>() {
