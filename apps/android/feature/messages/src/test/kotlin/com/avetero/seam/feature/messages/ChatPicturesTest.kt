@@ -75,6 +75,7 @@ class ChatPicturesTest {
         val log = ChatLog()
         val m = log.thread(log.add(e).single(), 0)!!.messagesList.last()
         assertEquals("", m.attachment) // shown, so no label
+        assertEquals("", m.text) // nor the app's "📷 Photo" as a caption
         assertEquals(p.id, m.picturesList.single().id)
         assertTrue(m.picturesList.single().preview.size() in 1..16_000)
     }
@@ -115,10 +116,17 @@ class ChatPicturesTest {
         val m = log.thread(id, 0)!!.messagesList.last()
         assertEquals(1, m.picturesCount)
         assertEquals("", m.attachment)
+        assertEquals("", m.text)
         assertEquals(emptyList<String>(), log.add(read(notification(big = big)))) // re-posted: nothing changed
         assertEquals(1, log.thread(id, 0)!!.messagesList.last().picturesCount)
         // Another picture is another id
         assertNotEquals(m.picturesList.single().id, read(notification(big = bitmap(901, 700))).messages.last().picture!!.id)
+    }
+
+    @Test
+    fun only_the_apps_own_word_for_a_picture_is_dropped_never_a_real_caption() {
+        for (label in listOf("📷 Photo", "Photo", " photo ", "📷", "")) assertEquals("", ChatLog.caption(label))
+        for (text in listOf("Photo of the view", "📷 Look at this", "Photos")) assertEquals(text, ChatLog.caption(text))
     }
 
     @Test

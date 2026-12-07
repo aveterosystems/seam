@@ -83,7 +83,7 @@ class ChatLog(private val maxThreads: Int = 50, private val maxMessages: Int = 2
                 val old = c.messages[at]
                 val p = m.picture
                 if (p != null && old.picturesList.none { it.id == p.id }) {
-                    c.messages[at] = old.toBuilder().addPictures(picture(p)).setAttachment("").build()
+                    c.messages[at] = old.toBuilder().addPictures(picture(p)).setAttachment("").setText(caption(old.text)).build()
                     changed = true
                 }
                 continue
@@ -100,7 +100,8 @@ class ChatLog(private val maxThreads: Int = 50, private val maxMessages: Int = 2
                 c.echoes[echoOf.clientId] = mid
                 continue
             }
-            c.messages += TextMessage.newBuilder().setId(mid).setFrom(m.from).setText(m.text).setAt(m.at).setOutgoing(m.outgoing)
+            c.messages += TextMessage.newBuilder().setId(mid).setFrom(m.from).setText(if (m.picture != null) caption(m.text) else m.text)
+                .setAt(m.at).setOutgoing(m.outgoing)
                 // A picture read is shown; one that couldn't be stays its label ("Photo")
                 .setAttachment(if (m.picture != null) "" else m.attachment)
                 .apply { m.picture?.let { addPictures(picture(it)) } }
@@ -176,10 +177,17 @@ class ChatLog(private val maxThreads: Int = 50, private val maxMessages: Int = 2
         }
     }
 
-    private companion object {
+    internal companion object {
         const val ECHO_MS = 120_000L
 
-        fun picture(p: Picture): MessagePicture = MessagePicture.newBuilder().setId(p.id).setMime(p.mime)
+        /**
+         * A shown picture's text, less the app's own word for it: WhatsApp and others write "📷 Photo"
+         * (or "Photo") as the text of a picture, which isn't a caption. Dropped here, so it never travels.
+         */
+        fun caption(text: String): String =
+            if (text.trim().removePrefix("\uD83D\uDCF7").trim().let { it.isEmpty() || it.equals("Photo", ignoreCase = true) }) "" else text
+
+        private fun picture(p: Picture): MessagePicture = MessagePicture.newBuilder().setId(p.id).setMime(p.mime)
             .setWidth(p.width).setHeight(p.height).setSize(p.full.size.toLong()).setPreview(ByteString.copyFrom(p.preview)).build()
     }
 }
