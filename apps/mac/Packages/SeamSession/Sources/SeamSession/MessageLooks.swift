@@ -139,6 +139,14 @@ public enum MessageLooks {
         return source.sms ? nil : .allowTexts
     }
 
+    /// Why a new text can't start here, else nil: the Play build can't send texts at all,
+    /// the full app only once it's allowed to.
+    public static func cantSend(_ source: Seam_V1_MessageSource) -> String? {
+        if source.canSendSms { return nil }
+        if !source.smsAvailable { return "Showing conversations from notifications · start new texts on your phone" }
+        return "Allow Seam to send texts on your phone first"
+    }
+
     /// One item in the thread: a time separator, or a bubble with what's drawn around it.
     public enum Item: Identifiable, Equatable, Sendable {
         case time(id: String, words: String)
