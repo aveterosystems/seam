@@ -28,7 +28,7 @@ struct SettingsView: View {
         }
         .frame(width: 640)
         .onAppear {
-            NSApp.activate()
+            NSApp.activateUnlessQuiet()
             openRequestedPane()
         }
         .onChange(of: controller.requestedSettingsPane) { openRequestedPane() }

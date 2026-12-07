@@ -103,6 +103,7 @@ enum Demo {
                 }
             }
             if !quiet { NSApp.windows.first { $0.isVisible && $0 !== popover && $0.frame.width > 400 }?.makeKeyAndOrderFront(nil) }
+            if quiet { print("SEAM_DEMO_ACTIVE \(NSApp.isActive)") }
             for w in NSApp.windows where w.isVisible && w !== popover && w.frame.width > 400 { print("SEAM_DEMO_WINDOW \(w.windowNumber) \(w.title)") }
             fflush(stdout)
         }

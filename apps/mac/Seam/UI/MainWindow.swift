@@ -90,7 +90,7 @@ struct MainWindow: View {
         // A window needs a Dock icon and ⌘-Tab, or it's lost behind other apps; back to menu bar only when it closes
         .onAppear {
             NSApp.setActivationPolicy(.regular)
-            NSApp.activate()
+            NSApp.activateUnlessQuiet()
             openRequestedPane()
             #if DEBUG
             if ProcessInfo.processInfo.environment["SEAM_DEMO_MESSAGES"] == "compose" { composing = true }
