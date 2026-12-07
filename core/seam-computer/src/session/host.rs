@@ -38,6 +38,14 @@ impl Host for Core {
         }
     }
 
+    fn phone_supports(&self, capability: &str) -> bool {
+        self.phone.is_some()
+            && self
+                .dev()
+                .app_data()
+                .is_some_and(|d| d.peer_supports(capability))
+    }
+
     fn now_ms(&self) -> i64 {
         self.timers.now_ms()
     }

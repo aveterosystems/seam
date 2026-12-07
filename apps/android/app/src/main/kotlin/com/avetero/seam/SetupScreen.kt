@@ -62,7 +62,8 @@ fun SetupScreen(macName: String, clipboard: ClipboardStatus, onDone: () -> Unit)
     }
     val access = rememberNotificationAccess()
     var explainClipboard by remember { mutableStateOf(false) }
-    val all = notifications && access && clipboard != ClipboardStatus.NeedsSetup
+    val texts = rememberTextsAllowed()
+    val all = notifications && access && clipboard != ClipboardStatus.NeedsSetup && (texts || !textsInThisBuild)
     FirstRunPage(
         // The pairing screen's welcome cookie, its stitches now drawing in: the two are joined
         hero = Looks.sameWifi,
@@ -90,6 +91,7 @@ fun SetupScreen(macName: String, clipboard: ClipboardStatus, onDone: () -> Unit)
                 if (notifications) Done() else AllowButton(allowNotifications)
             }
             NotificationAccessItem(access)
+            if (textsInThisBuild) TextsItem(texts)
             Item(
                 title = "Automatic clipboard",
                 subtitle = when (clipboard) {

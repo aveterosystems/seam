@@ -9,7 +9,7 @@ import SeamSession
 /// The app's one live object. Seam itself runs in the Rust core's `Computer` (seam-computer:
 /// delivery, the pause, paths, pairing and the features' logic); this supplies the Mac's side of
 /// it, keeps the settings, and turns its snapshots into what the screens show. The screens watch
-/// the features (`clipboard`, `notifications`, `status`) directly.
+/// the features (`clipboard`, `notifications`, `status`, `messages`) directly.
 @MainActor @Observable
 final class SeamController {
     /// The connection switches (Settings › Connection), as the core keeps them. At least one stays on.
@@ -27,6 +27,7 @@ final class SeamController {
     let clipboard = ClipboardFeature()
     let notifications = NotificationsFeature()
     let status = StatusFeature()
+    let messages = MessagesFeature()
     /// Clipboard both ways (menu toggle, on by default).
     private(set) var clipboardSync = true
     /// Set to open Settings at a pane (the popover's "Notification settings"); Settings clears it.
@@ -88,6 +89,7 @@ final class SeamController {
         self.computer = computer
         clipboard.computer = computer
         notifications.computer = computer
+        messages.computer = computer
         banners.start { [weak self] action in self?.notifications.act(action) }
         watchSystem()
     }
@@ -145,6 +147,7 @@ final class SeamController {
         clipboard.show(s.features?.clipboard)
         notifications.show(s.features?.notifications)
         status.show(s.features?.status)
+        messages.show(s.features?.messages, capabilities: session?.phoneCapabilities ?? [])
         refreshLink()
         if let whenOpen, s.opens >= waitingFor.opens {
             self.whenOpen = nil
@@ -329,7 +332,7 @@ final class SeamController {
 
     /// SEAM_DEMO (Demo.swift): made-up phone state for looking at every state without a phone.
     /// Nothing is saved or sent: Seam never starts.
-    func showDemo(phone: Phone, status: Seam_V1_Status, look input: LinkInput, waiting: Int, settings: Seam_V1_NotificationSettings,
+    func showDemo(phone: Phone?, status: Seam_V1_Status, look input: LinkInput, waiting: Int, settings: Seam_V1_NotificationSettings,
                   notifications: [Seam_V1_Notification], clips: [Clip]) {
         self.phone = phone
         self.status.showDemo(status, at: Date().addingTimeInterval(-12 * 60))
@@ -338,9 +341,10 @@ final class SeamController {
         linkInput = input
         link = Looks.link(input, lastSeen: lastSeen)
         self.waiting = waiting
-        self.notifications.showDemo(settings: settings, shown: notifications)
+        self.notifications.showDemo(settings: settings, shown: notifications, images: DemoMessages.icons)
         clipboard.showDemo(clips: clips)
         demoCode = "482 913"
+        paused = input.pausedUntilMs != nil
         pairedAt = Calendar.current.date(from: DateComponents(year: 2026, month: 9, day: 14))
     }
     #endif

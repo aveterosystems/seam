@@ -186,6 +186,22 @@ public nonisolated struct Seam_V1_Payload: Sendable {
     set {body = .messageSend(newValue)}
   }
 
+  public var messageRequest: Seam_V1_MessageRequest {
+    get {
+      if case .messageRequest(let v)? = body {return v}
+      return Seam_V1_MessageRequest()
+    }
+    set {body = .messageRequest(newValue)}
+  }
+
+  public var messageRead: Seam_V1_MessageRead {
+    get {
+      if case .messageRead(let v)? = body {return v}
+      return Seam_V1_MessageRead()
+    }
+    set {body = .messageRead(newValue)}
+  }
+
   /// 50–59: status
   public var status: Seam_V1_Status {
     get {
@@ -232,6 +248,8 @@ public nonisolated struct Seam_V1_Payload: Sendable {
     /// 40–49: messages
     case messageSync(Seam_V1_MessageSync)
     case messageSend(Seam_V1_MessageSend)
+    case messageRequest(Seam_V1_MessageRequest)
+    case messageRead(Seam_V1_MessageRead)
     /// 50–59: status
     case status(Seam_V1_Status)
     case statusRequest(Seam_V1_StatusRequest)
@@ -354,7 +372,7 @@ nonisolated extension Seam_V1_Inner: SwiftProtobuf.Message, SwiftProtobuf._Messa
 
 nonisolated extension Seam_V1_Payload: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Payload"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}control\0\u{2}\u{9}clipboard\0\u{4}\u{a}file_offer\0\u{3}file_answer\0\u{3}file_chunk\0\u{3}file_done\0\u{2}\u{7}notification\0\u{3}notification_action\0\u{3}notification_settings\0\u{3}notification_settings_change\0\u{4}\u{7}message_sync\0\u{3}message_send\0\u{2}\u{9}status\0\u{3}status_request\0\u{4}\u{9}find_phone\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}control\0\u{2}\u{9}clipboard\0\u{4}\u{a}file_offer\0\u{3}file_answer\0\u{3}file_chunk\0\u{3}file_done\0\u{2}\u{7}notification\0\u{3}notification_action\0\u{3}notification_settings\0\u{3}notification_settings_change\0\u{4}\u{7}message_sync\0\u{3}message_send\0\u{3}message_request\0\u{3}message_read\0\u{2}\u{7}status\0\u{3}status_request\0\u{4}\u{9}find_phone\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -518,6 +536,32 @@ nonisolated extension Seam_V1_Payload: SwiftProtobuf.Message, SwiftProtobuf._Mes
           self.body = .messageSend(v)
         }
       }()
+      case 42: try {
+        var v: Seam_V1_MessageRequest?
+        var hadOneofValue = false
+        if let current = self.body {
+          hadOneofValue = true
+          if case .messageRequest(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.body = .messageRequest(v)
+        }
+      }()
+      case 43: try {
+        var v: Seam_V1_MessageRead?
+        var hadOneofValue = false
+        if let current = self.body {
+          hadOneofValue = true
+          if case .messageRead(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.body = .messageRead(v)
+        }
+      }()
       case 50: try {
         var v: Seam_V1_Status?
         var hadOneofValue = false
@@ -615,6 +659,14 @@ nonisolated extension Seam_V1_Payload: SwiftProtobuf.Message, SwiftProtobuf._Mes
     case .messageSend?: try {
       guard case .messageSend(let v)? = self.body else { preconditionFailure() }
       try visitor.visitSingularMessageField(value: v, fieldNumber: 41)
+    }()
+    case .messageRequest?: try {
+      guard case .messageRequest(let v)? = self.body else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 42)
+    }()
+    case .messageRead?: try {
+      guard case .messageRead(let v)? = self.body else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 43)
     }()
     case .status?: try {
       guard case .status(let v)? = self.body else { preconditionFailure() }

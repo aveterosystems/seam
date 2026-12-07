@@ -43,6 +43,7 @@ dependencies {
     implementation(project(":feature:status"))
     implementation(project(":feature:clipboard"))
     implementation(project(":feature:notifications"))
+    implementation(project(":feature:messages"))
     implementation(libs.activity.compose)
     // material3 used to bring these in; 1.5 no longer does
     implementation(libs.compose.material.icons)

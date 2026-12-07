@@ -5,6 +5,7 @@ import com.avetero.seam.protocol.v1.NotificationApp
 import com.avetero.seam.protocol.v1.NotificationMode
 import com.avetero.seam.protocol.v1.NotificationSettingsChange
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -55,5 +56,26 @@ class NotificationPrefsTest {
         val p = NotificationPrefs(quietWhileUsingPhone = true, pausedUntil = 42).seen("a", "A", true).withMode(setOf("a"), AppMode.TitleOnly)
         assertEquals(p, NotificationPrefs.fromJson(p.toJson()))
         assertEquals("unreadable falls back to defaults", NotificationPrefs(), NotificationPrefs.fromJson("{"))
+    }
+
+    @Test fun onlyAppsThatAreOnShareTheirChats() {
+        val p = NotificationPrefs(apps = listOf(AppEntry("on", "On", AppMode.On), AppEntry("title", "T", AppMode.TitleOnly), AppEntry("off", "O")))
+        assertTrue(p.sharesChats("on", now = 0))
+        assertFalse("Sender only never sends text", p.sharesChats("title", now = 0))
+        assertFalse(p.sharesChats("off", now = 0))
+        assertFalse("an app it doesn't list", p.sharesChats("new", now = 0))
+        assertFalse("notifications off", p.copy(enabled = false).sharesChats("on", now = 0))
+        assertFalse("paused", p.copy(pausedUntil = 100).sharesChats("on", now = 50))
+        assertFalse("a notification the app marks secret", p.sharesChats("on", now = 0, secret = true))
+    }
+
+    @Test fun quietWhileUnlockedTakesNoChatWhileThePhoneIsInUse() {
+        val p = NotificationPrefs(apps = listOf(AppEntry("on", "On", AppMode.On), AppEntry("title", "T", AppMode.TitleOnly)))
+        val quiet = p.copy(quietWhileUsingPhone = true)
+        assertFalse("unlocked and in use", quiet.takesChat("on", now = 0, secret = false) { true })
+        assertTrue("locked, or the screen off", quiet.takesChat("on", now = 0, secret = false) { false })
+        assertTrue("Quiet off", p.takesChat("on", now = 0, secret = false) { true })
+        assertFalse("and everything sharesChats refuses", quiet.takesChat("title", now = 0, secret = false) { false })
+        assertFalse(p.takesChat("on", now = 0, secret = true) { false })
     }
 }

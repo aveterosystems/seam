@@ -177,6 +177,8 @@ pub struct SessionSnapshot {
     /// The connection switches.
     pub wifi: bool,
     pub tor: bool,
+    /// What the phone said it can do in its last Hello, e.g. "messages.v1".
+    pub phone_capabilities: Vec<String>,
 }
 
 #[derive(uniffi::Record)]
@@ -184,6 +186,7 @@ pub struct FeatureViews {
     pub clipboard: ClipboardView,
     pub notifications: NotificationsView,
     pub status: StatusView,
+    pub messages: crate::messages::MessagesView,
 }
 
 #[derive(uniffi::Record)]
@@ -222,6 +225,26 @@ pub enum FeatureCommand {
     BatteryChanged,
     /// The phone's battery details are open: ask it for a fresh reading (only while connected).
     AskPhoneStatus,
+    /// The Messages window shows this conversation (None: none); opening one marks it read.
+    OpenThread {
+        thread_id: Option<String>,
+    },
+    /// A text into a thread, or (with no thread) to new numbers.
+    SendText {
+        thread_id: Option<String>,
+        addresses: Vec<String>,
+        text: String,
+    },
+    RetryText {
+        client_id: String,
+    },
+    DiscardText {
+        client_id: String,
+    },
+    /// The open conversation's older messages.
+    LoadOlderMessages,
+    /// Every conversation again, from the phone.
+    RefreshMessages,
 }
 
 /// Seam on this computer. Commands return at once; what they change arrives as a snapshot.
@@ -313,7 +336,7 @@ impl Computer {
 
 fn feature_command(c: FeatureCommand) -> Option<seam_computer::features::Command> {
     use prost::Message;
-    use seam_computer::features::{Command as C, clipboard, notifications, status};
+    use seam_computer::features::{Command as C, clipboard, messages, notifications, status};
     use seam_core::proto::v1;
     Some(match c {
         FeatureCommand::SetClipboardSync { on } => C::Clipboard(clipboard::Command::SetSync(on)),
@@ -332,6 +355,22 @@ fn feature_command(c: FeatureCommand) -> Option<seam_computer::features::Command
         }
         FeatureCommand::BatteryChanged => C::Status(status::Command::BatteryChanged),
         FeatureCommand::AskPhoneStatus => C::Status(status::Command::AskPhone),
+        FeatureCommand::OpenThread { thread_id } => C::Messages(messages::Command::Open(thread_id)),
+        FeatureCommand::SendText {
+            thread_id,
+            addresses,
+            text,
+        } => C::Messages(messages::Command::Send {
+            thread_id,
+            addresses,
+            text,
+        }),
+        FeatureCommand::RetryText { client_id } => C::Messages(messages::Command::Retry(client_id)),
+        FeatureCommand::DiscardText { client_id } => {
+            C::Messages(messages::Command::Discard(client_id))
+        }
+        FeatureCommand::LoadOlderMessages => C::Messages(messages::Command::LoadOlder),
+        FeatureCommand::RefreshMessages => C::Messages(messages::Command::Refresh),
     })
 }
 
@@ -369,6 +408,7 @@ impl computer::Listener for AppListener {
                 clipboard: f.clipboard.into(),
                 notifications: f.notifications.into(),
                 status: f.status.into(),
+                messages: f.messages.into(),
             }),
             tor_state: crate::tor::tor_state(s.tor_state),
         });
@@ -415,6 +455,7 @@ fn session(s: State) -> SessionSnapshot {
         last_seen_ms: s.last_seen,
         wifi: s.wifi,
         tor: s.tor,
+        phone_capabilities: s.phone_capabilities,
     }
 }
 

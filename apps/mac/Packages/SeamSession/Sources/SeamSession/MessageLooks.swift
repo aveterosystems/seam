@@ -1,0 +1,226 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import Foundation
+import SeamCore
+import SeamProtocol
+
+/// How Messages reads: the words and groupings every Messages screen uses, decided here once so the
+/// views only draw them.
+public enum MessageLooks {
+    /// A list row's time: "09:40" today, "Yesterday", a weekday this week, else the date.
+    public static func rowTime(_ ms: Int64, now: Date = Date(), calendar: Calendar = .current) -> String {
+        let at = Date(ms: ms)
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: at), to: calendar.startOfDay(for: now)).day ?? 0
+        switch days {
+        case ...0: return at.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: calendar.locale ?? .current, calendar: calendar, timeZone: calendar.timeZone))
+        case 1: return "Yesterday"
+        case 2...6: return at.formatted(Date.FormatStyle(locale: calendar.locale ?? .current, calendar: calendar, timeZone: calendar.timeZone).weekday(.wide))
+        default: return at.formatted(Date.FormatStyle(date: .numeric, time: .omitted, locale: calendar.locale ?? .current, calendar: calendar, timeZone: calendar.timeZone))
+        }
+    }
+
+    /// A separator between bubbles: "Today 09:14", "Yesterday 18:02", "Monday 18:02", "3 Nov 2026 18:02".
+    public static func separator(_ ms: Int64, now: Date = Date(), calendar: Calendar = .current) -> String {
+        let at = Date(ms: ms)
+        let time = at.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: calendar.locale ?? .current, calendar: calendar, timeZone: calendar.timeZone))
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: at), to: calendar.startOfDay(for: now)).day ?? 0
+        switch days {
+        case ...0: return "Today \(time)"
+        case 1: return "Yesterday \(time)"
+        case 2...6: return "\(at.formatted(Date.FormatStyle(locale: calendar.locale ?? .current, calendar: calendar, timeZone: calendar.timeZone).weekday(.wide))) \(time)"
+        default: return "\(at.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, locale: calendar.locale ?? .current, calendar: calendar, timeZone: calendar.timeZone))) \(time)"
+        }
+    }
+
+    /// An avatar's letters: initials of a name, "#" for a short code or a number with no name.
+    public static func initials(_ title: String) -> String {
+        let t = title.trimmingCharacters(in: .whitespaces)
+        if t.isEmpty || t.unicodeScalars.allSatisfy({ CharacterSet(charactersIn: "+0123456789 -()").contains($0) }) { return "#" }
+        let words = t.split(whereSeparator: { $0 == " " || $0 == "-" }).filter { $0.first?.isLetter == true }
+        let letters = words.prefix(2).compactMap(\.first).map { String($0).uppercased() }
+        return letters.isEmpty ? String(t.prefix(1)).uppercased() : letters.joined()
+    }
+
+    /// Which of the avatar colours a thread gets: the same every run, from its id alone.
+    public static func colourIndex(_ id: String, count: Int) -> Int {
+        // FNV-1a: Swift's hashValue changes every launch
+        var h: UInt32 = 2_166_136_261
+        for b in id.utf8 { h = (h ^ UInt32(b)) &* 16_777_619 }
+        return Int(h % UInt32(max(count, 1)))
+    }
+
+    /// A message as one line: its attachment's word ("Photo"), then its text.
+    public static func body(_ m: Seam_V1_TextMessage) -> String {
+        let text = m.text.split(whereSeparator: \.isNewline).joined(separator: " ")
+        if m.attachment.isEmpty { return text }
+        return text.isEmpty ? m.attachment : "\(m.attachment) · \(text)"
+    }
+
+    /// The row's preview: "You: …" for yours, "Priya: …" in a group, else just the text.
+    public static func preview(_ row: ThreadRow) -> String {
+        guard let m = row.last else { return "" }
+        if m.outgoing { return "You: \(body(m))" }
+        if row.thread.group, !m.from.isEmpty { return "\(firstName(m.from)): \(body(m))" }
+        return body(m)
+    }
+
+    /// Under the conversation's name: how a reply from here goes, or why it can't.
+    public static func subtitle(_ t: Seam_V1_MessageThread) -> String {
+        switch t.reply {
+        case .sms: "Text message · sent from your phone's number"
+        case .notification: "\(t.appName.isEmpty ? "Chat" : t.appName) · replies through its notification"
+        default: t.group && t.appID.isEmpty ? "Group text" : "\(t.appName.isEmpty ? "Text message" : t.appName) · reply on your phone"
+        }
+    }
+
+    /// A text written here that isn't sent yet, in words.
+    public static func words(_ local: LocalText) -> String {
+        switch local {
+        case .sending: "Sending…"
+        case .waiting: "Will send when your phone is back"
+        case .notSentTimedOut: "Not sent: your phone wasn't back within an hour"
+        case .notSentOff: "Not sent: Seam was paused on your phone"
+        case .notSentTooLong: "Not sent: longer than \(messageLimits().maxText.formatted()) characters"
+        case .notSentGroup: "Not sent: group texts go from your phone"
+        }
+    }
+
+    /// The short form a list row shows.
+    public static func rowWords(_ local: LocalText) -> String {
+        switch local {
+        case .sending: "Sending…"
+        case .waiting: "Waiting to send"
+        case .notSentOff: "Not sent · Seam was paused"
+        case .notSentTimedOut, .notSentTooLong, .notSentGroup: "Not sent"
+        }
+    }
+
+    public static func notSent(_ local: LocalText?) -> Bool {
+        switch local {
+        case .notSentTimedOut?, .notSentOff?, .notSentTooLong?, .notSentGroup?: true
+        default: false
+        }
+    }
+
+    /// What shows under the last of your bubbles that the phone reported on.
+    public static func status(_ m: Seam_V1_TextMessage) -> String? {
+        switch m.status {
+        case .delivered: "Delivered"
+        case .sent: "Sent"
+        case .sending: "Sending…"
+        case .failed: "Not sent"
+        default: nil
+        }
+    }
+
+    /// Search: the title, the numbers and the last text, ignoring case and accents.
+    public static func matches(_ row: ThreadRow, _ query: String) -> Bool {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        if q.isEmpty { return true }
+        let opts: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
+        let digits = q.filter(\.isNumber)
+        let numberHit = digits.count >= 3 && row.thread.addresses.contains { $0.filter(\.isNumber).contains(digits) }
+        return row.thread.title.range(of: q, options: opts) != nil
+            || row.thread.addresses.contains { $0.range(of: q, options: opts) != nil }
+            || numberHit
+            || (row.last.map { body($0).range(of: q, options: opts) != nil } ?? false)
+    }
+
+    /// What the list says above the conversations, when something is missing.
+    public enum Note: Equatable, Sendable {
+        /// The full app without SMS access: only chats show.
+        case allowTexts
+        /// The Play build: no SMS at all.
+        case notificationsOnly
+    }
+
+    public static func note(_ source: Seam_V1_MessageSource?) -> Note? {
+        guard let source else { return nil }
+        if !source.smsAvailable { return .notificationsOnly }
+        return source.sms ? nil : .allowTexts
+    }
+
+    /// Why a new text can't start here, else nil: the Play build can't send texts at all,
+    /// the full app only once it's allowed to.
+    public static func cantSend(_ source: Seam_V1_MessageSource) -> String? {
+        if source.canSendSms { return nil }
+        if !source.smsAvailable { return "Showing conversations from notifications · start new texts on your phone" }
+        return "Allow Seam to send texts on your phone first"
+    }
+
+    /// One item in the thread: a time separator, or a bubble with what's drawn around it.
+    public enum Item: Identifiable, Equatable, Sendable {
+        case time(id: String, words: String)
+        /// `sender`: a group's sender name above the first of their run. `status`: words under it.
+        case bubble(MessageBubble, sender: String?, status: String?, tail: Bool)
+
+        public var id: String {
+            switch self {
+            case .time(let id, _): "t:" + id
+            case .bubble(let b, _, _, _): b.id
+            }
+        }
+    }
+
+    /// The open conversation as it's drawn: a time separator wherever an hour or a day passes,
+    /// group senders' names, and a status under the last of your texts the phone reported on.
+    public static func items(_ bubbles: [MessageBubble], group: Bool, now: Date = Date(), calendar: Calendar = .current) -> [Item] {
+        let lastOutgoing = bubbles.lastIndex { $0.message.outgoing && $0.local == nil }
+        var out: [Item] = []
+        for (i, b) in bubbles.enumerated() {
+            let prev = i > 0 ? bubbles[i - 1].message : nil
+            let next = i + 1 < bubbles.count ? bubbles[i + 1].message : nil
+            let m = b.message
+            let gap = prev.map { m.at - $0.at > 3_600_000 || !calendar.isDate(Date(ms: $0.at), inSameDayAs: Date(ms: m.at)) } ?? true
+            if gap { out.append(.time(id: m.id, words: separator(m.at, now: now, calendar: calendar))) }
+            let sameRun: (Seam_V1_TextMessage?) -> Bool = { o in o.map { $0.outgoing == m.outgoing && $0.from == m.from } ?? false }
+            let sender = group && !m.outgoing && !m.from.isEmpty && (gap || !sameRun(prev)) ? firstName(m.from) : nil
+            let status = b.local.map(words) ?? (i == lastOutgoing ? status(m) : nil)
+            let nextGap = next.map { $0.at - m.at > 3_600_000 } ?? true
+            out.append(.bubble(b, sender: sender, status: status, tail: nextGap || !sameRun(next) || status != nil))
+        }
+        return out
+    }
+
+    /// Suggestions for a new message's "To:" field: conversations you can text, by name or number.
+    public static func suggestions(_ rows: [ThreadRow], _ query: String) -> [ThreadRow] {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty else { return [] }
+        return rows.filter { $0.thread.reply == .sms && !$0.thread.group && !$0.thread.addresses.isEmpty && matches($0, q) }
+            .prefix(5).map { $0 }
+    }
+
+    /// Numbers typed into "To:", split on commas and semicolons.
+    /// The number typed in To:, as the one address to send to. Empty when it isn't a phone
+    /// number (a name would go out as one) or when there are several (group texts go from the phone).
+    public static func addresses(_ typed: String) -> [String] {
+        let entries = typed.split(whereSeparator: { $0 == "," || $0 == ";" })
+            .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        guard entries.count == 1, let only = entries.first, isNumber(only) else { return [] }
+        return [only]
+    }
+
+    /// Several entries typed in To:, which can't be sent from here.
+    public static func isGroup(_ typed: String) -> Bool {
+        typed.split(whereSeparator: { $0 == "," || $0 == ";" })
+            .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.count > 1
+    }
+
+    /// What's wrong with To:, said under it: several entries, or a name no conversation matches.
+    /// Nil while it's empty, a number, or digits still being typed.
+    public static func toProblem(_ typed: String, suggestions: Int) -> String? {
+        if isGroup(typed) { return "Group texts go from your phone. Use one number." }
+        if suggestions == 0, typed.contains(where: \.isLetter) { return "No conversation with “\(typed.trimmingCharacters(in: .whitespaces))”. Type a phone number." }
+        return nil
+    }
+
+    static func isNumber(_ s: String) -> Bool {
+        let allowed = Set("0123456789+-(). ")
+        let digits = s.filter(\.isNumber).count
+        return s.allSatisfy { allowed.contains($0) } && digits >= 3 && digits <= 20
+            && !s.dropFirst().contains("+")
+    }
+
+    private static func firstName(_ s: String) -> String {
+        s.first?.isLetter == true ? String(s.split(separator: " ").first ?? Substring(s)) : s
+    }
+}

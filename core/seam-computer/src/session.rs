@@ -110,6 +110,8 @@ pub struct State {
     /// The connection switches.
     pub wifi: bool,
     pub tor: bool,
+    /// What the phone said it can do in its last Hello, so a screen shows only what it will answer.
+    pub phone_capabilities: Vec<String>,
 }
 
 /// The session: the core and the features it hosts.
@@ -192,6 +194,10 @@ impl Session {
             Due::AcceptOverdue(msg_id) => self.core.accept_overdue(&msg_id),
             Due::ClipboardPoll => self.features.clipboard.poll(&mut self.core).await,
             Due::ReconnectEnded => self.core.end_reconnect(),
+            Due::MessageExpired(id) => {
+                self.features.messages.expired(&id);
+                self.core.drop_expired();
+            }
         }
     }
 

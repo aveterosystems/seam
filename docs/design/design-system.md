@@ -113,7 +113,7 @@ Roboto Flex is bundled as one variable font (`res/font/roboto_flex.ttf`, about 1
 
 | Part | Linux |
 |---|---|
-| Window | `AdwApplicationWindow`: a sidebar (the phone, drawn flat like the rows under it, then Notifications and Clipboard with their count or state as plain dim words at the row's end) and the page; unpaired, the whole window is pairing. Below 600 sp it collapses to one column, and the page's title gains the phone and its state as a subtitle |
+| Window | `AdwApplicationWindow`: a sidebar (the phone, drawn flat like the rows under it, then Messages, Notifications and Clipboard with their count or state as plain dim words at the row's end) and the page; unpaired, the whole window is pairing. Below 600 sp it collapses to one column, and the page's title gains the phone and its state as a subtitle |
 | Settings | `AdwPreferencesDialog`: General (open at login), the phone by name (with the Mac's Privacy facts in its Pairing group), Notifications, Clipboard. Facts that aren't settings are group descriptions, not rows |
 | Confirmations | Toasts ("Copied", "Sent to Pixel 9"), not the Mac's in-place "✓ Copied" |
 | Capitalization | GNOME's header capitalization for headings, buttons, row titles and menu items ("Clear All", "Send Clipboard"); subtitles and sentences stay sentence case. The Linux exception to "Sentence case everywhere" below |
@@ -123,6 +123,7 @@ Roboto Flex is bundled as one variable font (`res/font/roboto_flex.ttf`, about 1
 | Motion | libadwaita's own transitions for stock widgets; Seam's pieces follow catalogue 10. The desktop's "Animations" switch turns both off |
 | Pairing's code check | Cancel and Pair are styled alike, and Cancel is the Return-key default (SR-10-02): neither button looks like the obvious yes, so a phone is never paired without reading the code |
 | Tray | A StatusNotifierItem where the desktop has a tray (KDE, or GNOME with AppIndicator): the status, Open Seam, Send Clipboard (while copies need one tap), Preferences, Quit |
+| Messages | First in the sidebar, with its unread count, once the phone says what it can do (an older phone's Seam gets an "Update" page). An inner `AdwNavigationSplitView`: the list (search, New Message, `AdwAvatar` rows) beside the conversation, one pane below 880 sp. Your bubbles are Seam teal with white text (5.1:1) in both themes, theirs a neutral fill; unread badges follow the desktop's accent. A text waiting or not sent is a pale teal outline until it goes; not sent while paused is the paused blue, never red. Where a reply can't go from here, the composer's place says why |
 
 ## Icons
 
@@ -153,6 +154,12 @@ Each meaning has one row, and every app uses that row's icon. A new meaning gets
 | Do Not Disturb | `moon.fill` | Material `bedtime` | `weather-clear-night-symbolic` |
 | Dismiss on both | `checkmark.circle` (two) | double tick (`ic_dismiss_both`) | `object-select-symbolic` |
 | Diagnostics (what Seam did lately, for a bug report) | None: a Copy button in a row | pulse line, stroke set (`ic_diagnostics`) | None: About's own Troubleshooting page |
+| New message | `square.and.pencil` | edit (stroke set) | `document-edit-symbolic` |
+| Waiting to send (a text written while the phone is away) | `clock` | Material `schedule` | `document-open-recent-symbolic` |
+| Not sent while paused (calm, in the paused blue) | `pause` | Material `pause` | `media-playback-pause-symbolic` |
+| Not sent (the user decides: Retry or Delete) | `exclamationmark.triangle` | Material `warning` | `dialog-warning-symbolic` |
+| A note (why some conversations aren't shown) | `info.circle` | Material `info` | `dialog-information-symbolic` |
+| Update Seam on the phone | `arrow.down.app` | Material `system_update` | `software-update-available-symbolic` |
 
 ## Floating surfaces
 

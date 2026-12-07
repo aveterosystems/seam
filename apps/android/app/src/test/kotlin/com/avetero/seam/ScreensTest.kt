@@ -221,6 +221,20 @@ class ScreensTest(private val dark: Boolean) {
     }
     @Test fun pairCode() { show { pair(SessionState.Pairing("MacBook Pro", "482913")) }; shot("pair-code") }
     @Test fun setup() { show { SetupScreen("MacBook Pro", ClipboardStatus.NeedsSetup) {} }; shot("setup") }
+    /** The full build's "Texts on your computer" row, once allowed (the setup and settings shots show it to allow). */
+    @Test fun setupTextsAllowed() {
+        shadowOf(ApplicationProvider.getApplicationContext<android.app.Application>())
+            .grantPermissions(android.Manifest.permission.READ_SMS, android.Manifest.permission.SEND_SMS)
+        show { SetupScreen("MacBook Pro", ClipboardStatus.NeedsSetup) {} }
+        shot("setup-texts-allowed")
+    }
+
+    @Test fun settingsTextsAllowed() {
+        shadowOf(ApplicationProvider.getApplicationContext<android.app.Application>())
+            .grantPermissions(android.Manifest.permission.READ_SMS, android.Manifest.permission.SEND_SMS)
+        show { settings() }
+        shot("settings-texts-allowed")
+    }
 
     // Large text (1.3x), to show what clips
     @Test fun homeOfflineLargeText() { show(1.3f) { home(Looks.offline) }; shot("home-offline-1.3x") }

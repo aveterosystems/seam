@@ -1,6 +1,6 @@
 # Seam for Android
 
-A native Android app in Kotlin and Jetpack Compose (Material 3), for Android 12 (API 31) and later. It mirrors notifications to your computer (a Mac or Linux), syncs the clipboard, and sends the phone's battery and status; texts and files are planned.
+A native Android app in Kotlin and Jetpack Compose (Material 3), for Android 12 (API 31) and later. It mirrors notifications to your computer (a Mac or Linux), shows your texts and chats there, syncs the clipboard, and sends the phone's battery and status; files are planned.
 
 > **Status:** 0.5.0. Pairs with a computer (a Mac or Linux) by scanning its QR code, connects on the same Wi‑Fi or through Tor (Arti, inside the app), syncs the clipboard both ways, sends the battery level, Wi‑Fi or mobile data and Do Not Disturb (and shows the computer's battery), mirrors the notifications of the apps you choose (with reply and dismiss from the Mac), can be paused from the phone or its Quick Settings tile, has a Reconnect button for when the link is stuck, and connects only when there's something to move. Tested on a Galaxy S25 Ultra running Android 17. Get it from [Releases](https://github.com/aveterosystems/seam/releases/latest).
 
@@ -12,7 +12,7 @@ Built to the design boards: Home (A01), pairing with Seam's own camera view (A02
 
 ```mermaid
 flowchart TB
-    app[":app<br/>screens · service · flavours"] --> features[":feature:pairing · :feature:clipboard · :feature:notifications · :feature:status"]
+    app[":app<br/>screens · service · flavours"] --> features[":feature:pairing · :feature:clipboard · :feature:notifications · :feature:messages · :feature:status"]
     app --> session
     features --> session[":core:session<br/>Same Wi‑Fi and Tor paths · pairing · delivery"]
     session --> crypto[":core:crypto<br/>Kotlin bindings + Rust core and Tor .so"]
@@ -29,6 +29,7 @@ flowchart TB
 | `feature/pairing` | The camera view: CameraX frames decoded on the phone by ZXing (no network code, no Google services) |
 | `feature/clipboard` | Clipboard both ways, the share and copy rules, and automatic phone → Mac in the `full` build |
 | `feature/notifications` | The notification listener, the per-app settings (every app starts off; the phone filters before anything is sent), and reply, buttons and dismiss from the Mac |
+| `feature/messages` | Texts on the computer: the SMS and MMS store read for it (`full` build, with SMS access), chat apps' conversations kept in memory from the notifications of apps that are On (any build), texts from the computer sent from the phone's number with their Sent and Delivered reports or through a chat's notification, and Seam's own read marks |
 | `feature/status` | The battery level, Wi‑Fi or mobile data and Do Not Disturb for the Mac, and the Mac's battery |
 | `core/crypto` | The Kotlin bindings to the Rust core (`seam_ffi.kt`, generated) and the native library for each ABI |
 | `core/protocol` | Message types generated from `protocol/` at build time (protobuf-kotlin lite) |
@@ -41,8 +42,8 @@ More `feature/*` modules are added as their milestones start.
 
 | Flavour | Distribution | Differences |
 |---|---|---|
-| `play` | Google Play | No SMS permission; texts are answered through notification replies |
-| `full` | GitHub Releases (sideloaded) | Supports automatic phone → Mac clipboard (and SMS, when texts arrive). This is the build in each release. |
+| `play` | Google Play | No SMS permission: the computer shows only chats from notifications, answered through their reply action |
+| `full` | GitHub Releases (sideloaded) | Automatic phone → Mac clipboard, and texts on the computer (READ_SMS, SEND_SMS, and READ_CONTACTS for names, asked for in "Texts on your computer"). This is the build in each release. |
 
 ## Building
 
@@ -83,7 +84,9 @@ cd apps/android
 | `TorLanTest` | Tor starts once, is dormant whenever no stream is open and nothing is looking, dials only the current onion address, and shows why it's blocked |
 | `SmallTests` | The saved list of what the Mac hasn't acked, a frame sent just before close, local-only addresses, the pairing code (a relay-era code is refused), and backoff |
 | `ClipPreviewTest`, `CopyMatchTest`, `LogMatchTest` | The share preview shows hidden characters (the clipboard rules themselves are tested in the core), a Mac copy stops showing after 10 minutes; what counts as a copy for the automatic clipboard |
-| `NotificationRulesTest`, `NotificationPrefsTest` | What's mirrored and once; lock-screen secrets show the sender only; the Mac can act only on what it was sent; apps start off; settings survive saving |
+| `NotificationRulesTest`, `NotificationPrefsTest` | What's mirrored and once; lock-screen secrets show the sender only; the Mac can act only on what it was sent; apps start off; settings survive saving; only apps that are On give Messages their chats (never Sender only or Off, nor while notifications are off or paused) |
+| `ThreadsTest`, `ChatLogTest` | Messages' sync building: an SMS conversation's id, contact names (or the number), group and no-send-permission threads can't be answered here, unread counts after the computer's read mark, a text from the computer matched to the store's copy with its client id and live status (and shown as it stands until it's there), store columns to Sent, Delivered or Failed, MMS parts' kinds, a full sync newest first and saying what it answers; chats from notifications merged by message, texts already in the SMS store skipped, a gone notification means no reply from here, a reply's echo not doubled, and the log bounded |
+| `ReplyWindowTest` | A new text the computer can answer keeps the phone connected for the reply window, as a notification does |
 | `PauseTest`, `LookTest`, `AgoTest` | Pause choices end when they say; the phone fills in the shared looks (`Looks.kt`: its names, clock and icons; the looks' rules and words are tested in `core/seam-looks`) |
 | `ScreensTest` | Renders every screen state, light and dark, to compare with the design prototype (only with `-Pscreens`) |
 | `UpdateFeedTest` | Only a newer, complete, published release from this repo is offered, with its checksum |

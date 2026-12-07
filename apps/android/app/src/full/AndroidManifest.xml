@@ -7,6 +7,12 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- In-app updates from GitHub Releases (the Play build is updated by Play) -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Messages: texts on your computer, sent from this phone's number; contacts only for names -->
+    <uses-permission android:name="android.permission.READ_SMS" />
+    <uses-permission android:name="android.permission.SEND_SMS" />
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- Texts are optional: a phone or tablet without telephony still installs Seam -->
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <application>
         <!-- Declared in main too; repeated so lint, which checks this variant's manifest on its own, sees the type -->
         <service

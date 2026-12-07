@@ -404,6 +404,7 @@ impl Rig {
             clipboard: Clipboard::new(self.pasteboard.clone(), self.sync_on.clone()),
             notifications: Notifications::new(self.centre.clone()),
             status: Status::new(self.saved.clone()),
+            messages: crate::features::messages::Messages::new(),
         };
         Session::new(core, features)
     }
@@ -613,6 +614,7 @@ fn placeholder() -> Session {
             clipboard: Clipboard::new(Arc::new(MemoryPasteboard::default()), Arc::default()),
             notifications: Notifications::new(Arc::new(MemoryNotifications::default())),
             status: Status::new(Arc::new(No)),
+            messages: crate::features::messages::Messages::new(),
         },
     )
 }
@@ -632,8 +634,13 @@ pub fn is_hello(p: &Payload) -> bool {
 }
 
 /// Without Hellos, which go whenever a path comes up.
+/// What was sent, but the Hellos and the ask for the phone's conversations that a connection
+/// makes by itself.
 pub fn messages(ps: &[Payload]) -> Vec<Payload> {
-    ps.iter().filter(|p| !is_hello(p)).cloned().collect()
+    ps.iter()
+        .filter(|p| !is_hello(p) && !matches!(p.body, Some(Body::MessageRequest(_))))
+        .cloned()
+        .collect()
 }
 
 /// The `send_something` numbers, in order.

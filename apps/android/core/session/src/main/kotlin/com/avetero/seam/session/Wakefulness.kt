@@ -2,6 +2,7 @@
 package com.avetero.seam.session
 
 import com.avetero.seam.protocol.v1.Payload
+import com.avetero.seam.protocol.v1.ReplyKind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -27,6 +28,8 @@ internal class Wakefulness(
     /** The connection is wanted until then: [IDLE_MS] after the last thing it carried, longer for a reply window. */
     private var activeUntil = now() + IDLE_MS
     private var idle: Job? = null
+    /** Until then, a sync with no marks of its own is the middle of an answer split into pieces. */
+    private var answeringUntil = 0L
 
     /** On: a fresh activity window, so a Mac copy is there before you can paste. */
     fun setScreenOn(on: Boolean) {
@@ -55,8 +58,24 @@ internal class Wakefulness(
         onChanged()
     }
 
-    /** After carrying [payload]: a reply window if the Mac may answer it. */
-    fun touchAfter(payload: Payload) = touch(windowFor(payload))
+    /**
+     * After carrying [payload]: a reply window if the Mac may answer it. An answer split into pieces
+     * marks only its first (full) and last (answers): the pieces between are the answer too, never a new text.
+     */
+    fun touchAfter(payload: Payload) {
+        val t = now()
+        val middle = payload.hasMessageSync() && t < answeringUntil
+        if (payload.hasMessageSync()) {
+            val s = payload.messageSync
+            // Its pieces go one after another: a minute is ample, and a last piece never sent can't hold this for long
+            answeringUntil = when {
+                s.hasAnswers() -> 0L
+                s.full -> t + IDLE_MS
+                else -> answeringUntil
+            }
+        }
+        touch(if (middle) IDLE_MS else windowFor(payload, t))
+    }
 
     /**
      * Look again when the activity window ends, if it hasn't. A queued copy that can't go yet is
@@ -84,8 +103,26 @@ internal class Wakefulness(
         /** The longest the CPU is ever held awake for an idle check: a minute plus a margin. */
         const val CPU_HOLD_MS = CPU_WAKE_BEFORE_MS + 5_000L
 
-        fun windowFor(payload: Payload): Long =
-            if (payload.hasNotification() && payload.notification.canReply) REPLY_WINDOW_MS else IDLE_MS
+        /**
+         * A text that arrived in the last [FRESH_MS] the computer can answer: the reply goes at once,
+         * not when the phone next wakes. Not for an answer to the computer's ask (older messages, or
+         * everything), nor a change to an old text (read on the phone, a status): nothing new to answer.
+         */
+        fun windowFor(payload: Payload, now: Long): Long = when {
+            payload.hasNotification() && payload.notification.canReply -> REPLY_WINDOW_MS
+            payload.hasMessageSync() && !payload.messageSync.full && !payload.messageSync.hasAnswers() &&
+                payload.messageSync.threadsList.any { t ->
+                    val last = t.messagesList.lastOrNull()
+                    // Not from the future either (a clock put back): only a text from the last two minutes, and
+                    // the conversation's newest (a page of older ones, even recent, is an answer, not a new text)
+                    t.reply != ReplyKind.REPLY_KIND_UNSPECIFIED && last != null && !last.outgoing && last.at <= now &&
+                        now - last.at < FRESH_MS && last.at >= t.updatedAt
+                } -> REPLY_WINDOW_MS
+            else -> IDLE_MS
+        }
+
+        /** How recent an incoming text must be to open the reply window. */
+        const val FRESH_MS = 2 * 60_000L
     }
 }
 

@@ -1,0 +1,750 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+//! What the Messages page shows, from the core's messages view (core/seam-computer's
+//! `features::messages`): the list's rows, the open conversation's bubbles with their time
+//! separators and statuses, the header's line, the composer or why there's none, and each state's
+//! words. Widgets only draw these.
+
+use seam_computer::features::messages::{Bubble, Local, NotSent, Summary};
+use seam_core::features::messages::MAX_TEXT;
+use seam_core::proto::v1::{MessageSource, MessageThread, ReplyKind, SendStatus, TextMessage};
+use seam_looks::TimeWords;
+
+use super::{Empty, Model, Page};
+
+pub use seam_core::features::messages::CAPABILITY;
+
+mod opening;
+pub use opening::Opening;
+
+/// A clock that also names weekdays, for "Monday" in the list and between bubbles.
+pub trait Calendar: TimeWords {
+    /// "Monday".
+    fn weekday(&self, ms: i64) -> String;
+}
+
+impl Calendar for super::SystemTime {
+    fn weekday(&self, ms: i64) -> String {
+        gtk::glib::DateTime::from_unix_local(ms.div_euclid(1000))
+            .ok()
+            .and_then(|d| d.format("%A").ok())
+            .map(|s| s.to_string())
+            .unwrap_or_default()
+    }
+}
+
+/// What the Messages page is showing instead of (or as) its conversations.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Screen {
+    /// The phone's Seam is older than Messages.
+    Unsupported,
+    /// Before the phone's first sync this run.
+    Getting,
+    /// Synced, and nothing to show.
+    Empty,
+    List,
+}
+
+/// A conversation in the list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RowLook {
+    pub id: String,
+    pub title: String,
+    /// "09:40", "Yesterday", "Monday", or a date.
+    pub time: String,
+    /// "You: On my way", "Photo".
+    pub preview: String,
+    pub unread: u32,
+    /// What was written here and is waiting or wasn't sent, in place of the preview.
+    pub state: Option<RowState>,
+    pub avatar: AvatarLook,
+    /// A chat app's id, for its icon on the avatar.
+    pub app_id: Option<String>,
+    /// Screen readers hear the row as one sentence.
+    pub spoken: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RowState {
+    Waiting,
+    /// Not sent because Seam was paused on the phone: the user's own choice, so calm.
+    Paused,
+    NotSent,
+}
+
+impl RowState {
+    pub fn words(self) -> &'static str {
+        match self {
+            RowState::Waiting => "Waiting to send",
+            RowState::Paused => "Not sent while paused",
+            RowState::NotSent => "Not sent",
+        }
+    }
+
+    pub fn icon(self) -> &'static str {
+        match self {
+            RowState::Waiting => "document-open-recent-symbolic",
+            RowState::Paused => "media-playback-pause-symbolic",
+            RowState::NotSent => "dialog-warning-symbolic",
+        }
+    }
+}
+
+/// The disc beside a conversation: initials (libadwaita colours them from the text), a "#" for
+/// short codes, or an icon for a bare number or a group.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AvatarLook {
+    pub text: String,
+    pub initials: bool,
+    pub icon: Option<&'static str>,
+}
+
+/// One line of the open conversation: a time between bubbles, or a bubble.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Item {
+    Time(String),
+    /// A quiet line at the top: where earlier messages are.
+    Note(String),
+    Bubble(Box<BubbleLook>),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BubbleLook {
+    /// The message's id (a text written here: its client id).
+    pub id: String,
+    pub text: String,
+    /// "Photo" when the message had one (attachments themselves aren't sent).
+    pub attachment: Option<String>,
+    pub outgoing: bool,
+    /// Who sent it, over the first of their run in a group.
+    pub sender: Option<String>,
+    /// The last of a run from one side: the bubble's corner points to its side.
+    pub last_in_run: bool,
+    /// The clock time, for the tooltip.
+    pub time: String,
+    pub status: Option<StatusLook>,
+    /// Written here and not gone yet (waiting, or not sent): drawn quieter, and said so, even
+    /// when the line under a later one speaks for it.
+    pub unsent: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StatusLook {
+    pub words: String,
+    pub kind: StatusKind,
+    /// Retry and Delete, with the client id they act on.
+    pub retry: Option<String>,
+    pub delete: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StatusKind {
+    /// Delivered, Sent, Sending…
+    Quiet,
+    /// Will send when your phone is back.
+    Waiting,
+    /// Not sent while Seam was paused on the phone: calm, the user's own choice.
+    Paused,
+    /// Not sent: the user decides what happens to it.
+    NotSent,
+}
+
+/// Where the composer goes: a field, or the reason there's none.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Composer {
+    Field {
+        placeholder: String,
+    },
+    /// Why there's none, and (when the header's short line can't say it) where to reply.
+    Closed {
+        reason: String,
+        next: Option<String>,
+    },
+}
+
+impl Model {
+    /// The phone speaks Messages.
+    pub fn messages_supported(&self) -> bool {
+        self.phone_capabilities.iter().any(|c| c == CAPABILITY)
+    }
+
+    /// The sidebar shows Messages for a phone that speaks it, and for one that has said what it
+    /// can do without it (an older Seam), so "Update Seam on your phone" has a place to be.
+    pub fn messages_shown(&self) -> bool {
+        self.phone.is_some() && !self.phone_capabilities.is_empty()
+    }
+
+    /// The sidebar's count.
+    pub fn messages_unread(&self) -> u32 {
+        self.messages.threads.iter().map(|t| t.unread).sum()
+    }
+
+    pub fn messages_screen(&self) -> Screen {
+        if !self.messages_supported() {
+            Screen::Unsupported
+        } else if self.messages.source.is_none() {
+            Screen::Getting
+        } else if self.messages.threads.is_empty() {
+            Screen::Empty
+        } else {
+            Screen::List
+        }
+    }
+
+    /// The status page for every screen but the list.
+    pub fn messages_empty(&self, now_ms: i64) -> Option<Empty> {
+        let name = self.phone_name(true);
+        let look = self.link(now_ms);
+        Some(match self.messages_screen() {
+            Screen::List => return None,
+            Screen::Unsupported => Empty {
+                icon: "software-update-available-symbolic",
+                title: "Messages Needs a Newer Seam".into(),
+                detail: "Update Seam on your phone to see your texts here.".into(),
+                action: None,
+            },
+            // Away or paused, the phone can't answer yet: say whose move it is
+            Screen::Getting if look.kind == seam_looks::LinkKind::Paused => Empty {
+                icon: "chat-message-new-symbolic",
+                title: "Paused on Your Phone".into(),
+                detail: format!("{name}'s conversations show here once Seam is resumed on it."),
+                action: None,
+            },
+            Screen::Getting if !look.connected => Empty {
+                icon: "chat-message-new-symbolic",
+                title: format!("Waiting for {name}"),
+                detail: "Your conversations show here once it connects. Turn on its screen to connect now.".into(),
+                action: None,
+            },
+            Screen::Getting => Empty {
+                icon: "chat-message-new-symbolic",
+                title: "Getting Your Conversations…".into(),
+                detail: format!("From {}. Nothing is saved on this computer.", self.phone_name(false)),
+                action: None,
+            },
+            Screen::Empty => Empty {
+                icon: "chat-message-new-symbolic",
+                title: "No Conversations".into(),
+                detail: if self.can_start_conversation() {
+                    format!("Texts from {name} show here, and so do chats that arrive as notifications.")
+                } else {
+                    "Chats that arrive as notifications show here.".into()
+                },
+                action: None,
+            },
+        })
+    }
+
+    /// The calm line over the list when some conversations can't be shown.
+    pub fn messages_note(&self) -> Option<&'static str> {
+        source_note(self.messages.source.as_ref()?)
+    }
+
+    /// New Message needs the phone to send texts.
+    pub fn can_start_conversation(&self) -> bool {
+        self.messages.source.is_some_and(|s| s.can_send_sms)
+    }
+
+    pub fn message_rows(&self, now_ms: i64, time: &dyn Calendar) -> Vec<RowLook> {
+        self.messages
+            .threads
+            .iter()
+            .map(|s| row(s, now_ms, time))
+            .collect()
+    }
+
+    pub fn open_thread(&self) -> Option<&MessageThread> {
+        let id = self.messages.open.as_deref()?;
+        self.messages
+            .threads
+            .iter()
+            .find(|s| s.thread.id == id)
+            .map(|s| &s.thread)
+    }
+
+    /// What goes under the conversation: a field, or (it can't be answered here) why.
+    pub fn composer(&self, t: &MessageThread) -> Composer {
+        let app = if t.app_name.is_empty() {
+            "the app"
+        } else {
+            &t.app_name
+        };
+        let phone = self.phone_name(false);
+        // "Pixel 9" never breaks across the footer's lines
+        let kept = phone.replace(' ', "\u{a0}");
+        match t.reply() {
+            ReplyKind::Sms if self.messages.source.is_some_and(|s| !s.can_send_sms) => {
+                Composer::Closed {
+                    reason: format!(
+                        "Allow Seam to send texts on {phone} to reply from this computer."
+                    ),
+                    next: None,
+                }
+            }
+            ReplyKind::Sms => Composer::Field {
+                placeholder: "Text message".into(),
+            },
+            ReplyKind::Notification => Composer::Field {
+                placeholder: format!("Reply through {app}"),
+            },
+            ReplyKind::Unspecified if t.group && t.app_id.is_empty() => Composer::Closed {
+                reason: "Group texts can't be sent from this computer.".into(),
+                next: Some(format!("Reply on {kept}.")),
+            },
+            ReplyKind::Unspecified if !t.app_id.is_empty() => Composer::Closed {
+                reason: "This chat's notification is gone.".into(),
+                next: Some(format!("Reply in {app} on {kept}.")),
+            },
+            ReplyKind::Unspecified => Composer::Closed {
+                reason: "This conversation can't be answered from this computer.".into(),
+                next: Some(format!("Reply on {kept}.")),
+            },
+        }
+    }
+
+    /// The open conversation, oldest first, with times between bubbles.
+    pub fn message_items(&self, now_ms: i64, time: &dyn Calendar) -> Vec<Item> {
+        let group = self.open_thread().is_some_and(|t| t.group);
+        let mut out = items(&self.messages.bubbles, group, now_ms, time);
+        // An attachment isn't sent: it says where to see it
+        let phone = self.phone_name(false);
+        // A chat starts where Seam first saw it: the rest is in the app
+        if let Some(t) = self.open_thread()
+            && !t.app_id.is_empty()
+            && !t.older
+            && !out.is_empty()
+        {
+            out.insert(
+                0,
+                Item::Note(format!("Earlier messages are in {} on {phone}", app_or(t))),
+            );
+        }
+        for i in &mut out {
+            if let Item::Bubble(b) = i
+                && let Some(a) = &mut b.attachment
+            {
+                *a = format!("{a} · on {phone}");
+            }
+        }
+        // Still paused, Retry would only stop again: it comes back once Seam is resumed
+        if self.messages_paused(now_ms) {
+            for i in &mut out {
+                if let Item::Bubble(b) = i
+                    && let Some(s) = &mut b.status
+                {
+                    s.retry = None;
+                }
+            }
+        }
+        out
+    }
+
+    /// The thread pane's banner while the phone can't be reached.
+    pub fn messages_status(&self, now_ms: i64) -> Option<String> {
+        self.page_status(now_ms, Page::Messages)
+    }
+
+    /// Paused: nothing can reach the phone, so nothing is sent from here until it's resumed.
+    pub fn messages_paused(&self, now_ms: i64) -> bool {
+        self.phone.is_some() && self.link(now_ms).kind == seam_looks::LinkKind::Paused
+    }
+
+    /// Names and numbers from the conversations there are, for New Message's "To" field.
+    pub fn suggestions(&self, query: &str) -> Vec<Suggestion> {
+        suggestions(&self.messages.threads, query)
+    }
+
+    /// A conversation already with exactly these numbers, so a new text goes into it.
+    pub fn thread_for(&self, addresses: &[String]) -> Option<String> {
+        let want: Vec<String> = addresses.iter().map(|a| dialled(a)).collect();
+        self.messages
+            .threads
+            .iter()
+            .filter(|s| s.thread.app_id.is_empty() && s.thread.reply() == ReplyKind::Sms)
+            .find(|s| {
+                let mut have: Vec<String> = s.thread.addresses.iter().map(|a| dialled(a)).collect();
+                let mut want = want.clone();
+                have.sort();
+                want.sort();
+                !have.is_empty() && have == want
+            })
+            .map(|s| s.thread.id.clone())
+    }
+}
+
+pub fn source_note(s: &MessageSource) -> Option<&'static str> {
+    if !s.sms_available {
+        Some("Showing conversations from notifications")
+    } else if !s.sms {
+        Some("Allow texts in Seam on your phone to see all your conversations")
+    } else {
+        None
+    }
+}
+
+/// The header's line when narrow: how a reply goes, in a word or two.
+pub fn thread_line_short(t: &MessageThread) -> String {
+    match t.reply() {
+        ReplyKind::Sms => "Text message".into(),
+        ReplyKind::Notification => format!("{} · via notification", app_or(t)),
+        ReplyKind::Unspecified if t.group && t.app_id.is_empty() => "Group text".into(),
+        ReplyKind::Unspecified if !t.app_id.is_empty() => app_or(t).into(),
+        ReplyKind::Unspecified => "Text message".into(),
+    }
+}
+
+/// The header's line under the name.
+pub fn thread_line(t: &MessageThread, phone: &str) -> String {
+    match t.reply() {
+        ReplyKind::Sms => "Text message · sent from your phone's number".into(),
+        ReplyKind::Notification => {
+            format!("{} · replies through its notification", app_or(t))
+        }
+        ReplyKind::Unspecified if t.group && t.app_id.is_empty() => {
+            "Group text · reply on your phone".into()
+        }
+        ReplyKind::Unspecified if !t.app_id.is_empty() => {
+            format!("{} · reply on {phone}", app_or(t))
+        }
+        ReplyKind::Unspecified => format!("Text message · reply on {phone}"),
+    }
+}
+
+fn app_or(t: &MessageThread) -> &str {
+    if t.app_name.is_empty() {
+        "Chat"
+    } else {
+        &t.app_name
+    }
+}
+
+/// "09:40" today, "Yesterday", the weekday within a week, then the date.
+pub fn list_time(at: i64, now_ms: i64, time: &dyn Calendar) -> String {
+    if at <= 0 {
+        return String::new();
+    }
+    match time.days_between(at, now_ms) {
+        i32::MIN..=0 => time.time(at),
+        1 => "Yesterday".into(),
+        2..=6 => time.weekday(at),
+        _ => time.date(at),
+    }
+}
+
+/// Between bubbles: "Today 09:40", "Yesterday 18:02", "Monday 14:00", "3 Nov 2026 14:00".
+pub fn separator(at: i64, now_ms: i64, time: &dyn Calendar) -> String {
+    let day = match time.days_between(at, now_ms) {
+        i32::MIN..=0 => "Today".to_string(),
+        1 => "Yesterday".into(),
+        2..=6 => time.weekday(at),
+        _ => time.date(at),
+    };
+    format!("{day} {}", time.time(at))
+}
+
+/// A message in one line: its words, or what it carried.
+pub fn preview(m: &TextMessage) -> String {
+    let text: String = m.text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let what = match (text.is_empty(), m.attachment.is_empty()) {
+        (false, _) => text,
+        (true, false) => m.attachment.clone(),
+        (true, true) => String::new(),
+    };
+    if m.outgoing && !what.is_empty() {
+        format!("You: {what}")
+    } else {
+        what
+    }
+}
+
+pub fn avatar(t: &MessageThread) -> AvatarLook {
+    let title = t.title.trim();
+    if t.group {
+        return AvatarLook {
+            text: title.to_string(),
+            initials: false,
+            icon: Some("system-users-symbolic"),
+        };
+    }
+    if title.chars().any(char::is_alphabetic) {
+        return AvatarLook {
+            text: title.to_string(),
+            initials: true,
+            icon: None,
+        };
+    }
+    let d = digits(title);
+    // Short codes (banks, deliveries) aren't people
+    if !d.is_empty() && d.len() <= 6 && !title.starts_with('+') {
+        return AvatarLook {
+            text: "#".into(),
+            initials: true,
+            icon: None,
+        };
+    }
+    AvatarLook {
+        text: title.to_string(),
+        initials: false,
+        icon: Some("avatar-default-symbolic"),
+    }
+}
+
+fn row(s: &Summary, now_ms: i64, time: &dyn Calendar) -> RowLook {
+    let t = &s.thread;
+    let title = if t.title.trim().is_empty() {
+        t.addresses.join(", ")
+    } else {
+        t.title.clone()
+    };
+    let at = s
+        .last
+        .as_ref()
+        .map_or(t.updated_at, |m| m.at.max(t.updated_at));
+    let preview = s.last.as_ref().map(preview).unwrap_or_default();
+    let state = match s.local {
+        Some(Local::NotSent(NotSent::Off)) => Some(RowState::Paused),
+        Some(Local::NotSent(_)) => Some(RowState::NotSent),
+        Some(Local::Waiting) => Some(RowState::Waiting),
+        _ => None,
+    };
+    let time_words = list_time(at, now_ms, time);
+    let mut spoken = title.clone();
+    if s.unread > 0 {
+        spoken.push_str(&format!(", {} unread", s.unread));
+    }
+    match state {
+        Some(st) => spoken.push_str(&format!(", {}", st.words())),
+        None if !preview.is_empty() => spoken.push_str(&format!(", {preview}")),
+        None => {}
+    }
+    if !time_words.is_empty() {
+        spoken.push_str(&format!(", {time_words}"));
+    }
+    RowLook {
+        id: t.id.clone(),
+        title,
+        time: time_words,
+        preview,
+        unread: s.unread,
+        state,
+        avatar: avatar(t),
+        app_id: (!t.app_id.is_empty()).then(|| t.app_id.clone()),
+        spoken,
+    }
+}
+
+/// A new run of bubbles starts with a time when an hour has passed, or a new day.
+const GAP_MS: i64 = 60 * 60_000;
+
+pub fn items(bubbles: &[Bubble], group: bool, now_ms: i64, time: &dyn Calendar) -> Vec<Item> {
+    let last_synced_outgoing = bubbles
+        .iter()
+        .rposition(|b| b.local.is_none() && b.message.outgoing);
+    let mut out = Vec::new();
+    for (i, b) in bubbles.iter().enumerate() {
+        let m = &b.message;
+        let prev = i.checked_sub(1).map(|j| &bubbles[j].message);
+        let next = bubbles.get(i + 1).map(|b| &b.message);
+        let new_time =
+            prev.is_none_or(|p| m.at - p.at >= GAP_MS || time.days_between(p.at, m.at) != 0);
+        if new_time && m.at > 0 {
+            out.push(Item::Time(separator(m.at, now_ms, time)));
+        }
+        let same_side = |o: &TextMessage| o.outgoing == m.outgoing && o.from == m.from;
+        let starts_run = new_time || prev.is_none_or(|p| !same_side(p));
+        let next_breaks = next.is_none_or(|n| {
+            !same_side(n) || n.at - m.at >= GAP_MS || time.days_between(m.at, n.at) != 0
+        });
+        // Texts waiting together say so once, under the last of them
+        let same_next = bubbles
+            .get(i + 1)
+            .is_some_and(|n| n.local == b.local && !matches!(b.local, Some(Local::NotSent(_))));
+        let unsent = b
+            .local
+            .filter(|l| *l != Local::Sending)
+            .map(|l| local_status(l, &m.client_id).words);
+        let status = match b.local {
+            Some(_) if same_next => None,
+            Some(l) => Some(local_status(l, &m.client_id)),
+            None if Some(i) == last_synced_outgoing => sent_status(m.status()),
+            None => None,
+        };
+        out.push(Item::Bubble(Box::new(BubbleLook {
+            id: m.id.clone(),
+            text: m.text.clone(),
+            attachment: (!m.attachment.is_empty()).then(|| m.attachment.clone()),
+            outgoing: m.outgoing,
+            sender: (group && !m.outgoing && starts_run && !m.from.is_empty())
+                .then(|| m.from.clone()),
+            last_in_run: next_breaks || status.is_some(),
+            time: time.time(m.at),
+            status,
+            unsent,
+        })));
+    }
+    out
+}
+
+fn sent_status(s: SendStatus) -> Option<StatusLook> {
+    let (words, kind) = match s {
+        SendStatus::Delivered => ("Delivered", StatusKind::Quiet),
+        SendStatus::Sent => ("Sent", StatusKind::Quiet),
+        SendStatus::Sending => ("Sending…", StatusKind::Quiet),
+        SendStatus::Failed => ("Not sent", StatusKind::NotSent),
+        SendStatus::Unspecified => return None,
+    };
+    Some(StatusLook {
+        words: words.into(),
+        kind,
+        retry: None,
+        delete: None,
+    })
+}
+
+pub fn local_status(l: Local, client_id: &str) -> StatusLook {
+    let id = Some(client_id.to_string());
+    match l {
+        Local::Sending => StatusLook {
+            words: "Sending…".into(),
+            kind: StatusKind::Quiet,
+            retry: None,
+            delete: None,
+        },
+        Local::Waiting => StatusLook {
+            words: "Will send when your phone is back".into(),
+            kind: StatusKind::Waiting,
+            retry: None,
+            delete: None,
+        },
+        Local::NotSent(why) => StatusLook {
+            words: match why {
+                NotSent::TimedOut => "Not sent: your phone wasn't back within an hour".into(),
+                NotSent::Off => "Not sent: Seam is paused on your phone".into(),
+                NotSent::TooLong => {
+                    format!("Not sent: longer than {} characters", thousands(MAX_TEXT))
+                }
+                NotSent::Group => "Not sent: group texts go from your phone".into(),
+            },
+            kind: if why == NotSent::Off {
+                StatusKind::Paused
+            } else {
+                StatusKind::NotSent
+            },
+            // Too long, or to a group, fails the same way again: it can only go
+            retry: (!matches!(why, NotSent::TooLong | NotSent::Group))
+                .then(|| client_id.to_string()),
+            delete: id,
+        },
+    }
+}
+
+fn thousands(n: usize) -> String {
+    let s = n.to_string();
+    let mut out = String::new();
+    for (i, c) in s.chars().enumerate() {
+        if i > 0 && (s.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// A row matches when the words are in its title, a number, or its last text.
+pub fn matches(row: &RowLook, summary: &Summary, query: &str) -> bool {
+    let q = query.trim().to_lowercase();
+    if q.is_empty() {
+        return true;
+    }
+    if row.title.to_lowercase().contains(&q) || row.preview.to_lowercase().contains(&q) {
+        return true;
+    }
+    let qd = digits(&q);
+    // "07700 900" finds "+44 7700 900123": numbers compare by their digits
+    qd.len() >= 3
+        && qd.len() * 2 >= q.chars().filter(|c| !c.is_whitespace()).count()
+        && summary.thread.addresses.iter().any(|a| {
+            let d = digits(a);
+            d.contains(&qd) || d.contains(qd.trim_start_matches('0'))
+        })
+}
+
+fn digits(s: &str) -> String {
+    s.chars().filter(char::is_ascii_digit).collect()
+}
+
+/// The number as it's dialled: its digits, and a leading `+` kept. Without the country it may be
+/// another number, so `+4755550123` isn't `4755550123`.
+fn dialled(s: &str) -> String {
+    let plus = if s.trim_start().starts_with('+') {
+        "+"
+    } else {
+        ""
+    };
+    format!("{plus}{}", digits(s))
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Suggestion {
+    pub name: String,
+    pub number: String,
+    /// As the conversation's row has it.
+    pub avatar: AvatarLook,
+}
+
+pub fn suggestions(threads: &[Summary], query: &str) -> Vec<Suggestion> {
+    // Nothing typed: the people texted most lately (the list is newest first)
+    let q = query.trim().to_lowercase();
+    let qd = digits(&q);
+    let mut out: Vec<Suggestion> = Vec::new();
+    for s in threads {
+        let t = &s.thread;
+        if t.group || !t.app_id.is_empty() {
+            continue;
+        }
+        for a in &t.addresses {
+            let hit = q.is_empty()
+                || t.title.to_lowercase().contains(&q)
+                || (!qd.is_empty() && digits(a).contains(&qd));
+            if hit && !out.iter().any(|o| digits(&o.number) == digits(a)) {
+                out.push(Suggestion {
+                    name: t.title.clone(),
+                    number: a.clone(),
+                    avatar: avatar(t),
+                });
+            }
+        }
+        if out.len() >= 6 {
+            break;
+        }
+    }
+    out
+}
+
+/// More than one number in the "To" field.
+pub const ONE_NUMBER: &str = "One number at a time. Group texts go from your phone.";
+
+/// New Message's "To" field: one number, with a few digits and only what a number is written
+/// with. Texts go from here to one number; a group text goes from the phone.
+pub fn parse_recipient(field: &str) -> Result<String, String> {
+    let parts: Vec<&str> = field
+        .split([',', ';'])
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .collect();
+    let p = match parts[..] {
+        [] => return Err("Add a number".into()),
+        [p] => p,
+        _ => return Err(ONE_NUMBER.into()),
+    };
+    let ok = p
+        .chars()
+        .all(|c| c.is_ascii_digit() || " +-().".contains(c))
+        && digits(p).len() >= 3;
+    if !ok {
+        return Err(format!("“{p}” isn't a phone number"));
+    }
+    Ok(p.to_string())
+}
+
+#[cfg(test)]
+mod tests;

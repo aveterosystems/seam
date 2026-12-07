@@ -247,6 +247,7 @@ class Session(
         val wasPaused = paused()
         switches.savePause(0)
         if (!wasPaused || mac == null) return@launch
+        features.forEach { runCatching { it.onResumed(this@Session) } } // a feature bug never stops a resume
         queueHello()
         reconsider()
         if (canSend() || canSendHello()) flush()
@@ -442,6 +443,9 @@ class Session(
     }
 
     override fun macTakes(capability: String): Boolean = settings.value.macTakes(capability)
+
+    /** Read from any thread: the switches are a StateFlow. */
+    override fun pausedNow(): Boolean = paused()
 
     override fun send(payload: Payload) {
         scope.launch {

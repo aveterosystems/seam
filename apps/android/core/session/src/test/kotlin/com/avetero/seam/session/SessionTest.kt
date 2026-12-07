@@ -583,6 +583,18 @@ class SessionTest {
         assertEquals(SessionState.Idle("MacBook Pro"), s.state.value)
     }
 
+    // Features ask before capturing anything (Messages' chat log): paused until it ends or resumes
+    @Test fun featuresSeeThePauseFromAnyThreadUntilItEnds() = runTest {
+        val s = paired()
+        assertTrue(!s.pausedNow())
+        s.pause(Long.MAX_VALUE)
+        advanceUntilIdle()
+        assertTrue(s.pausedNow())
+        s.resume()
+        advanceUntilIdle()
+        assertTrue(!s.pausedNow())
+    }
+
     @Test fun reconnectingShowsUntilItGivesUp() = runTest {
         val s = paired()
         tor.ready = false // Tor can't connect now
@@ -736,6 +748,42 @@ class SessionTest {
         s.send(clip("after resume"))
         advanceUntilIdle()
         assertTrue(tor.macReceived.any { it.hasClipboard() && it.clipboard.text == "after resume" })
+    }
+
+    // Messages looks for texts that came during the pause when it hears this: it must, and unpaused
+    @Test fun featuresAreToldWhenConnectedAgainAfterAResume() = runTest {
+        val s = session()
+        val pausedAtConnect = mutableListOf<Boolean>()
+        s.register(object : Feature {
+            override fun onConnected(session: SessionApi) { pausedAtConnect += session.pausedNow() }
+        })
+        s.pair(qr)
+        advanceUntilIdle()
+        s.pause(Long.MAX_VALUE)
+        advanceUntilIdle()
+        s.resume()
+        advanceUntilIdle()
+        assertEquals(listOf(false, false), pausedAtConnect)
+    }
+
+    // A resume with the link still open brings no onConnected, so Messages looks for missed texts here
+    @Test fun featuresAreToldOfAResumeWhileStillConnectedAndUnpaused() = runTest {
+        val s = session()
+        val pausedAtResume = mutableListOf<Boolean>()
+        s.register(object : Feature {
+            override fun onResumed(session: SessionApi) { pausedAtResume += session.pausedNow() }
+        })
+        s.pair(qr)
+        advanceUntilIdle()
+        s.pause(Long.MAX_VALUE)
+        advanceUntilIdle()
+        assertEquals(emptyList<Boolean>(), pausedAtResume)
+        s.resume()
+        advanceUntilIdle()
+        assertEquals(listOf(false), pausedAtResume)
+        s.resume() // not paused: nothing to tell
+        advanceUntilIdle()
+        assertEquals(listOf(false), pausedAtResume)
     }
 
     @Test fun aPauseSurvivesARestart() = runTest {

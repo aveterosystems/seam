@@ -73,7 +73,10 @@ impl Session {
             return;
         };
         match c.body {
-            Some(control::Body::Hello(_)) => self.core.flush(), // a path may have opened
+            Some(control::Body::Hello(_)) => {
+                self.core.flush(); // a path may have opened
+                self.features.phone_hello(&mut self.core);
+            }
             Some(control::Body::Unpair(_)) => {
                 self.forget(from).await;
                 for link in self.core.links.values() {

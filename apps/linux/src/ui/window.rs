@@ -10,7 +10,7 @@ use std::rc::Rc;
 use adw::prelude::*;
 
 use crate::app::Controller;
-use crate::ui::{clipboard, notifications, pairing, phone};
+use crate::ui::{clipboard, messages, notifications, pairing, phone};
 
 pub struct Window {
     pub window: adw::ApplicationWindow,
@@ -21,6 +21,12 @@ pub struct Window {
     nav: gtk::ListBox,
     clear: gtk::Button,
     notifications: Rc<notifications::Page>,
+    messages: Rc<messages::Page>,
+    /// The standard page with its header, or Messages with its own two panes.
+    views: gtk::Stack,
+    messages_row: gtk::ListBoxRow,
+    /// The user picked a page: Messages arriving later doesn't take it over.
+    chosen: std::cell::Cell<bool>,
     // Held here: each page listens through a weak link, so it lives as long as the window
     _clipboard: Rc<clipboard::Page>,
     /// Send Clipboard, on the Clipboard page while copies need one tap: in the header, or along
@@ -49,21 +55,29 @@ impl Window {
             .build();
         nav.add_css_class("navigation-sidebar");
         // Counts and states sit as plain dim words at the row's end, as GNOME's own sidebars show them
+        // Messages first, once the phone speaks it
+        let unread = gtk::Label::new(None);
+        unread.add_css_class("dim-label");
+        unread.add_css_class("numeric");
+        let messages_row = nav_row("chat-message-new-symbolic", "Messages", Some(&unread));
+        messages_row.set_widget_name("messages");
+        messages_row.set_visible(false);
+        nav.append(&messages_row);
         let count = gtk::Label::new(None);
         count.add_css_class("dim-label");
         count.add_css_class("numeric");
-        nav.append(&nav_row(
+        let notifications_row = nav_row(
             "preferences-system-notifications-symbolic",
             "Notifications",
             Some(&count),
-        ));
+        );
+        notifications_row.set_widget_name("notifications");
+        nav.append(&notifications_row);
         let clip_off = gtk::Label::new(Some("Off"));
         clip_off.add_css_class("dim-label");
-        nav.append(&nav_row(
-            "edit-paste-symbolic",
-            "Clipboard",
-            Some(&clip_off),
-        ));
+        let clipboard_row = nav_row("edit-paste-symbolic", "Clipboard", Some(&clip_off));
+        clipboard_row.set_widget_name("clipboard");
+        nav.append(&clipboard_row);
         let card = phone::card(c);
         card.set_margin_start(8);
         card.set_margin_end(8);
@@ -93,6 +107,7 @@ impl Window {
         // The page
         let notifications = notifications::Page::new(c);
         let clipboard = clipboard::Page::new(c);
+        let messages = messages::Page::new(c);
         // Pages switch at once, as GNOME's own sidebar apps do
         let pages = gtk::Stack::new();
         pages.add_named(&notifications.widget, Some("notifications"));
@@ -134,9 +149,12 @@ impl Window {
         // A bar with its divider, so the button never floats on the list scrolling under it
         content_view.set_bottom_bar_style(adw::ToolbarStyle::Raised);
         content_view.set_content(Some(&pages));
+        let views = gtk::Stack::new();
+        views.add_named(&content_view, Some("standard"));
+        views.add_named(&messages.widget, Some("messages"));
         let content = adw::NavigationPage::builder()
             .title("Notifications")
-            .child(&content_view)
+            .child(&views)
             .build();
         let split = adw::NavigationSplitView::builder()
             .sidebar(&sidebar)
@@ -252,6 +270,15 @@ impl Window {
             );
             b.add_setter(&pairing.row, "spacing", Some(&32.to_value()));
         };
+        // Messages: the list beside the conversation needs room; narrower, one pane at a time
+        let messages_split = messages.split();
+        let roomy = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
+            adw::BreakpointConditionLengthType::MaxWidth,
+            880.0,
+            adw::LengthUnit::Sp,
+        ));
+        roomy.add_setter(&messages_split, "collapsed", Some(&true.to_value()));
+        window.add_breakpoint(roomy);
         // Pairing: steps above the code
         let medium = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
             adw::BreakpointConditionLengthType::MaxWidth,
@@ -259,6 +286,7 @@ impl Window {
             adw::LengthUnit::Sp,
         ));
         pairing_narrow(&medium);
+        medium.add_setter(&messages_split, "collapsed", Some(&true.to_value()));
         window.add_breakpoint(medium);
         // Phone width: one column
         let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
@@ -267,6 +295,7 @@ impl Window {
             adw::LengthUnit::Sp,
         ));
         narrow.add_setter(&split, "collapsed", Some(&true.to_value()));
+        narrow.add_setter(&messages_split, "collapsed", Some(&true.to_value()));
         pairing_narrow(&narrow);
         window.add_breakpoint(narrow);
 
@@ -287,6 +316,10 @@ impl Window {
             nav,
             clear,
             notifications,
+            messages,
+            views,
+            messages_row: messages_row.clone(),
+            chosen: std::cell::Cell::new(false),
             _clipboard: clipboard,
             send: send.clone(),
             send_bottom,
@@ -295,20 +328,38 @@ impl Window {
         });
 
         let weak_w = Rc::downgrade(&w);
+        w.nav.connect_row_activated(move |_, row| {
+            if let Some(w) = weak_w.upgrade() {
+                w.chosen.set(true);
+                w.show_page(&row.widget_name());
+            }
+        });
+        let weak_w = Rc::downgrade(&w);
         w.nav.connect_row_selected(move |_, row| {
             let (Some(w), Some(row)) = (weak_w.upgrade(), row) else {
                 return;
             };
-            w.show_page(if row.index() == 1 {
-                "clipboard"
-            } else {
-                "notifications"
-            });
+            w.show_page(&row.widget_name());
         });
-        w.nav.select_row(w.nav.row_at_index(0).as_ref());
+        w.nav.select_row(Some(&notifications_row));
+        // A conversation is open (and read) only while it's on screen: not while the window is
+        // closed to the tray, minimized or on another workspace
+        let weak_w = Rc::downgrade(&w);
+        w.window.connect_visible_notify(move |_| {
+            if let Some(w) = weak_w.upgrade() {
+                w.messages_active();
+            }
+        });
+        let weak_w = Rc::downgrade(&w);
+        w.window.connect_suspended_notify(move |_| {
+            if let Some(w) = weak_w.upgrade() {
+                w.messages_active();
+            }
+        });
         let (weak_w, weak_c) = (Rc::downgrade(&w), Rc::downgrade(c));
-        w.split.connect_collapsed_notify(move |_| {
+        w.split.connect_collapsed_notify(move |s| {
             if let (Some(w), Some(c)) = (weak_w.upgrade(), weak_c.upgrade()) {
+                w.messages.set_narrow(s.is_collapsed());
                 w.update_header(&c);
             }
         });
@@ -418,6 +469,18 @@ impl Window {
                 format!("{shown} notifications")
             })]);
             clip_off.set_visible(!m.clipboard_sync);
+            let supported = m.messages_supported();
+            let shown = m.messages_shown();
+            let total = m.messages_unread();
+            unread.set_label(&total.to_string());
+            unread.set_visible(total > 0);
+            unread.update_property(&[gtk::accessible::Property::Label(&if total == 1 {
+                "1 unread".to_string()
+            } else {
+                format!("{total} unread")
+            })]);
+            w.messages_row.set_visible(shown);
+            let on_messages = w.views.visible_child_name().as_deref() == Some("messages");
             for banner in [&banner, &pairing_banner] {
                 match (&m.startup_error, &m.warning) {
                     (Some(e), _) if paired => {
@@ -438,23 +501,53 @@ impl Window {
                 }
             }
             drop(m);
+            // Messages leads once the phone speaks it, unless a page was already chosen
+            if supported && !w.chosen.get() && !on_messages && paired {
+                w.show_page("messages");
+            }
             w.update_header(c);
         });
         w
     }
 
+    fn messages_active(&self) {
+        let on = self.views.visible_child_name().as_deref() == Some("messages");
+        self.messages
+            .set_active(on && self.window.is_visible() && !self.window.is_suspended());
+    }
+
+    /// Opens Messages on a conversation (debug screenshots).
+    pub fn open_conversation(&self, id: &str) {
+        self.show_page("messages");
+        self.messages.open(id);
+    }
+
+    /// Opens Messages on New Message (debug screenshots).
+    pub fn new_message(&self, to: &str) {
+        self.show_page("messages");
+        self.messages.start_new();
+        self.messages.fill_to(to);
+    }
+
+    /// Searches Messages' list (debug screenshots).
+    pub fn search_messages(&self, words: &str) {
+        self.show_page("messages");
+        self.messages.search(words);
+    }
+
     fn update_header(&self, c: &Controller) {
         let m = c.model();
-        self.title
-            .set_subtitle(&if self.split.is_collapsed() && m.phone.is_some() {
-                format!(
-                    "{} · {}",
-                    m.phone_name(true),
-                    m.card_line(crate::ui::now_ms())
-                )
-            } else {
-                String::new()
-            });
+        let subtitle = if self.split.is_collapsed() && m.phone.is_some() {
+            format!(
+                "{} · {}",
+                m.phone_name(true),
+                m.card_line(crate::ui::now_ms())
+            )
+        } else {
+            String::new()
+        };
+        self.title.set_subtitle(&subtitle);
+        self.messages.set_subtitle(&subtitle);
         let clipboard = self.pages.visible_child_name().as_deref() == Some("clipboard");
         // Nothing to clear: no button, rather than a greyed one
         let (what, visible) = if clipboard {
@@ -496,20 +589,36 @@ impl Window {
     }
 
     pub fn show_page(&self, name: &str) {
-        self.pages.set_visible_child_name(name);
+        let name = match name {
+            "messages" | "clipboard" => name,
+            _ => "notifications",
+        };
+        if name == "messages" {
+            self.views.set_visible_child_name("messages");
+        } else {
+            self.views.set_visible_child_name("standard");
+            self.pages.set_visible_child_name(name);
+        }
+        self.messages_active();
         if let Some(c) = self.controller.upgrade() {
             self.update_header(&c);
         }
-        let page = if name == "clipboard" {
-            "Clipboard"
-        } else {
-            "Notifications"
+        let page = match name {
+            "messages" => "Messages",
+            "clipboard" => "Clipboard",
+            _ => "Notifications",
         };
         self.content.set_title(page);
         self.title.set_title(page);
-        let index = if name == "clipboard" { 1 } else { 0 };
-        if self.nav.selected_row().map(|r| r.index()) != Some(index) {
-            self.nav.select_row(self.nav.row_at_index(index).as_ref());
+        let mut row = self.nav.first_child();
+        while let Some(r) = row {
+            if let Ok(r) = r.clone().downcast::<gtk::ListBoxRow>()
+                && r.widget_name() == name
+                && self.nav.selected_row().as_ref() != Some(&r)
+            {
+                self.nav.select_row(Some(&r));
+            }
+            row = r.next_sibling();
         }
         self.split.set_show_content(true);
     }

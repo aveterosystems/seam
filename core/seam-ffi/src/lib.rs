@@ -17,6 +17,7 @@ mod computer;
 mod diagnostics;
 mod hello;
 mod looks;
+mod messages;
 #[cfg(feature = "computer")]
 mod notifications;
 #[cfg(feature = "computer")]
@@ -28,6 +29,7 @@ pub use clipboard::*;
 pub use computer::*;
 pub use hello::*;
 pub use looks::*;
+pub use messages::*;
 #[cfg(feature = "computer")]
 pub use notifications::*;
 #[cfg(feature = "computer")]

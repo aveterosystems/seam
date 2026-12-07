@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+package com.avetero.seam.feature.messages
+
+import com.avetero.seam.protocol.v1.SendStatus
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class ChatRepliesTest {
+    private val log = ChatLog()
+    private val main = ArrayDeque<() -> Unit>()
+    private val worker = ArrayDeque<() -> Unit>()
+    /** What the notification reads as when the reply is made, on the main thread. */
+    private var live: ChatEvent? = null
+    private val replied = ArrayList<String>()
+    private val changed = ArrayList<String>()
+    private val replies = ChatReplies(
+        log,
+        onMain = { main.addLast(it) },
+        onWorker = { worker.addLast(it) },
+        reply = { _, _, text, isFor -> isFor(live).also { if (it) replied += text } },
+        changed = { changed += it },
+        now = { 9_000 },
+    )
+
+    private fun event(conversation: String, from: String) =
+        ChatEvent("com.whatsapp", "WhatsApp", conversation, from, group = false, key = "shared", canReply = true,
+            messages = listOf(ChatMessage(from, "Hi", 1_000)))
+
+    private val jo = event("jo", "Jo Lee")
+    private val id = log.add(jo).single()
+
+    /** The main thread's turn, then the worker's. */
+    private fun settle() {
+        while (main.isNotEmpty()) main.removeFirst()()
+        while (worker.isNotEmpty()) worker.removeFirst()()
+    }
+
+    @Test fun aReplyGoesToTheConversationItWasWrittenIn() {
+        live = jo
+        replies.send(id, "c-1", "On my way")
+        settle()
+        assertEquals(listOf("On my way"), replied)
+        assertEquals(SendStatus.SEND_STATUS_SENT, log.thread(id, 0)!!.messagesList.last().status)
+    }
+
+    @Test fun aNotificationReplacedBeforeTheHandOffTakesNoReply() {
+        live = jo
+        replies.send(id, "c-1", "On my way")
+        // The app reuses the notification for Sam once the target was taken, before the main thread runs
+        live = event("sam", "Sam")
+        settle()
+        assertEquals("Sam gets nothing", emptyList<String>(), replied)
+        assertEquals(SendStatus.SEND_STATUS_FAILED, log.thread(id, 0)!!.messagesList.last().status)
+        live = null
+        replies.send(id, "c-2", "Again")
+        settle()
+        assertEquals("nor does a notification that's no chat Seam takes", emptyList<String>(), replied)
+    }
+
+    @Test fun aRepeatBeforeTheHandOffGoesOnce() {
+        live = jo
+        replies.send(id, "c-1", "On my way")
+        replies.send(id, "c-1", "On my way")
+        settle()
+        assertEquals(listOf("On my way"), replied)
+        assertEquals("the repeat just resends the thread", listOf(id, id), changed)
+    }
+
+    @Test fun aRepeatAfterItWentGoesNoMore() {
+        live = jo
+        replies.send(id, "c-1", "On my way")
+        settle()
+        replies.send(id, "c-1", "On my way")
+        settle()
+        assertEquals(listOf("On my way"), replied)
+        assertEquals(2, log.thread(id, 0)!!.messagesCount)
+    }
+
+    @Test fun onlyAFailedReplyGoesAgain() {
+        live = null
+        replies.send(id, "c-1", "On my way")
+        settle()
+        live = jo
+        replies.send(id, "c-1", "On my way")
+        settle()
+        assertEquals(listOf("On my way"), replied)
+        val t = log.thread(id, 0)!!
+        assertEquals("the retry replaces the failed one", 2, t.messagesCount)
+        assertEquals(SendStatus.SEND_STATUS_SENT, t.messagesList.last().status)
+    }
+}

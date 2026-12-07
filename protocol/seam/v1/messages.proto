@@ -6,30 +6,84 @@ package seam.v1;
 option java_multiple_files = true;
 option java_package = "com.avetero.seam.protocol.v1";
 
-// Text-message threads from the phone (full flavour), paged newest first.
+// Phone → computer: conversations, from the phone's SMS store (full flavour) and from chat apps'
+// notifications (any flavour). The phone owns them; the computer keeps them in memory only.
+// `full` replaces everything the computer has (the answer to a MessageRequest without a thread);
+// otherwise it's a change: each thread replaces the one with its id, and its messages are merged
+// by id. Large syncs come as several messages, the first one `full`.
 message MessageSync {
   repeated MessageThread threads = 1;
-  bool more = 2;
+  bool more = 2; // older threads exist on the phone than were sent
+  bool full = 3;
+  repeated string removed_threads = 4; // thread ids gone on the phone
+  MessageSource source = 5; // what the phone can share now; set on every `full` sync
+  MessageRequest answers = 6; // the request this answers, for paging older messages
+}
+
+// What the phone can share, so the computer can say why something is missing.
+message MessageSource {
+  bool sms = 1; // texts from the SMS store: the full flavour with SMS access allowed
+  bool sms_available = 2; // this build could read texts if allowed (false in the play flavour)
+  bool can_send_sms = 3; // the full flavour with send access allowed
 }
 
 message MessageThread {
-  string id = 1;
-  repeated string addresses = 2; // phone numbers or short codes
-  string title = 3; // contact name(s) when the phone knows them
-  repeated TextMessage messages = 4;
+  string id = 1; // "sms:<thread id>", or "app:<app id>:<conversation id>"
+  repeated string addresses = 2; // phone numbers or short codes; empty for a chat app's thread
+  string title = 3; // contact name(s) when the phone knows them, else the number
+  repeated TextMessage messages = 4; // oldest first; only the latest page unless asked for older
+  int64 updated_at = 5; // unix ms of its newest message
+  uint32 unread = 6; // as the phone counts them
+  string app_id = 7; // a chat app's package; empty for SMS
+  string app_name = 8;
+  bool older = 9; // older messages exist on the phone than were sent
+  ReplyKind reply = 10;
+  bool group = 11;
+}
+
+enum ReplyKind {
+  REPLY_KIND_UNSPECIFIED = 0; // can't be answered from the computer
+  REPLY_KIND_SMS = 1; // sent as a text from the phone's number
+  REPLY_KIND_NOTIFICATION = 2; // through the chat app's notification reply, while it's up
 }
 
 message TextMessage {
   string id = 1;
-  string from = 2;
+  string from = 2; // the sender's name or number; empty when outgoing
   string text = 3;
   int64 at = 4; // unix ms
   bool outgoing = 5;
+  SendStatus status = 6; // outgoing only
+  string client_id = 7; // the computer's MessageSend.client_id it came from, when it did
+  string attachment = 8; // "Photo", "Video", "Audio" or "File" when it has one; not sent
 }
 
-// Send a text from the Mac through the phone.
+enum SendStatus {
+  SEND_STATUS_UNSPECIFIED = 0; // sent long ago, or incoming
+  SEND_STATUS_SENDING = 1;
+  SEND_STATUS_SENT = 2;
+  SEND_STATUS_DELIVERED = 3;
+  SEND_STATUS_FAILED = 4;
+}
+
+// Computer → phone: send a text, into a thread or to new numbers.
 message MessageSend {
-  string thread_id = 1;
+  string thread_id = 1; // empty for a new conversation
   string text = 2;
-  string client_id = 3; // lets the Mac match the sent message when it syncs back
+  string client_id = 3; // lets the computer match the sent message when it syncs back
+  repeated string addresses = 4; // a new conversation's numbers
+}
+
+// Computer → phone: send everything again (no thread_id), or a thread's older messages.
+message MessageRequest {
+  string thread_id = 1;
+  int64 before = 2; // unix ms: messages older than this; 0: the latest page
+}
+
+// Computer → phone: a thread was read on the computer, so the phone's count can follow.
+message MessageRead {
+  string thread_id = 1;
+  // unix ms of the newest message seen on the computer: what's newer stays unread on the phone,
+  // however late this arrives. 0 from a computer before this field: read when it arrives.
+  int64 through = 2;
 }

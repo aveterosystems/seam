@@ -102,9 +102,10 @@ public final class NotificationsFeature {
     }
 
     #if DEBUG
-    public func showDemo(settings: Seam_V1_NotificationSettings, shown: [Seam_V1_Notification]) {
+    public func showDemo(settings: Seam_V1_NotificationSettings, shown: [Seam_V1_Notification], images: [String: NSImage]? = nil) {
         self.settings = settings
         self.shown = shown
+        if let images { self.images = images }
     }
     #endif
 }

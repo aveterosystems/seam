@@ -20,6 +20,8 @@ pub enum Due {
     ClipboardPoll,
     /// A Reconnect has shown for the usual time to connect.
     ReconnectEnded,
+    /// A text written here waited its hour for the phone (its client id).
+    MessageExpired(String),
 }
 
 pub trait Timers: Send + Sync {

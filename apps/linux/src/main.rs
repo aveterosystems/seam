@@ -40,6 +40,24 @@ fn main() -> glib::ExitCode {
     let s = state.clone();
     app.connect_startup(move |app| {
         ui::load_css();
+        // Debug screenshots: SEAM_THEME=dark|light, and no animations, so each shot is at rest
+        #[cfg(debug_assertions)]
+        {
+            match std::env::var("SEAM_THEME").as_deref() {
+                Ok("dark") => {
+                    adw::StyleManager::default().set_color_scheme(adw::ColorScheme::ForceDark)
+                }
+                Ok("light") => {
+                    adw::StyleManager::default().set_color_scheme(adw::ColorScheme::ForceLight)
+                }
+                _ => {}
+            }
+            if std::env::var_os("SEAM_SHOT").is_some()
+                && let Some(s) = gtk::Settings::default()
+            {
+                s.set_gtk_enable_animations(false);
+            }
+        }
         if let Some(display) = gtk::gdk::Display::default() {
             gtk::IconTheme::for_display(&display).add_resource_path("/com/avetero/Seam/icons");
             gtk::IconTheme::for_display(&display)
@@ -51,7 +69,7 @@ fn main() -> glib::ExitCode {
         actions(app, &c, &w);
         c.start();
         tray::start(&c);
-        // Debug screenshots: SEAM_OPEN=clipboard | prefs:<page> | setup | phone-setup opens that at launch
+        // Debug screenshots: SEAM_OPEN=messages[:<thread id>[+new]|:new[=<to>]|:search=<words>] | clipboard | prefs:<page> | setup | phone-setup opens that at launch
         #[cfg(debug_assertions)]
         if let Ok(what) = std::env::var("SEAM_OPEN") {
             let (app, w) = (app.clone(), w.clone());
@@ -61,11 +79,33 @@ fn main() -> glib::ExitCode {
                 Some(("prefs", page)) => {
                     app.activate_action("preferences-page", Some(&page.to_variant()))
                 }
+                Some(("messages", new)) if new.starts_with("new") => {
+                    w.new_message(new.strip_prefix("new=").unwrap_or_default())
+                }
+                Some(("messages", search)) if search.starts_with("search=") => {
+                    w.search_messages(&search["search=".len()..])
+                }
+                // A conversation, then New Message before the core has caught up
+                Some(("messages", then_new)) if then_new.ends_with("+new") => {
+                    w.open_conversation(then_new.trim_end_matches("+new"));
+                    w.new_message("");
+                }
+                Some(("messages", id)) => w.open_conversation(id),
+                _ if what == "messages" => w.show_page("messages"),
                 _ if what == "clipboard" => w.show_page("clipboard"),
                 _ if what == "setup" => app.activate_action("clipboard-setup", None),
                 _ if what == "phone-setup" => app.activate_action("phone-clipboard-setup", None),
                 _ if what == "about" => app.activate_action("about", None),
                 _ => {}
+            });
+        }
+        // Debug screenshots of made-up state only (SEAM_DEMO): the window drawn to a PNG, then quit
+        #[cfg(debug_assertions)]
+        if let (Some(path), true) = (std::env::var_os("SEAM_SHOT"), c.is_demo()) {
+            let (win, app) = (w.window.clone(), app.clone());
+            glib::timeout_add_local_once(std::time::Duration::from_millis(3500), move || {
+                ui::shot(&win, std::path::Path::new(&path));
+                app.quit();
             });
         }
         #[cfg(debug_assertions)]

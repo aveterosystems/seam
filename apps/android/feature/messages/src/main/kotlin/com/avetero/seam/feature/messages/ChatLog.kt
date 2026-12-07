@@ -1,0 +1,143 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+package com.avetero.seam.feature.messages
+
+import com.avetero.seam.protocol.v1.MessageThread
+import com.avetero.seam.protocol.v1.ReplyKind
+import com.avetero.seam.protocol.v1.SendStatus
+import com.avetero.seam.protocol.v1.TextMessage
+
+/** One message from a chat app's MessagingStyle notification. [from] is empty for the phone's owner. */
+data class ChatMessage(val from: String, val text: String, val at: Long, val attachment: String = "") {
+    val outgoing get() = from.isEmpty()
+}
+
+/** A chat app's notification, read down to its conversation (by an app that's On in Seam's settings). */
+data class ChatEvent(
+    val appId: String,
+    val appName: String,
+    /** The app's own id for the conversation (its shortcut), or its title. */
+    val conversation: String,
+    val title: String,
+    val group: Boolean,
+    /** The notification, for replying through it while it's up. */
+    val key: String,
+    val canReply: Boolean,
+    val messages: List<ChatMessage>,
+) {
+    /** The conversation's id on the computer: one app's, one conversation's. */
+    val threadId get() = "app:$appId:$conversation"
+}
+
+/**
+ * Chat apps' conversations, built from their notifications: memory only, bounded, from when Seam
+ * saw them. RCS (through Google Messages), WhatsApp, Signal and the rest show up this way, since
+ * Android lets no other app read them. One thread at a time; callers keep it on one thread.
+ */
+class ChatLog(private val maxThreads: Int = 50, private val maxMessages: Int = 200) {
+    private class Chat(var meta: ChatEvent, val messages: MutableList<TextMessage> = ArrayList()) {
+        /** Each reply from here and the app's echo of it: one echo each, so the same words typed on the phone later still show. */
+        val echoes = HashMap<String, String>()
+    }
+
+    private val chats = LinkedHashMap<String, Chat>()
+
+    /**
+     * Takes a notification's messages, merging by id. [inSms] says a message is already in the SMS
+     * store (the default SMS app posting a text Seam reads anyway): those are skipped. Returns the
+     * ids of the threads that changed: this one, and any that can no longer reply through its notification.
+     */
+    fun add(e: ChatEvent, inSms: (ChatMessage) -> Boolean = { false }): List<String> {
+        val id = e.threadId
+        // An app that reuses one notification for several conversations: its reply now answers this
+        // one, so no other conversation may reply through it, and the computer hears so
+        val revoked = chats.filter { (other, o) -> other != id && o.meta.key == e.key && o.meta.canReply }.keys.toList()
+        for (other in revoked) chats.getValue(other).let { it.meta = it.meta.copy(canReply = false) }
+        val fresh = e.messages.filter { (it.text.isNotBlank() || it.attachment.isNotEmpty()) && !inSms(it) }
+        val chat = chats[id]
+        if (chat == null && fresh.isEmpty()) return revoked
+        val c = chat ?: Chat(e).also { chats[id] = it }
+        var changed = chat == null || c.meta.canReply != e.canReply || c.meta.key != e.key || c.meta.title != e.title
+        c.meta = e
+        for (m in fresh) {
+            val mid = "n:${m.at}:${Integer.toHexString((m.from + "\u0000" + m.text).hashCode())}"
+            if (c.messages.any { it.id == mid } || mid in c.echoes.values) continue
+            // The app echoes a reply sent from here as its owner's message: the one from here already shows it.
+            // A reply that failed never went, so a text typed on the phone is its own
+            val echoOf = if (!m.outgoing) null else c.messages.filter {
+                it.outgoing && it.clientId.isNotEmpty() && it.clientId !in c.echoes && it.status != SendStatus.SEND_STATUS_FAILED &&
+                    it.text == m.text && kotlin.math.abs(it.at - m.at) < ECHO_MS
+            }.minByOrNull { kotlin.math.abs(it.at - m.at) }
+            if (echoOf != null) {
+                c.echoes[echoOf.clientId] = mid
+                continue
+            }
+            c.messages += TextMessage.newBuilder().setId(mid).setFrom(m.from).setText(m.text).setAt(m.at).setOutgoing(m.outgoing)
+                .setAttachment(m.attachment).build()
+            changed = true
+        }
+        c.messages.sortWith(compareBy({ it.at }, { it.id }))
+        trim(c)
+        // The most recent stay: re-inserting moves it to the end
+        chats.remove(id)
+        chats[id] = c
+        while (chats.size > maxThreads) chats.remove(chats.keys.first())
+        return if (changed) listOf(id) + revoked else revoked
+    }
+
+    /** A reply sent from the computer through the notification, as it went: a retry replaces the attempt before it. */
+    fun sent(threadId: String, clientId: String, text: String, at: Long, ok: Boolean) {
+        val c = chats[threadId] ?: return
+        c.messages.removeAll { it.id == "c:$clientId" }
+        c.messages += TextMessage.newBuilder().setId("c:$clientId").setText(text).setAt(at).setOutgoing(true).setClientId(clientId)
+            .setStatus(if (ok) SendStatus.SEND_STATUS_SENT else SendStatus.SEND_STATUS_FAILED).build()
+        trim(c)
+    }
+
+    private fun trim(c: Chat) {
+        while (c.messages.size > maxMessages) c.messages.removeAt(0)
+        c.echoes.keys.retainAll(c.messages.mapTo(HashSet()) { it.clientId })
+    }
+
+    /** The notification went: replies can't go through it any more. Returns the thread that changed. */
+    fun removed(key: String): String? {
+        // Only the conversation still replying through it: one the key was reused away from already can't
+        val (id, c) = chats.entries.firstOrNull { it.value.meta.key == key && it.value.meta.canReply }?.toPair() ?: return null
+        c.meta = c.meta.copy(canReply = false)
+        return id
+    }
+
+    /** The live notification for replying, if it can still be replied to. */
+    fun replyKey(threadId: String): String? = replyTarget(threadId)?.key
+
+    /** The notification a reply goes through (its key, app and conversation), if it can still be replied to. */
+    fun replyTarget(threadId: String): ChatEvent? = chats[threadId]?.meta?.takeIf { it.canReply }
+
+    fun has(threadId: String) = threadId in chats
+
+    /** Null for an app that [shares] no longer allows (turned Off or Sender only since): what was kept stays here. */
+    fun thread(id: String, readThrough: Long, shares: (String) -> Boolean = { true }): MessageThread? {
+        val c = chats[id] ?: return null
+        val m = c.meta
+        if (!shares(m.appId)) return null
+        return MessageThread.newBuilder()
+            .setId(id)
+            .setTitle(m.title)
+            .addAllMessages(c.messages)
+            .setUpdatedAt(c.messages.lastOrNull()?.at ?: 0)
+            .setUnread(c.messages.count { !it.outgoing && it.at > readThrough })
+            .setAppId(m.appId)
+            .setAppName(m.appName)
+            .setGroup(m.group)
+            .setReply(if (m.canReply) ReplyKind.REPLY_KIND_NOTIFICATION else ReplyKind.REPLY_KIND_UNSPECIFIED)
+            .build()
+    }
+
+    fun threads(readThrough: (String) -> Long, shares: (String) -> Boolean = { true }): List<MessageThread> =
+        chats.keys.mapNotNull { thread(it, readThrough(it), shares) }
+
+    fun clear() = chats.clear()
+
+    private companion object {
+        const val ECHO_MS = 120_000L
+    }
+}
