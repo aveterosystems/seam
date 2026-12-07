@@ -149,7 +149,7 @@ fn the_chip_says_what_will_go() {
     assert_eq!(chip_words(&Attached::None), None);
     assert_eq!(
         chip_words(&Attached::Preparing),
-        Some(("Picture", Some("Getting it ready…".into())))
+        Some(("Picture", Some("Getting it ready".into())))
     );
     let ready = Attached::Ready(Prepared {
         data: vec![0; 241_500],

@@ -196,6 +196,7 @@ How every screen moves, and the finish it needs before it's done, is in [motion.
 - Say what will happen, not what went wrong: "Will send when your phone is back".
 - Security in one short line where it matters ("End-to-end encrypted"), never as a wall of text.
 - Sentence case everywhere. No exclamation marks, no emoji.
+- No ellipsis in labels or status: "Sending", "Checking", "Unpair", never "Sending…". Text cut short to fit may end in one. Linux keeps GNOME's "Save…" on a button that opens a dialog.
 - Mockups use invented names and placeholders like `[DOWNLOAD URL]`, and no real numbers.
 
 ## Accessibility

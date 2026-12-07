@@ -216,7 +216,7 @@ private struct BubbleShape: View {
     }
 }
 
-/// Under the last of your texts: Delivered, Sent, Sending…, or what's holding a text written here.
+/// Under the last of your texts: Delivered, Sent, Sending, or what's holding a text written here.
 /// Not sent offers Retry and Delete.
 private struct StatusLine: View {
     let status: String

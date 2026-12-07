@@ -185,7 +185,7 @@ pub fn send_tooltip(text: &str, attached: &Attached, paused: bool) -> &'static s
 pub fn chip_words(attached: &Attached) -> Option<(&'static str, Option<String>)> {
     match attached {
         Attached::None => None,
-        Attached::Preparing => Some(("Picture", Some("Getting it ready…".into()))),
+        Attached::Preparing => Some(("Picture", Some("Getting it ready".into()))),
         Attached::Ready(p) => Some(("Picture", Some(size_words(p.data.len())))),
     }
 }

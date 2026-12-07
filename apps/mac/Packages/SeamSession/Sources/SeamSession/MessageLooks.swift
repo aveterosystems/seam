@@ -123,7 +123,7 @@ public enum MessageLooks {
     /// A text written here that isn't sent yet, in words.
     public static func words(_ local: LocalText) -> String {
         switch local {
-        case .sending: "Sending…"
+        case .sending: "Sending"
         case .waiting: "Will send when your phone is back"
         case .notSentTimedOut: "Not sent: your phone wasn't back within an hour"
         case .notSentOff: "Not sent: Seam was paused on your phone"
@@ -137,7 +137,7 @@ public enum MessageLooks {
     /// The short form a list row shows.
     public static func rowWords(_ local: LocalText) -> String {
         switch local {
-        case .sending: "Sending…"
+        case .sending: "Sending"
         case .waiting: "Waiting to send"
         case .notSentOff: "Not sent · Seam was paused"
         case .notSentTimedOut, .notSentTooLong, .notSentGroup, .notSentTooBig, .notSentNoPictures: "Not sent"
@@ -164,7 +164,7 @@ public enum MessageLooks {
         switch m.status {
         case .delivered: "Delivered"
         case .sent: "Sent"
-        case .sending: "Sending…"
+        case .sending: "Sending"
         case .failed: "Not sent"
         default: nil
         }

@@ -227,7 +227,7 @@ impl Viewer {
             }
             Full::Loading => {
                 self.waiting
-                    .set_label(&format!("Getting the full picture from {phone}…"));
+                    .set_label(&format!("Getting the full picture from {phone}"));
                 "loading"
             }
             Full::Failed => {

@@ -111,7 +111,7 @@ fn before_the_first_sync_it_says_its_getting_them() {
     assert_eq!(m.messages_screen(), Screen::Getting);
     assert_eq!(
         m.messages_empty(NOW).unwrap().title,
-        "Getting Your Conversations…"
+        "Getting Your Conversations"
     );
     // Synced with nothing: no conversations, not "getting"
     let m = model(View {
@@ -402,7 +402,7 @@ fn group_bubbles_name_the_sender_once_per_run() {
 
 #[test]
 fn texts_written_here_say_what_happens_to_them() {
-    assert_eq!(local_status(Local::Sending, "c").words, "Sending…");
+    assert_eq!(local_status(Local::Sending, "c").words, "Sending");
     let waiting = local_status(Local::Waiting, "c");
     assert_eq!(waiting.words, "Will send when your phone is back");
     assert_eq!(waiting.retry, None);

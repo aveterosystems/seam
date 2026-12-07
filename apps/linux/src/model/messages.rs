@@ -146,7 +146,7 @@ pub struct StatusLook {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StatusKind {
-    /// Delivered, Sent, Sending…
+    /// Delivered, Sent, Sending
     Quiet,
     /// Will send when your phone is back.
     Waiting,
@@ -225,7 +225,7 @@ impl Model {
             },
             Screen::Getting => Empty {
                 icon: "chat-message-new-symbolic",
-                title: "Getting Your Conversations…".into(),
+                title: "Getting Your Conversations".into(),
                 detail: format!("From {}. Nothing is saved on this computer.", self.phone_name(false)),
                 action: None,
             },
@@ -667,7 +667,7 @@ fn sent_status(s: SendStatus) -> Option<StatusLook> {
     let (words, kind) = match s {
         SendStatus::Delivered => ("Delivered", StatusKind::Quiet),
         SendStatus::Sent => ("Sent", StatusKind::Quiet),
-        SendStatus::Sending => ("Sending…", StatusKind::Quiet),
+        SendStatus::Sending => ("Sending", StatusKind::Quiet),
         SendStatus::Failed => ("Not sent", StatusKind::NotSent),
         SendStatus::Unspecified => return None,
     };
@@ -684,7 +684,7 @@ pub fn local_status(l: Local, client_id: &str) -> StatusLook {
     let id = Some(client_id.to_string());
     match l {
         Local::Sending => StatusLook {
-            words: "Sending…".into(),
+            words: "Sending".into(),
             kind: StatusKind::Quiet,
             retry: None,
             delete: None,
