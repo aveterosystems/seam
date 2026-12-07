@@ -89,7 +89,7 @@ struct MainWindow: View {
         .frame(minWidth: 860, minHeight: 520)
         // A window needs a Dock icon and ⌘-Tab, or it's lost behind other apps; back to menu bar only when it closes
         .onAppear {
-            NSApp.setActivationPolicy(.regular)
+            if !NSApp.quietDemo { NSApp.setActivationPolicy(.regular) }
             NSApp.activateUnlessQuiet()
             openRequestedPane()
             #if DEBUG
