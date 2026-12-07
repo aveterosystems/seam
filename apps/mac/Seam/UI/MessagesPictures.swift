@@ -83,7 +83,11 @@ extension PictureTile {
     @ViewBuilder fileprivate func cardEnd(_ load: PictureLoad?) -> some View {
         switch load {
         case .loading?: ProgressView().controlSize(.small).frame(width: 20, height: 20)
-        case .failed?: TryAgain { open(picture.id) }
+        case .failed?:
+            // The card is narrow: the action as a symbol, named for VoiceOver and on hover
+            Button { open(picture.id) } label: { Image(systemName: "arrow.clockwise") }
+                .buttonStyle(.bordered).controlSize(.small)
+                .help("Try again").accessibilityLabel("Try again")
         default: Image(systemName: "arrow.down.circle").font(.system(size: 17)).foregroundStyle(SeamStyle.Win.fg2)
         }
     }
@@ -177,7 +181,7 @@ private struct PictureState: View {
             ProgressView().controlSize(.small)
             Text(words).lineLimit(1).fixedSize()
         }
-        .padding(.horizontal, 10).padding(.vertical, 6)
+        .padding(.horizontal, 10).frame(height: 28)
         .overPicture()
     }
 
@@ -188,7 +192,7 @@ private struct PictureState: View {
             Text(words).lineLimit(1).fixedSize().padding(.trailing, 6)
             TryAgain(action: retry)
         }
-        .padding(.horizontal, 12).padding(.vertical, 6)
+        .padding(.horizontal, 12).frame(height: 28)
         .overPicture()
     }
 }

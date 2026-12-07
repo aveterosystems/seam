@@ -139,7 +139,9 @@ private struct ItemView: View {
                 }
                 HStack(alignment: .center, spacing: 6) {
                     if m.outgoing { Spacer(minLength: 60) }
-                    BubbleShape(message: m, waiting: b.local != nil && !MessageLooks.notSent(b.local), thread: thread, messages: messages, phone: phoneName, open: open)
+                    // Written here and not gone yet (waiting, or not sent): lighter, words and picture alike
+                    BubbleShape(message: m, thread: thread, messages: messages, phone: phoneName, open: open)
+                        .opacity(b.local != nil ? 0.6 : 1)
                     if !m.outgoing { Spacer(minLength: 60) }
                 }
                 if let status {
@@ -158,7 +160,6 @@ private struct ItemView: View {
 /// here is lighter, with its words under it.
 private struct BubbleShape: View {
     let message: Seam_V1_TextMessage
-    let waiting: Bool
     let thread: Seam_V1_MessageThread
     let messages: MessagesFeature
     /// The phone's own name, for where a picture is.
@@ -171,7 +172,6 @@ private struct BubbleShape: View {
             ForEach(message.pictures, id: \.id) { p in
                 PictureTile(picture: p, message: message, thread: thread, messages: messages, phone: phone,
                             joined: p.id == message.pictures.last?.id && !message.text.isEmpty, open: open)
-                    .opacity(waiting ? 0.6 : 1)
             }
             // A photo that stayed on the phone: a picture-sized card like one with no preview
             if photoOnPhone {
@@ -245,6 +245,11 @@ private struct StatusLine: View {
     let messages: MessagesFeature
     @State private var copied = false
 
+    private func statusWords(_ colour: Color) -> Text {
+        guard let colon = status.range(of: ": ") else { return Text(status).foregroundStyle(colour) }
+        return Text(status[..<colon.lowerBound]).foregroundStyle(colour) + Text(status[colon.lowerBound...]).foregroundStyle(Color.secondary)
+    }
+
     var body: some View {
         let notSent = MessageLooks.notSent(bubble.local) || bubble.message.status == .failed
         // Paused is the user's own choice: calm blue, never the error red
@@ -257,7 +262,8 @@ private struct StatusLine: View {
                     Image(systemName: bubble.local == .notSentOff ? "pause.circle.fill" : "exclamationmark.triangle.fill")
                         .foregroundStyle(colour).accessibilityHidden(true)
                 }
-                Text(status).foregroundStyle(colour)
+                // Only the state takes the colour; the reason after it stays calm
+                    statusWords(colour)
                     .id(status)
                     .transition(.push(from: .bottom).combined(with: .opacity))
             }
