@@ -139,7 +139,7 @@ private struct ItemView: View {
                 }
                 HStack(alignment: .center, spacing: 6) {
                     if m.outgoing { Spacer(minLength: 60) }
-                    BubbleShape(message: m, waiting: b.local != nil && !MessageLooks.notSent(b.local), thread: thread, messages: messages, phone: phoneName, open: open)
+                    BubbleShape(message: m, waiting: b.local != nil, thread: thread, messages: messages, phone: phoneName, open: open)
                         .overlay(alignment: .leading) {
                             if MessageLooks.notSent(b.local) {
                                 Image(systemName: b.local == .notSentOff ? "pause.circle.fill" : "exclamationmark.triangle.fill")

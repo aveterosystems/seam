@@ -35,7 +35,8 @@ struct PictureTile: View {
                         .blur(radius: load == .loading ? 3 : 0, opaque: true)
                         .opacity(load == .loading ? 0.85 : 1)
                 } else {
-                    PicturePlaceholder(detail: cardWords(load), trailing: AnyView(cardEnd(load)))
+                    PicturePlaceholder(detail: cardWords(load), trailing: AnyView(cardEnd(load)),
+                                       symbol: load == .failed ? "photo.badge.exclamationmark" : "photo")
                 }
                 if hover && load == nil { SeamStyle.Win.fill2 }
                 if image != nil && (load == .loading || load == .failed) {
@@ -74,7 +75,7 @@ extension PictureTile {
     fileprivate func cardWords(_ load: PictureLoad?) -> String {
         switch load {
         case .loading?: "Getting it from \(phone)"
-        case .failed?: "Not loaded"
+        case .failed?: "Couldn't get it"
         default: "Load from \(phone)"
         }
     }
@@ -82,22 +83,34 @@ extension PictureTile {
     @ViewBuilder fileprivate func cardEnd(_ load: PictureLoad?) -> some View {
         switch load {
         case .loading?: ProgressView().controlSize(.small)
-        case .failed?: Button("Try again") { open(picture.id) }.buttonStyle(.borderedProminent).controlSize(.small)
+        case .failed?: TryAgain { open(picture.id) }
         default: Image(systemName: "arrow.down.circle").font(.system(size: 17)).foregroundStyle(SeamStyle.Win.fg2)
         }
+    }
+}
+
+/// The one action on a picture that couldn't come: teal words, not a button inside a button.
+private struct TryAgain: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button("Try again", action: action).buttonStyle(.borderless)
+            .font(.callout.weight(.semibold)).foregroundStyle(SeamStyle.tealInk)
     }
 }
 
 /// A picture with nothing to show, as a short card: one with no preview (its words and `trailing`
 /// say what a click does, or how loading it went), or a chat app's photo that stays on the phone.
 struct PicturePlaceholder: View {
-    static let size = CGSize(width: 240, height: 64)
+    static let size = CGSize(width: 240, height: 56)
     var detail: String?
     var trailing: AnyView?
+    var symbol = "photo"
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "photo").font(.system(size: 24, weight: .light)).foregroundStyle(SeamStyle.Win.fg2)
+            Image(systemName: symbol).font(.system(size: 22, weight: .light)).foregroundStyle(SeamStyle.Win.fg2)
+                .frame(width: 28).contentTransition(.symbolEffect(.replace))
             VStack(alignment: .leading, spacing: 1) {
                 Text("Photo").font(.body.weight(.medium)).foregroundStyle(SeamStyle.Win.fg)
                 if let detail {
@@ -137,14 +150,14 @@ private struct PictureState: View {
             if failed {
                 // The loading capsule's slot and shape, its words swapped (shorter on a narrow picture)
                 ViewThatFits(in: .horizontal) {
-                    line("Couldn't get the full picture")
+                    line("Couldn't get it from \(phone)")
                     line("Couldn't get it")
                 }
             } else {
                 // The words Linux uses, naming the phone where there's room
                 ViewThatFits(in: .horizontal) {
-                    getting("Getting the full picture from \(phone)")
-                    getting("Getting the full picture")
+                    getting("Getting it from \(phone)")
+                    getting("Getting it")
                 }
             }
         }
@@ -165,9 +178,9 @@ private struct PictureState: View {
         HStack(spacing: 6) {
             Image(systemName: "photo.badge.exclamationmark").foregroundStyle(SeamStyle.Win.fg2)
             Text(words).lineLimit(1).fixedSize()
-            Button("Try again", action: retry).buttonStyle(.borderedProminent).controlSize(.small)
+            TryAgain(action: retry)
         }
-        .padding(.leading, 10).padding(.trailing, 6).padding(.vertical, 6)
+        .padding(.horizontal, 12).padding(.vertical, 6)
         .floatingSurface()
     }
 }
@@ -217,12 +230,12 @@ struct PictureViewer: View {
         .onExitCommand(perform: close)
     }
 
-    /// As big as fits in 760 × 560, by its pixels (a file's own dpi can make it look tiny), never past
+    /// As big as fits in 760 × 520, by its pixels (a file's own dpi can make it look tiny), never past
     /// a point per pixel, and never narrower than the footer needs.
     static func fit(_ image: NSImage) -> CGSize {
         let rep = image.representations.first
         let w = CGFloat(max(rep?.pixelsWide ?? 0, 1)), h = CGFloat(max(rep?.pixelsHigh ?? 0, 1))
-        let scale = min(760 / w, 560 / h, 1)
+        let scale = min(760 / w, 520 / h, 1)
         return CGSize(width: max(w * scale, 360), height: h * scale)
     }
 }

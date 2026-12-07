@@ -127,7 +127,7 @@ import UniformTypeIdentifiers
 
     @Test func everyPictureIs240WideWithItsShapeWithinReason() {
         #expect(MessageLooks.pictureSize(width: 4000, height: 3000) == CGSize(width: 240, height: 180))
-        #expect(MessageLooks.pictureSize(width: 1080, height: 1920) == CGSize(width: 240, height: 320))
+        #expect(MessageLooks.pictureSize(width: 1080, height: 1920) == CGSize(width: 240, height: 280))
         #expect(MessageLooks.pictureSize(width: 5000, height: 100) == CGSize(width: 240, height: 120))
         #expect(MessageLooks.pictureSize(width: 0, height: 0) == CGSize(width: 240, height: 180))
     }

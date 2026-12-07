@@ -66,7 +66,7 @@ struct Composer: View {
                         if let attachment {
                             AttachmentChip(attachment: attachment) { self.attachment = nil }
                                 .fixedSize(horizontal: true, vertical: false)
-                                .padding(.top, 5)
+                                .padding(.top, 1)
                                 .transition(.unfold(reduce))
                         }
                         TextField(ready ? placeholder : "Add one number above first", text: $text, axis: .vertical)

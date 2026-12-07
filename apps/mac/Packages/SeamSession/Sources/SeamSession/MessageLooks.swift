@@ -98,7 +98,7 @@ public enum MessageLooks {
     public static func pictureSize(width: UInt32, height: UInt32, side: Double = 240) -> CGSize {
         // One width for every picture; the height follows its shape, within reason (the rest is cropped)
         guard width > 0, height > 0 else { return CGSize(width: side, height: side * 0.75) }
-        return CGSize(width: side, height: min(max((side * Double(height) / Double(width)).rounded(), side / 2), side * 4 / 3))
+        return CGSize(width: side, height: min(max((side * Double(height) / Double(width)).rounded(), side / 2), side * 7 / 6))
     }
 
     /// The row's preview: "You: …" for yours, "Priya: …" in a group, else just the text.

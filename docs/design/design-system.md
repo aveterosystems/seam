@@ -163,6 +163,7 @@ Each meaning has one row, and every app uses that row's icon. A new meaning gets
 | Update Seam on the phone | `arrow.down.app` | Material `system_update` | `software-update-available-symbolic` |
 | A picture (in a conversation, a placeholder with no preview, a chat app's photo) | `photo` | Material `image` | `image-x-generic-symbolic` |
 | Add a picture (the composer) | `photo.badge.plus` | Material `add_photo_alternate` | `mail-attachment-symbolic`: Adwaita's `insert-image-symbolic` reads as a screen at 16 px, and `image-x-generic-symbolic` is already a picture itself |
+| Load a picture from the phone (a card with no preview) | `arrow.down.circle` | Material `download_for_offline` | `folder-download-symbolic` |
 | A picture that couldn't come | `photo.badge.exclamationmark` | Material `broken_image` | `image-missing-symbolic` |
 | Save (a copy chosen where to keep) | `square.and.arrow.down` | Material `download` | `document-save-as-symbolic` |
 | Copy | `doc.on.doc` | Material `content_copy` | `edit-copy-symbolic` |
