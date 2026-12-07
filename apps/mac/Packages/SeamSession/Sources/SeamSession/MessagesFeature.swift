@@ -55,6 +55,8 @@ public final class MessagesFeature {
     /// The whole pictures that are ready, copied from the core only when its version moves.
     public internal(set) var full: [String: FullPicture] = [:]
     @ObservationIgnored private var picturesVersion: UInt64 = 0
+    /** Pictures decoded for showing, by picture id: this phone's only (another can use the same ids), emptied on reset. */
+    @ObservationIgnored public let images = NSCache<NSString, AnyObject>()
     @ObservationIgnored public var computer: Computer?
     /// The conversation open when Messages went out of sight, opened again when it's back.
     @ObservationIgnored private var hiddenOpen: String?
@@ -133,6 +135,7 @@ public final class MessagesFeature {
             if !pictures.isEmpty { pictures = [:] }
             if !full.isEmpty { full = [:] }
             picturesVersion = 0
+            images.removeAllObjects()
             return
         }
         let source = view.source.flatMap { try? Seam_V1_MessageSource(serializedBytes: $0) }

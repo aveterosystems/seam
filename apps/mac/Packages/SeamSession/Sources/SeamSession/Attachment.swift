@@ -14,3 +14,29 @@ public enum Attachment: Equatable, Sendable {
         return nil
     }
 }
+
+/// The composer's picture as the user last chose it. One still being made is taken only if nothing
+/// was chosen, replaced or removed since: two picked in a row never swap.
+public struct AttachmentSlot: Equatable, Sendable {
+    public private(set) var attachment: Attachment?
+    private var turn = 0
+
+    public init() {}
+
+    /// A new picture is being made: its turn, which [made] needs.
+    public mutating func preparing() -> Int {
+        turn += 1
+        attachment = .preparing
+        return turn
+    }
+
+    public mutating func made(_ a: Attachment, turn: Int) {
+        if turn == self.turn { attachment = a }
+    }
+
+    /// Chosen outright, or removed (nil): anything still being made stays gone.
+    public mutating func set(_ a: Attachment?) {
+        turn += 1
+        attachment = a
+    }
+}

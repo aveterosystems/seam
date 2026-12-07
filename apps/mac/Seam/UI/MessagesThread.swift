@@ -90,6 +90,10 @@ struct ThreadView: View {
                 PictureViewer(full: full, title: v.title) { viewing = nil }
             }
         }
+        // Its picture gone from here (the phone forgotten): the viewer closes, and a click asks again
+        .onChange(of: viewing != nil && viewing.flatMap { messages.full[$0.id] } == nil) { _, gone in
+            if gone { viewing = nil }
+        }
     }
 
     /// The latest message with a picture being fetched, or that couldn't be.
@@ -101,6 +105,8 @@ struct ThreadView: View {
     /// A picture clicked: shown at once when it's here whole, else asked of the phone.
     private func open(_ id: String) {
         let messages = controller.messages
+        // The last click wins: one asked for before never opens over it
+        wanted = nil
         if messages.full[id] != nil { return viewing = Viewing(id: id, title: title(of: id)) }
         guard let m = controller.messages.bubbles.first(where: { $0.message.pictures.contains { $0.id == id } })?.message else { return }
         wanted = id

@@ -51,6 +51,45 @@ import UniformTypeIdentifiers
         #expect(p.width < 1600) // quality alone wasn't enough for noise
     }
 
+    @Test func noLocationOrCameraDetailsTravel() throws {
+        let image = try #require(CGImageSourceCreateWithData(Self.picture(800, 600, type: .jpeg) as CFData, nil)
+            .flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) })
+        let out = NSMutableData()
+        let dest = try #require(CGImageDestinationCreateWithData(out, UTType.jpeg.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(dest, image, [
+            kCGImagePropertyGPSDictionary: [kCGImagePropertyGPSLatitude: 51.5, kCGImagePropertyGPSLatitudeRef: "N"],
+            kCGImagePropertyExifDictionary: [kCGImagePropertyExifLensModel: "Test lens"],
+            kCGImagePropertyTIFFDictionary: [kCGImagePropertyTIFFModel: "Test camera"],
+        ] as CFDictionary)
+        #expect(CGImageDestinationFinalize(dest))
+        let source = try #require(CGImageSourceCreateWithData(out, nil))
+        let before = try #require(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])
+        #expect(before[kCGImagePropertyGPSDictionary] != nil) // the made-up photo does carry them
+
+        let p = try #require(PicturePrep.prepare(out as Data))
+        let props = try #require(CGImageSourceCreateWithData(p.data as CFData, nil).flatMap { CGImageSourceCopyPropertiesAtIndex($0, 0, nil) } as? [CFString: Any])
+        #expect(props[kCGImagePropertyGPSDictionary] == nil)
+        #expect((props[kCGImagePropertyExifDictionary] as? [CFString: Any])?[kCGImagePropertyExifLensModel] == nil)
+        #expect((props[kCGImagePropertyTIFFDictionary] as? [CFString: Any])?[kCGImagePropertyTIFFModel] == nil)
+    }
+
+    @Test func aPictureStillBeingMadeIsTakenOnlyIfNothingWasChosenSince() {
+        let a = PreparedPicture(data: Data([1]), mime: "image/jpeg", width: 1, height: 1)
+        let b = PreparedPicture(data: Data([2]), mime: "image/jpeg", width: 1, height: 1)
+        var slot = AttachmentSlot()
+        let first = slot.preparing()
+        let second = slot.preparing()
+        slot.made(.ready(a), turn: first) // the first finishes first: not taken
+        #expect(slot.attachment == .preparing)
+        slot.made(.ready(b), turn: second)
+        #expect(slot.attachment == .ready(b))
+        // Removed while being made: it stays gone
+        let third = slot.preparing()
+        slot.set(nil)
+        slot.made(.ready(a), turn: third)
+        #expect(slot.attachment == nil)
+    }
+
     @Test func whatIsntAPictureOrCantFitIsRefused() {
         #expect(PicturePrep.prepare(Data("not a picture".utf8)) == nil)
         #expect(PicturePrep.prepare(Data()) == nil)

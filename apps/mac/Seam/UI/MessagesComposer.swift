@@ -21,7 +21,10 @@ struct Composer: View {
     /// False when it couldn't go yet (no number): the text and picture stay.
     let send: (String, PreparedPicture?) -> Bool
     @State private var text = ""
-    @State private var attachment: Attachment?
+    @State private var slot = AttachmentSlot()
+    private var attachment: Attachment? { slot.attachment }
+    /// ⌘V may attach: read by the key monitor, which outlives this view's values
+    @State private var pasteAttaches = false
     @State private var dropping = false
     @State private var pasteMonitor: Any?
     @FocusState private var focused: Bool
@@ -64,7 +67,7 @@ struct Composer: View {
                     // The picture waiting to go sits in the field, above the words, as Messages has it
                     VStack(alignment: .leading, spacing: 6) {
                         if let attachment {
-                            AttachmentChip(attachment: attachment) { self.attachment = nil }
+                            AttachmentChip(attachment: attachment) { slot.set(nil) }
                                 .fixedSize(horizontal: true, vertical: false)
                                 .padding(.top, 1)
                                 .transition(.unfold(reduce))
@@ -126,12 +129,13 @@ struct Composer: View {
         }
         .animation(Motion.fade, value: dropping)
         .animation(Motion.spatial(reduce), value: attachment == nil)
-        .onChange(of: attachable) { _, can in if !can { attachment = nil } }
+        .onChange(of: attachable) { _, can in if !can { slot.set(nil) } }
+        .onChange(of: attachable && reason == nil, initial: true) { _, can in pasteAttaches = can }
         .onAppear {
             watchPaste()
             #if DEBUG
             if thread != nil, ProcessInfo.processInfo.environment["SEAM_DEMO_MESSAGES"] == "attach" {
-                attachment = DemoPictures.attachment().map(Attachment.ready)
+                slot.set(DemoPictures.attachment().map(Attachment.ready))
                 text = "This one's for the fridge"
             }
             #endif
@@ -165,11 +169,11 @@ struct Composer: View {
     }
 
     private func attach(_ data: Data) {
-        attachment = .preparing
+        let turn = slot.preparing()
         Task {
             let made = await PictureImages.prepare(data)
             // Removed or replaced while it was being made: that one stays gone
-            if attachment == .preparing { attachment = made }
+            slot.made(made, turn: turn)
         }
     }
 
@@ -192,7 +196,7 @@ struct Composer: View {
     private func watchPaste() {
         guard pasteMonitor == nil else { return }
         pasteMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            guard focused, attachable, reason == nil, event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+            guard focused, pasteAttaches, event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
                   event.charactersIgnoringModifiers == "v" else { return event }
             let pb = NSPasteboard.general
             guard pb.string(forType: .string) == nil, let data = PictureImages.data(from: pb) else { return event }
@@ -219,7 +223,7 @@ struct Composer: View {
         guard sendable, reason == nil else { return }
         if send(trimmed, attachment?.picture) {
             text = ""
-            attachment = nil
+            slot.set(nil)
         }
     }
 }

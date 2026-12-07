@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import Foundation
 import SeamCore
 import SeamProtocol
 @testable import SeamSession
@@ -33,6 +34,14 @@ import Testing
         f.threads = ["a"].map { id in ThreadRow(thread: .with { $0.id = id }, last: nil, unread: 0, local: nil) }
         f.paneShown()
         #expect(f.open == nil)
+    }
+
+    @Test func aResetForgetsTheLastPhonesDecodedPictures() {
+        // Another phone can use the same picture ids ("mp7"): none of the last one's may show for it
+        let f = MessagesFeature()
+        f.images.setObject(NSObject(), forKey: "mp7/preview")
+        f.show(nil, capabilities: [])
+        #expect(f.images.object(forKey: "mp7/preview") == nil)
     }
 
     @Test func leavingMessagesClosesTheConversationEvenWhenNoneLooksOpenYet() {
