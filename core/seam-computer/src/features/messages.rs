@@ -404,8 +404,8 @@ impl Messages {
     }
 
     /// An ask for a whole picture had its time.
-    pub fn picture_overdue(&mut self, picture_id: &str) {
-        self.pictures.overdue(picture_id);
+    pub fn picture_overdue(&mut self, picture_id: &str, ask: u64) {
+        self.pictures.overdue(picture_id, ask);
     }
 
     /// A whole picture: from the phone, or written here (by its client id).

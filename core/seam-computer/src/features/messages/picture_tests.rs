@@ -205,8 +205,11 @@ fn an_ask_that_isnt_answered_in_five_minutes_fails_and_can_be_asked_again() {
     open(&mut m, &mut host, "p1");
     let (delay, due) = lock(&host.timers).last().cloned().unwrap();
     assert_eq!(delay, Duration::from_secs(300));
-    assert_eq!(due, Due::PictureOverdue("p1".into()));
-    m.picture_overdue("p1");
+    let Due::PictureOverdue(id, ask) = due else {
+        panic!("overdue");
+    };
+    assert_eq!(id, "p1");
+    m.picture_overdue("p1", ask);
     assert_eq!(state(&m, "p1"), Some(PictureState::Failed));
     open(&mut m, &mut host, "p1");
     assert_eq!(asked(&host).len(), 2);
@@ -215,6 +218,37 @@ fn an_ask_that_isnt_answered_in_five_minutes_fails_and_can_be_asked_again() {
     host.now += 300_000;
     open(&mut m, &mut host, "p1");
     assert_eq!(asked(&host).len(), 3);
+}
+
+#[test]
+fn an_old_asks_timer_fired_as_the_picture_is_asked_again_doesnt_fail_the_new_ask() {
+    // The first ask's timer is already queued when the picture is opened again past its time
+    let mut host = FakeHost::default();
+    let mut m = with_a_picture(&mut host);
+    open(&mut m, &mut host, "p1");
+    let (_, first) = lock(&host.timers).last().cloned().unwrap();
+    host.now += 300_000;
+    open(&mut m, &mut host, "p1");
+    assert_eq!(asked(&host).len(), 2);
+    let Due::PictureOverdue(id, old) = first else {
+        panic!("overdue");
+    };
+    m.picture_overdue(&id, old);
+    assert_eq!(state(&m, "p1"), Some(PictureState::Loading));
+    let pieces = split("p1", "image/jpeg", &jpeg(400_000)).unwrap();
+    answer(&mut m, &mut host, pieces);
+    assert_eq!(state(&m, "p1"), Some(PictureState::Ready));
+
+    // A reconnection asks again too: the ask before it can't fail it either
+    let mut m = with_a_picture(&mut host);
+    open(&mut m, &mut host, "p1");
+    let (_, before) = lock(&host.timers).last().cloned().unwrap();
+    m.connected(&mut host);
+    let Due::PictureOverdue(id, old) = before else {
+        panic!("overdue");
+    };
+    m.picture_overdue(&id, old);
+    assert_eq!(state(&m, "p1"), Some(PictureState::Loading));
 }
 
 #[test]

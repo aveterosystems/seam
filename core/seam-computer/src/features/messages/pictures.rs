@@ -60,6 +60,8 @@ struct Request {
     message_id: String,
     at: i64,
     timer: Option<TimerToken>,
+    /// This ask of it: its timer names it, so only its own timer fails it.
+    ask: u64,
 }
 
 struct Cached {
@@ -133,6 +135,7 @@ impl Pictures {
             message_id: message_id.to_owned(),
             at: host.now_ms(),
             timer: None,
+            ask: 0,
         };
         self.requests.insert(picture_id.to_owned(), r);
         self.ask(picture_id, host);
@@ -181,9 +184,10 @@ impl Pictures {
         }
     }
 
-    /// An ask had its time and the picture didn't all come.
-    pub(super) fn overdue(&mut self, picture_id: &str) {
-        if self.requests.contains_key(picture_id) {
+    /// An ask had its time and the picture didn't all come. A timer from an earlier ask of the
+    /// same picture, fired as it was asked again, changes nothing.
+    pub(super) fn overdue(&mut self, picture_id: &str, ask: u64) {
+        if self.requests.get(picture_id).is_some_and(|r| r.ask == ask) {
             self.drop_request(picture_id);
             self.fail(picture_id);
         }
@@ -277,9 +281,11 @@ impl Pictures {
             message_id: r.message_id.clone(),
             picture_id: id.to_owned(),
         })));
+        // Never reused, across resets too, so no old timer matches a new ask
+        r.ask = next_version();
         r.timer = Some(host.after(
             Duration::from_secs(REQUEST_WAIT_S.into()),
-            Due::PictureOverdue(id.to_owned()),
+            Due::PictureOverdue(id.to_owned(), r.ask),
         ));
     }
 
