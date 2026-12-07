@@ -34,20 +34,117 @@ data class StoredThread(val id: Long, val addresses: List<String>, val messages:
 /** A text sent from the computer that the store may not show yet. */
 data class SentText(
     val clientId: String,
+    /** Below zero while it has no conversation in the store yet: a number of its own, never a store id. */
     val threadId: Long,
     val address: String,
     val text: String,
     val at: Long,
     val status: SendStatus,
     /** Its picture once it arrived whole, shown until the store's copy is there; its id is the client id. */
-    val picture: MessagePicture? = null,    /** Sent with a picture, so as an MMS: the store's copy is an MMS, never an SMS. */
+    val picture: MessagePicture? = null,
+    /** Sent with a picture, so as an MMS: the store's copy is an MMS, never an SMS. */
     val mms: Boolean = false,
+)
+
+/** An outgoing text in the store, as found to place a text sent before it had a conversation. */
+data class StoredCopy(
+    /** "s<id>" for an SMS, "m<id>" for an MMS. */
+    val id: String,
+    val address: String,
+    val body: String,
+    val at: Long,
+    val threadId: Long,
 )
 
 /** Builds the protocol's threads from what the phone has: plain values in, so it's testable without Android. */
 object Threads {
     /** A sent text is matched to the store's copy within this much of when it was sent. */
     private const val MATCH_MS = 60_000L
+
+    /** How long a text sent with no conversation is looked for in the store; after that it keeps its status. */
+    const val PLACE_MS = 5 * 60_000L
+
+    /** The store's date can be a little before the send's: an MMS's is whole seconds. */
+    private const val SLACK_MS = 1_000L
+
+    /**
+     * Where a text from the computer goes: its conversation, and the one number it goes to (null: it
+     * can't go, as a group or with no number, so it's Failed). [thread] is the conversation it was
+     * written in, null for a new one to [addresses]. A new one's conversation is [find]'s, or, with
+     * none, [unplaced]'s number below zero until the store has it: it still goes, never dropped.
+     * One written where such a text has since been placed goes, by [moved], to its conversation and number.
+     */
+    fun destination(
+        thread: Long?,
+        addresses: List<String>,
+        inStore: (Long) -> List<String>,
+        sent: Collection<SentText>,
+        find: (String) -> Long?,
+        moved: Map<Long, Pair<Long, String>> = emptyMap(),
+        unplaced: () -> Long,
+    ): Pair<Long, String?> {
+        if (thread != null && thread < 0) moved[thread]?.let { return it }
+        val address = when {
+            thread == null -> addresses.singleOrNull()
+            // Written where an earlier text with no conversation failed: to that text's number
+            thread < 0 -> sent.firstOrNull { it.threadId == thread }?.address?.takeIf { it.isNotEmpty() }
+            else -> inStore(thread).singleOrNull()
+        }
+        return (thread?.takeIf { it > 0 } ?: address?.let(find) ?: thread ?: unplaced()) to address
+    }
+
+    /**
+     * The one-to-one conversation already held with [address], newest first in [conversations]
+     * (id and numbers): found here, as some phones refuse Telephony.Threads.getOrCreateThreadId.
+     */
+    fun threadFor(address: String, conversations: List<Pair<Long, List<String>>>, e164: (String) -> String? = NO_REGION): Long? =
+        conversations.firstOrNull { (_, to) -> to.size == 1 && sameAddress(to[0], address, e164) }?.first
+
+    /**
+     * [placed], reading the store's recent outgoing copies only when there's a text to place and Seam
+     * isn't paused: a pause reads nothing, and the first look after it places them.
+     */
+    fun place(
+        paused: () -> Boolean,
+        sent: List<SentText>,
+        now: Long,
+        e164: (String) -> String? = NO_REGION,
+        copiesSince: (Long) -> List<StoredCopy>,
+    ): Map<String, Long> {
+        val waiting = sent.filter { it.threadId < 0 }
+        if (waiting.isEmpty() || paused()) return emptyMap()
+        return placed(waiting, copiesSince(maxOf(waiting.minOf { it.at }, now - PLACE_MS) - 1_000), now, e164)
+    }
+
+    /**
+     * Whether a conversation with no store id yet ([thread] below zero) goes to the computer. Until
+     * [place] can move its texts to their real one, it's held back, so the computer never shows a
+     * text in both; it goes once it never will be moved: one failed, the store isn't shared (nothing
+     * is placed), or one is past [PLACE_MS]. Then it shows each text's live status, Sent and Delivered too.
+     */
+    fun shows(thread: Long, sent: Collection<SentText>, now: Long, smsShared: Boolean): Boolean {
+        if (thread > 0) return true
+        val texts = sent.filter { it.threadId == thread }
+        return texts.isNotEmpty() && (!smsShared || texts.any { it.status == SendStatus.SEND_STATUS_FAILED || now - it.at > PLACE_MS })
+    }
+
+    /** The conversations with no store id yet that a full sync includes, by id: those [shows] sends. */
+    fun unplaced(sent: Collection<SentText>, now: Long, smsShared: Boolean): Map<Long, List<SentText>> =
+        sent.filter { it.threadId < 0 }.groupBy { it.threadId }.filterKeys { shows(it, sent, now, smsShared) }
+
+    /**
+     * Texts sent with no conversation yet (a [SentText.threadId] below zero) that are now in the store,
+     * by client id, with their conversation: the store's outgoing copy to the same number, with the
+     * same words and kind, from the send's time on. One not found within [PLACE_MS] isn't looked for.
+     */
+    fun placed(sent: Collection<SentText>, copies: List<StoredCopy>, now: Long, e164: (String) -> String? = NO_REGION): Map<String, Long> =
+        sent.filter { it.threadId < 0 && it.status != SendStatus.SEND_STATUS_FAILED && now - it.at <= PLACE_MS }
+            .mapNotNull { s ->
+                copies.filter { c ->
+                    c.id.startsWith(if (s.mms) "m" else "s") && c.body == s.text && c.at >= s.at - SLACK_MS &&
+                        c.at - s.at <= MATCH_MS && sameAddress(c.address, s.address, e164)
+                }.minByOrNull { it.at }?.let { s.clientId to it.threadId }
+            }.toMap()
 
     /**
      * An SMS conversation as the computer sees it. [names] gives a contact's name for a number (null
@@ -144,8 +241,8 @@ object Threads {
      * or by the contact's name ([names]). Without contacts ([canName] false) a name can't be checked,
      * so text and time alone decide, as they must.
      */
-    fun sameParty(address: String, shown: String, canName: Boolean, names: (String) -> String?): Boolean = when {
-        shown.count(Char::isDigit) >= MIN_NUMBER_DIGITS -> sameNumber(address, shown)
+    fun sameParty(address: String, shown: String, canName: Boolean, names: (String) -> String?, e164: (String) -> String? = NO_REGION): Boolean = when {
+        shown.count(Char::isDigit) >= MIN_NUMBER_DIGITS -> sameNumber(address, shown, e164)
         // A short code ("12345"), which no contact names: only the same digits are it
         shown.any(Char::isDigit) && shown.all { it.isDigit() || it in " +-()" } -> address.filter(Char::isDigit) == shown.filter(Char::isDigit)
         !canName -> true
@@ -210,12 +307,45 @@ object Threads {
         else -> "File"
     }
 
-    /** The last digits of two numbers agree: "+44 7700 900123" and "07700900123" are one person. */
-    fun sameNumber(a: String, b: String): Boolean {
+    /** A failure as logged: what failed and the exception's kind, never its message (it can hold a number or words). */
+    fun failure(what: String, e: Throwable): String = "$what failed: ${e.javaClass.simpleName}"
+
+    /** One party: the same number, or a short code's or name's exact same digits or letters. */
+    fun sameAddress(a: String, b: String, e164: (String) -> String? = NO_REGION): Boolean {
+        val x = a.filter(Char::isDigit)
+        val y = b.filter(Char::isDigit)
+        if (x.length >= MIN_NUMBER_DIGITS && y.length >= MIN_NUMBER_DIGITS) return sameNumber(a, b, e164)
+        return x == y && (x.isNotEmpty() || a.trim().equals(b.trim(), ignoreCase = true))
+    }
+
+    /** No region known: a national number can't be put in international form. */
+    val NO_REGION: (String) -> String? = { null }
+
+    /**
+     * One person's number, written either way. An international number ("+…" or "00…") is compared
+     * whole. A national one is put in international form by [e164], from the phone's own country
+     * (null when it can't tell), so "07700900123" is "+447700900123" on a UK phone. Without that, a
+     * national number only matches the same national number: "2665 4321" could be Hong Kong's
+     * "+852 2665 4321", never just any number that ends in those digits.
+     */
+    fun sameNumber(a: String, b: String, e164: (String) -> String? = NO_REGION): Boolean {
         val x = a.filter(Char::isDigit)
         val y = b.filter(Char::isDigit)
         if (x.isEmpty() || y.isEmpty()) return a.equals(b, ignoreCase = true)
-        val n = minOf(x.length, y.length, 9)
-        return x.takeLast(n) == y.takeLast(n)
+        val (xi, xn) = international(a, x)
+        val (yi, yn) = international(b, y)
+        // Both international, or the same national digits: compared whole. Two national ones written
+        // differently ("1 202 555 0123", "(202) 555-0123") are compared as from the phone's country
+        if (xi == yi && (xi || xn == yn)) return xn == yn
+        val full = (if (xi) "+$xn" else null) ?: e164(a)?.let { "+" + it.filter(Char::isDigit) }
+        val other = (if (yi) "+$yn" else null) ?: e164(b)?.let { "+" + it.filter(Char::isDigit) }
+        return full != null && full == other
+    }
+
+    /** Whether it's written with its country code ("+…" or "00…"), and its digits without any prefix. */
+    private fun international(raw: String, digits: String): Pair<Boolean, String> = when {
+        raw.trim().startsWith("+") -> true to digits
+        digits.startsWith("00") -> true to digits.drop(2)
+        else -> false to digits.trimStart('0')
     }
 }

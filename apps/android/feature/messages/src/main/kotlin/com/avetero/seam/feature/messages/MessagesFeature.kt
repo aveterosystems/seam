@@ -15,8 +15,11 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Telephony
 import android.service.notification.StatusBarNotification
+import android.telephony.PhoneNumberUtils
 import android.telephony.SmsManager
 import android.telephony.SmsMessage
+import android.telephony.TelephonyManager
+import android.util.Log
 import com.avetero.seam.crypto.PictureOutcome
 import com.avetero.seam.crypto.messageLimits
 import com.avetero.seam.crypto.messageSyncPages
@@ -32,6 +35,7 @@ import com.avetero.seam.protocol.v1.Payload
 import com.avetero.seam.protocol.v1.SendStatus
 import com.avetero.seam.session.Feature
 import com.avetero.seam.session.SessionApi
+import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -83,7 +87,12 @@ class MessagesFeature(
     /** Read marks: an SMS thread's on disk, a chat's (its id can hold a name) in memory only. */
     private val reads = ReadMarks({ prefs.getLong(READ + it, 0) }, { id, at -> prefs.edit().putLong(READ + id, at).apply() })
     private val partsDone = HashMap<String, Int>()
+    // Also the temporary thread ids: one may repeat after a restart, which is fine as the full sync on reconnect replaces the computer's threads
     private val requestCodes = AtomicInteger((System.currentTimeMillis() and 0xFFFFFF).toInt())
+    /** A text's temporary thread id → the conversation and number [place] moved it to, so a follow-up written there follows. */
+    private val moved = object : LinkedHashMap<Long, Pair<Long, String>>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, Pair<Long, String>>) = size > MAX_SENT
+    }
     private val names = HashMap<String, String?>()
     /** Each SMS conversation's newest date, count and read state, as last sent; null until read from [prefs]. */
     private var signatures: Map<Long, String>? = null
@@ -120,6 +129,7 @@ class MessagesFeature(
             chats.clear()
             pictures.clear()
             sent.clear()
+            moved.clear()
             replies.clear()
             reads.clear()
             names.clear()
@@ -164,7 +174,7 @@ class MessagesFeature(
             val smsApp = source().sms && event.appId == Telephony.Sms.getDefaultSmsPackage(app)
             val canName = granted(Manifest.permission.READ_CONTACTS)
             val ids = chats.add(event) { m ->
-                smsApp && store.partiesOf(m.text, m.at, m.outgoing).any { Threads.sameParty(it, if (m.outgoing) event.title else m.from, canName, ::name) }
+                smsApp && store.partiesOf(m.text, m.at, m.outgoing).any { Threads.sameParty(it, if (m.outgoing) event.title else m.from, canName, ::name, ::e164) }
             }
             // Its own, and any that can no longer reply through this notification
             changed(ids.mapNotNull { chats.thread(it, readThrough(it), notifications::sharesChats) })
@@ -206,12 +216,18 @@ class MessagesFeature(
         // storeChanged finds, never neither
         if (source.sms) keep(store.signatures(limits.threadsPerSync.toInt()))
         val (stored, more) = if (source.sms) store.threads(limits.threadsPerSync.toInt(), limits.messagesPerPage.toInt()) else emptyList<StoredThread>() to false
-        push(Threads.full(stored.map(::smsThread), chats.threads(::readThrough, notifications::sharesChats), more, source))
+        // Texts sent with no conversation yet keep theirs, so a Not sent among them isn't lost; only
+        // those resend shows, never one place may still move (it would show in both)
+        val unplaced = Threads.unplaced(sent.values, System.currentTimeMillis(), source.sms)
+            .map { (id, texts) -> smsThread(StoredThread(id, texts.map { it.address }.distinct(), emptyList(), false)) }
+        push(Threads.full(stored.map(::smsThread) + unplaced, chats.threads(::readThrough, notifications::sharesChats), more, source))
     }
 
     /** The SMS store changed: what's new goes to the computer as a change. */
     private fun storeChanged() {
-        if (!source().sms || !prefs.getBoolean(ASKED, false)) return
+        if (!source().sms) return
+        place()
+        if (!prefs.getBoolean(ASKED, false)) return
         smsChanges.look()
     }
 
@@ -253,10 +269,9 @@ class MessagesFeature(
         // A notification's reply takes words only: a picture can't go that way
         if (s.threadId.startsWith("app:")) return replies.send(s.threadId, s.clientId, text, picture = s.hasPicture())
         val source = source()
-        val existing = Threads.smsId(s.threadId)
-        val thread = existing ?: s.addressesList.singleOrNull()?.let { runCatching { Telephony.Threads.getOrCreateThreadId(app, it) }.getOrNull() }
-            ?: return // a group, or nowhere to put it: the computer says Not sent when its hour is up
-        val address = (if (existing != null) store.addresses(thread) else s.addressesList).singleOrNull()
+        val (thread, address) = Threads.destination(Threads.smsId(s.threadId), s.addressesList, store::addresses, sent.values, ::threadFor, moved) {
+            -requestCodes.incrementAndGet().toLong()
+        }
         val ok = source.canSendSms && address != null && (text.isNotEmpty() || s.hasPicture()) && text.codePointCount(0, text.length) <= limits.maxText.toInt()
         sent[s.clientId] = SentText(s.clientId, thread, address.orEmpty(), text, System.currentTimeMillis(),
             if (ok) SendStatus.SEND_STATUS_SENDING else SendStatus.SEND_STATUS_FAILED, mms = s.hasPicture())
@@ -283,8 +298,40 @@ class MessagesFeature(
                 // Still only ever Seam's own receiver: the package is set and fill-in can't change it
                 intents(ACTION_DELIVERED, PendingIntent.FLAG_MUTABLE),
             )
-        }.onFailure { setStatus(s.clientId, SendStatus.SEND_STATUS_FAILED) }
-        resend(thread)
+        }.onFailure { logFailure("send", it); setStatus(s.clientId, SendStatus.SEND_STATUS_FAILED) }
+        resend(thread, s.addressesList)
+    }
+
+    /**
+     * A new conversation's thread: one already held with the number, else Android's. Some phones
+     * refuse getOrCreateThreadId to an app that isn't the default SMS app; the text then goes with
+     * none, and [place] finds where the store put it.
+     */
+    private fun threadFor(address: String): Long? =
+        (if (source().sms) store.threadWith(address, ::e164) else null)
+            ?: runCatching { Telephony.Threads.getOrCreateThreadId(app, address) }.onFailure { logFailure("thread", it) }.getOrNull()?.takeIf { it > 0 }
+
+    /** Texts sent with no conversation that the store now has go to the computer in theirs. */
+    private fun place() {
+        val now = System.currentTimeMillis()
+        val placed = Threads.place(session::pausedNow, sent.values.toList(), now, ::e164) { since -> store.sentSince(since) }
+        for ((id, thread) in placed) sent[id]?.let { moved[it.threadId] = thread to it.address; sent[id] = it.copy(threadId = thread) }
+        for (thread in placed.values.distinct()) resend(thread)
+    }
+
+    /**
+     * A number in international form, a national one read as from this phone's country (its SIM's,
+     * else its network's): null when the country isn't known or the number isn't one.
+     */
+    private fun e164(number: String): String? {
+        val tm = app.getSystemService(TelephonyManager::class.java)
+        val country = listOfNotNull(tm?.simCountryIso, tm?.networkCountryIso).firstOrNull { it.isNotBlank() } ?: return null
+        return runCatching { PhoneNumberUtils.formatNumberToE164(number, country.uppercase(Locale.ROOT)) }.getOrNull()
+    }
+
+    /** The exception's kind only: never a number or a word of the text. */
+    private fun logFailure(what: String, e: Throwable) {
+        Log.w(TAG, Threads.failure(what, e))
     }
 
     /** The last piece of a picture the computer is sending came: it goes now. */
@@ -300,7 +347,9 @@ class MessagesFeature(
                 .putExtra(CLIENT_ID, id).putExtra(PDU, pdu)
             PendingIntent.getBroadcast(app, requestCodes.incrementAndGet(), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_ONE_SHOT)
         }
-        sent[id]?.let { sent[id] = it.copy(picture = picture) }
+        // Its time is when it went, not when the computer asked: a picture can take minutes to arrive,
+        // and the store's copy is matched to this time
+        sent[id]?.let { sent[id] = it.copy(picture = picture, at = System.currentTimeMillis()) }
         if (!ok) setStatus(id, SendStatus.SEND_STATUS_FAILED) else sent[id]?.let { resend(it.threadId) }
     }
 
@@ -368,11 +417,18 @@ class MessagesFeature(
         resend(s.threadId)
     }
 
-    private fun resend(thread: Long) {
+    /** [to]: the numbers a text with no conversation went to, as the store can't say. */
+    private fun resend(thread: Long, to: List<String> = emptyList()) {
         // Paused: nothing would go, and reading the store would keep its pictures' previews
         if (session.pausedNow()) return
-        val t = if (source().sms) store.thread(thread, perPage = limits.messagesPerPage.toInt()) else null
-        changed(smsThread(t ?: StoredThread(thread, sent.values.filter { it.threadId == thread }.map { it.address }.distinct(), emptyList(), false)))
+        // No conversation yet: held back while place may still move it, looked at again once that's past
+        if (!Threads.shows(thread, sent.values, System.currentTimeMillis(), source().sms)) {
+            if (sent.values.any { it.threadId == thread }) main.postDelayed({ worker.execute { resend(thread) } }, Threads.PLACE_MS)
+            return
+        }
+        val t = if (thread > 0 && source().sms) store.thread(thread, perPage = limits.messagesPerPage.toInt()) else null
+        val numbers = to.ifEmpty { sent.values.filter { it.threadId == thread }.map { it.address }.filter(String::isNotEmpty).distinct() }
+        changed(smsThread(t ?: StoredThread(thread, numbers, emptyList(), false)))
     }
 
     // MARK: Read marks
@@ -463,5 +519,6 @@ class MessagesFeature(
         const val SHARED = "shared"
         const val MAX_SENT = 200
         const val SETTLE_MS = 1_500L
+        const val TAG = "SeamMessages"
     }
 }
