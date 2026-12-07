@@ -92,4 +92,25 @@ class HeldTest {
         flush(paused = false)
         assertEquals(emptyList<MessageSync>(), pushed)
     }
+
+    @Test fun aPauseThatMayHaveOvertakenAFullSyncSendsEverythingAgainOnResume() {
+        held.clear() // a full sync went
+        held.paused() // and a pause may have overtaken it
+        assertEquals("not while paused", false, held.takeFullDue(paused = true))
+        assertEquals(true, held.takeFullDue(paused = false))
+        assertEquals("once", false, held.takeFullDue(paused = false))
+    }
+
+    @Test fun moreRemovalsThanAreKeptAreStillSettledByTheFullSyncAfterAPause() {
+        held.removed((1..600).map { "app:a:$it" })
+        flush(paused = false)
+        held.paused()
+        assertEquals(true, held.takeFullDue(paused = false))
+    }
+
+    @Test fun withoutAPauseNoFullSyncIsDue() {
+        held.removed(listOf("app:a:1"))
+        flush(paused = false)
+        assertEquals(false, held.takeFullDue(paused = false))
+    }
 }

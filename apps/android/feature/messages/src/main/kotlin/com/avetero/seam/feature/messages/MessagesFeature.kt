@@ -132,18 +132,21 @@ class MessagesFeature(
      * but moved nothing since, so they're looked for now rather than at the next text.
      */
     override fun onConnected(session: SessionApi) {
-        worker.execute {
-            flushHeld()
-            storeChanged()
-        }
+        worker.execute { catchUp() }
     }
 
     /** Resumed with the computer still connected: the same look, since [onConnected] won't come again. */
     override fun onResumed(session: SessionApi) {
-        worker.execute {
-            flushHeld()
-            storeChanged()
-        }
+        worker.execute { catchUp() }
+    }
+
+    /**
+     * After a pause, everything again (if a full sync ever went, so the user allowed it): what was sent
+     * just before the pause may never have left. Otherwise only what's held.
+     */
+    private fun catchUp() {
+        if (prefs.getInt(SHARED, -1) >= 0 && held.takeFullDue(session.pausedNow())) full() else flushHeld()
+        storeChanged()
     }
 
     override fun reset() {

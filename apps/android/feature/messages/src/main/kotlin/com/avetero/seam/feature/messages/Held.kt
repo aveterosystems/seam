@@ -20,6 +20,8 @@ internal class Held {
      */
     private val owedRemoved = LinkedHashSet<String>()
     private val owedChanged = LinkedHashSet<String>()
+    /** A pause came: anything sent before it, a full sync included, may have been dropped. */
+    private var fullDue = false
 
     fun removed(ids: Collection<String>) {
         removed += ids
@@ -51,8 +53,20 @@ internal class Held {
      * paused, and so been dropped, however long ago it was. It's all held again, to go on resume.
      */
     fun paused() {
+        fullDue = true
         removed(owedRemoved.toList())
         owedChanged.forEach(::changed)
+    }
+
+    /**
+     * Whether the computer should get everything again now: once after any pause, when Seam isn't
+     * paused. Nothing confirms what reached the session before a pause, a full sync or more than
+     * [MAX_OWED] changes included, so a full sync settles it; the held changes then needn't go.
+     */
+    fun takeFullDue(paused: Boolean): Boolean {
+        if (paused || !fullDue) return false
+        fullDue = false
+        return true
     }
 
     private fun owe(owed: LinkedHashSet<String>, ids: List<String>) {
@@ -62,6 +76,7 @@ internal class Held {
     }
 
     fun clear() {
+        fullDue = false
         removed.clear()
         changed.clear()
         owedRemoved.clear()
