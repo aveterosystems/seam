@@ -5,9 +5,12 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.semantics.Role
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.avetero.seam.feature.messages.ChatApp
 import com.avetero.seam.feature.messages.ChatApps
@@ -30,15 +33,19 @@ internal fun messagesLine(asked: Boolean, access: Boolean, texts: Boolean, appsO
 
 private fun count(n: Int) = if (n == 1) "1 chat app" else "$n chat apps"
 
-/** The default texting app as a [ChatApp], named as the phone names it. */
+/** The default texting app as a [ChatApp], named as the phone names it; looked at again on coming back, as it may have changed. */
 @Composable
 private fun rememberDefaultSms(feature: MessagesFeature): ChatApp? {
     val context = LocalContext.current
-    return remember {
-        feature.defaultSmsApp()?.let { id ->
-            ChatApp(id, runCatching { context.packageManager.run { getApplicationLabel(getApplicationInfo(id, 0)).toString() } }.getOrDefault(id))
-        }
+    fun read() = feature.defaultSmsApp()?.let { id ->
+        ChatApp(id, runCatching { context.packageManager.run { getApplicationLabel(getApplicationInfo(id, 0)).toString() } }.getOrDefault(id))
     }
+    var app by remember { mutableStateOf(read()) }
+    LifecycleResumeEffect(Unit) {
+        app = read()
+        onPauseOrDispose {}
+    }
+    return app
 }
 
 /** Settings › Messages, bound to the feature. */
