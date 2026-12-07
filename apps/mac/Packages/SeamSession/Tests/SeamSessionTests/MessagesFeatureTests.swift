@@ -28,7 +28,7 @@ import Testing
         let f = feature(open: "a")
         f.bubbles = [MessageBubble(message: .with { $0.id = "m" }, local: nil)]
         f.paneHidden()
-        f.show(nil, capabilities: [])
+        f.show(nil, capabilities: [], phone: nil)
         #expect(f.threads.isEmpty && f.bubbles.isEmpty && f.open == nil)
         // A replacement phone with a conversation of the same id: the last phone's choice doesn't open it
         f.threads = ["a"].map { id in ThreadRow(thread: .with { $0.id = id }, last: nil, unread: 0, local: nil) }
@@ -36,11 +36,30 @@ import Testing
         #expect(f.open == nil)
     }
 
+    @Test func unpairingOrAnotherPhoneForgetsTheDecodedPictures() {
+        // Unpairing leaves the core session running, so its messages view stays (emptied, never nil)
+        let empty = MessagesView(source: nil, syncing: false, threads: [], more: false, open: nil, bubbles: [],
+                                 loadingOlder: false, pictures: [:], picturesVersion: 0)
+        let f = MessagesFeature()
+        f.show(empty, capabilities: [], phone: "p1")
+        f.images.setObject(NSObject(), forKey: "mp7/preview")
+        f.show(empty, capabilities: [], phone: nil) // unpaired
+        #expect(f.images.object(forKey: "mp7/preview") == nil)
+        f.show(empty, capabilities: [], phone: "p1")
+        f.images.setObject(NSObject(), forKey: "mp7/preview")
+        f.show(empty, capabilities: [], phone: "p2") // another phone, the same picture id
+        #expect(f.images.object(forKey: "mp7/preview") == nil)
+        // The same phone's next snapshot keeps them
+        f.images.setObject(NSObject(), forKey: "mp7/preview")
+        f.show(empty, capabilities: [], phone: "p2")
+        #expect(f.images.object(forKey: "mp7/preview") != nil)
+    }
+
     @Test func aResetForgetsTheLastPhonesDecodedPictures() {
         // Another phone can use the same picture ids ("mp7"): none of the last one's may show for it
         let f = MessagesFeature()
         f.images.setObject(NSObject(), forKey: "mp7/preview")
-        f.show(nil, capabilities: [])
+        f.show(nil, capabilities: [], phone: nil)
         #expect(f.images.object(forKey: "mp7/preview") == nil)
     }
 

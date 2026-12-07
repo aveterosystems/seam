@@ -55,9 +55,11 @@ public final class MessagesFeature {
     /// The whole pictures that are ready, copied from the core only when its version moves.
     public internal(set) var full: [String: FullPicture] = [:]
     @ObservationIgnored private var picturesVersion: UInt64 = 0
-    /** Pictures decoded for showing, by picture id: this phone's only (another can use the same ids), emptied on reset. */
+    /** Pictures decoded for showing, by picture id: this phone's only (another can use the same ids), emptied when it goes or changes. */
     @ObservationIgnored public let images = NSCache<NSString, AnyObject>()
     @ObservationIgnored public var computer: Computer?
+    /// The paired phone's id: unpairing keeps the core's (emptied) view, so this says the phone went.
+    @ObservationIgnored private var phone: String?
     /// The conversation open when Messages went out of sight, opened again when it's back.
     @ObservationIgnored private var hiddenOpen: String?
 
@@ -117,7 +119,13 @@ public final class MessagesFeature {
     public func loadOlder() { computer?.feature(command: .loadOlderMessages) }
     public func refresh() { computer?.feature(command: .refreshMessages) }
 
-    public func show(_ view: MessagesView?, capabilities: [String]) {
+    public func show(_ view: MessagesView?, capabilities: [String], phone: String?) {
+        if phone != self.phone {
+            // Unpaired or another phone: its ids may match the last one's, so nothing of that one's stays
+            self.phone = phone
+            images.removeAllObjects()
+            hiddenOpen = nil
+        }
         let supported = capabilities.contains("messages.v1")
         if supported != self.supported { self.supported = supported }
         let sendsPictures = capabilities.contains("messages.pictures.v1")
