@@ -12,9 +12,12 @@ pub struct Opening {
     wanted: Option<String>,
     /// The core has shown `wanted` open since it was chosen.
     confirmed: bool,
-    /// A text just went to new numbers: the core opens the conversation it starts. The id is what
-    /// the core had open when it went, which isn't that conversation.
-    starting: Option<Option<String>>,
+    /// A text just went to new numbers: the core opens the conversation it starts. These are what
+    /// the core had open, or was asked to, when it went: none of them is that conversation.
+    starting: Option<Vec<String>>,
+    /// What the core was asked to have open since it last caught up, the latest last. Until it
+    /// shows the latest, a snapshot can still show any of them.
+    asked: Vec<Option<String>>,
 }
 
 impl Opening {
@@ -35,8 +38,9 @@ impl Opening {
         self.starting = None;
     }
 
-    /// A text went to new numbers; `stale` is what the core shows open now.
-    pub fn start(&mut self, stale: Option<String>) {
+    /// A text went to new numbers; `core` is what the core shows open now.
+    pub fn start(&mut self, core: Option<String>) {
+        let stale = self.asked.iter().flatten().cloned().chain(core).collect();
         self.choose(None);
         self.starting = Some(stale);
     }
@@ -49,8 +53,25 @@ impl Opening {
             .filter(|w| on_screen || w.starts_with(NEW_PREFIX))
     }
 
+    /// The Open to send the core, if any: it isn't showing what it should, or hasn't yet but was
+    /// last asked for something else (an Open still on its way is overtaken, never left to land).
+    /// `core` is what the latest snapshot shows open.
+    pub fn sync(&mut self, on_screen: bool, core: Option<&str>) -> Option<Option<String>> {
+        let want = self.target(on_screen);
+        let asked_else = self.asked.last().is_some_and(|a| *a != want);
+        if core == want.as_deref() && !asked_else {
+            return None;
+        }
+        self.asked.push(want.clone());
+        Some(want)
+    }
+
     /// The core's open conversation, from a snapshot. True when the window's choice moved too.
     pub fn core(&mut self, open: Option<&str>) -> bool {
+        // Caught up: every Open sent has landed
+        if self.asked.last().is_some_and(|a| a.as_deref() == open) {
+            self.asked.clear();
+        }
         let Some(id) = open else { return false };
         if self.wanted.as_deref() == Some(id) {
             self.confirmed = true;
@@ -59,7 +80,7 @@ impl Opening {
         }
         let moved = match &self.starting {
             // Only the conversation just started: not what was open before it was asked for
-            Some(stale) => id.starts_with(NEW_PREFIX) && stale.as_deref() != Some(id),
+            Some(stale) => id.starts_with(NEW_PREFIX) && !stale.iter().any(|s| s == id),
             // The core moved a conversation started here to its real thread
             None => {
                 self.confirmed
@@ -141,6 +162,44 @@ mod tests {
         o.choose(Some("new:a".into()));
         assert!(!o.core(Some("sms:1")));
         assert_eq!(o.wanted(), Some("new:a"));
+    }
+
+    #[test]
+    fn the_one_asked_for_just_before_isnt_taken_for_the_new_one() {
+        let mut o = open("sms:1");
+        o.choose(Some("new:b".into()));
+        assert_eq!(o.sync(true, Some("sms:1")), Some(Some("new:b".into())));
+        o.choose(None); // New Message, before the core has new:b open
+        assert_eq!(o.sync(true, Some("sms:1")), Some(None));
+        o.start(Some("sms:1".into()));
+        // The Open for new:b lands before the one that closes it
+        assert!(!o.core(Some("new:b")));
+        assert_eq!(o.wanted(), None);
+        assert!(o.core(Some("new:c")));
+        assert_eq!(o.wanted(), Some("new:c"));
+    }
+
+    #[test]
+    fn hiding_overtakes_an_open_on_its_way() {
+        let mut o = Opening::default();
+        o.choose(Some("sms:1".into()));
+        assert_eq!(o.sync(true, None), Some(Some("sms:1".into())));
+        // Hidden before the core shows it open: it's closed, or it'd be marked read unseen
+        assert_eq!(o.sync(false, None), Some(None));
+        assert_eq!(o.sync(false, None), None);
+        // Shown again before the close lands: it's opened again
+        assert_eq!(o.sync(true, Some("sms:1")), Some(Some("sms:1".into())));
+        o.core(Some("sms:1"));
+        assert_eq!(o.sync(true, Some("sms:1")), None);
+    }
+
+    #[test]
+    fn an_open_isnt_sent_again_once_the_core_has_it() {
+        let mut o = Opening::default();
+        o.choose(Some("sms:1".into()));
+        assert!(o.sync(true, None).is_some());
+        assert!(!o.core(Some("sms:1")));
+        assert_eq!(o.sync(true, Some("sms:1")), None);
     }
 
     #[test]

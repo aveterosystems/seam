@@ -420,8 +420,12 @@ impl Page {
         let Some(c) = self.controller.upgrade() else {
             return;
         };
-        let want = self.opening.borrow().target(self.active.get());
-        if c.model().messages.open != want {
+        let open = c.model().messages.open.clone();
+        let ask = self
+            .opening
+            .borrow_mut()
+            .sync(self.active.get(), open.as_deref());
+        if let Some(want) = ask {
             c.messages(Command::Open(want));
         }
     }
@@ -475,7 +479,7 @@ impl Page {
                     // The core opens the conversation it starts, and follows it once it syncs back
                     let stale = c.model().messages.open.clone();
                     self.opening.borrow_mut().start(stale);
-                    c.messages(Command::Open(None));
+                    self.sync_open();
                     c.messages(Command::Send {
                         thread_id: None,
                         addresses,
