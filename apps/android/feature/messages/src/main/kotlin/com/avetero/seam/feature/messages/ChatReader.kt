@@ -54,14 +54,15 @@ internal object ChatReader {
         bundles.mapNotNull { (it as? Bundle)?.getParcelable<Person>("sender_person") }.filter { identity(it).let { id -> id != null && id != me.id } }
 
     /**
-     * The one phone number the other person is named by: their `tel:` links, else keys that [e164]
-     * turns into a full international number (a key can be anything, "12345" a premium short code).
-     * "" when none, or more than one, is: a reply as a text never guesses.
+     * The one phone number the other person is named by: their `tel:` links, else their keys, each
+     * only as a full international number (written so, or one [e164] turns it into): a short code
+     * ("12345", maybe premium) never is. "" when none, or more than one, is: a reply as a text never guesses.
      */
     fun numberOf(uris: List<String?>, keys: List<String?>, e164: (String) -> String?): String {
-        val tel = uris.filterNotNull().filter { it.startsWith("tel:") }.mapNotNull { phone(it.removePrefix("tel:"))?.filter { c -> c.isDigit() || c == '+' } }
-        val keyed = { keys.mapNotNull { k -> k?.let(::phone)?.let(e164)?.takeIf { it.startsWith("+") && it.count(Char::isDigit) >= MIN_INTERNATIONAL } } }
-        return tel.ifEmpty(keyed).distinct().singleOrNull().orEmpty()
+        fun full(id: String) = phone(id)?.let { p -> p.filter { c -> c.isDigit() || c == '+' }.takeIf { it.startsWith("+") } ?: e164(p) }
+            ?.takeIf { it.startsWith("+") && it.count(Char::isDigit) >= MIN_INTERNATIONAL }
+        val tel = uris.filterNotNull().filter { it.startsWith("tel:") }.mapNotNull { full(it.removePrefix("tel:")) }
+        return tel.ifEmpty { keys.mapNotNull { it?.let(::full) } }.distinct().singleOrNull().orEmpty()
     }
 
     private fun phone(id: String): String? = android.net.Uri.decode(id).trim().takeIf { PHONE.matches(it) && it.count(Char::isDigit) >= 3 }

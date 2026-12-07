@@ -130,9 +130,9 @@ class ChatAppsTest {
     @Test fun aNumberIsReadOnlyWhenItIsOneAndUnambiguous() {
         assertEquals("+15551234567", ChatReader.numberOf(listOf("tel:+1 (555) 123-4567"), listOf(null), e164))
         assertEquals("a key that's a full number", "+447700900123", ChatReader.numberOf(listOf(null), listOf("07700 900123"), e164))
-        assertEquals("a tel: link wins over a key", "123456", ChatReader.numberOf(listOf("tel:123456"), listOf("07700900123"), e164))
+        assertEquals("a tel: link wins over a key", "+447700900456", ChatReader.numberOf(listOf("tel:07700 900456"), listOf("07700900123"), e164))
         assertEquals("a contact lookup key isn't a number", "", ChatReader.numberOf(listOf(null), listOf("0r1-2C3E4A"), e164))
-        assertEquals("two numbers: never guess", "", ChatReader.numberOf(listOf("tel:111111", "tel:222222"), emptyList(), e164))
+        assertEquals("two numbers: never guess", "", ChatReader.numberOf(listOf("tel:+447700900123", "tel:+447700900456"), emptyList(), e164))
         assertEquals("", ChatReader.numberOf(listOf("mailto:jo@example.com"), listOf(null), e164))
     }
 
@@ -141,6 +141,9 @@ class ChatAppsTest {
         assertEquals("digits a key happens to hold", "", ChatReader.numberOf(listOf(null), listOf("123"), e164))
         assertEquals("no country known: no number from a key", "", ChatReader.numberOf(listOf(null), listOf("07700 900123")) { null })
         assertEquals("too short to be international", "", ChatReader.numberOf(listOf(null), listOf("+12345")) { "+12345" })
+        assertEquals("nor a short tel: link", "", ChatReader.numberOf(listOf("tel:123456"), emptyList(), e164))
+        assertEquals("a short tel: link doesn't hide a key that's a full number", "+447700900123", ChatReader.numberOf(listOf("tel:87654"), listOf("07700900123"), e164))
+        assertEquals("a tel: link in full needs no country", "+447700900123", ChatReader.numberOf(listOf("tel:+44 7700 900123"), emptyList()) { null })
     }
 
     @Test fun onlyAOneToOneDefaultAppChatWithAnSmsConversationIsTextable() {
