@@ -72,8 +72,9 @@ public final class MessagesFeature {
     /// The conversation is out of sight (Messages hidden, or New Message over it): nothing is open,
     /// so texts arriving now aren't marked read on the phone. Sent even when nothing looks open here:
     /// the core opens a new conversation's thread as it's sent, before its snapshot arrives.
+    /// Hidden again while already hidden (New Message up, then another pane), it still remembers it.
     public func paneHidden() {
-        let was = open
+        let was = open ?? hiddenOpen
         openThread(nil)
         hiddenOpen = was
     }
