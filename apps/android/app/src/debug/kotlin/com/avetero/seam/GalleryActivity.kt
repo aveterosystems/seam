@@ -87,7 +87,7 @@ class GalleryActivity : ComponentActivity() {
                                         Page.Notifications -> NotificationsScreen(notifications, back)
                                         Page.Messages -> {
                                             var chats by remember { mutableStateOf(SAMPLE_CHATS) }
-                                            MessagesScreen(chats, SAMPLE_SMS_APP, asked = true, { id, on -> chats = chats.switched(id, on) }, back)
+                                            MessagesScreen(chats, SAMPLE_SMS_APP, asked = true, { id, on -> chats = chats.switched(id, on) }, onBack = back)
                                         }
                                         Page.Settings -> SettingsScreen(
                                             "MacBook Pro", clipboard, "482913", "0.2.3 (7, full)", {}, back,

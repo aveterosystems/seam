@@ -71,6 +71,16 @@ class SeamApplication : Application() {
         val notifications = NotificationsFeature(this, session)
         val messages = MessagesFeature(this, session, smsAvailable = BuildConfig.FLAVOR == "full", notifications = notifications)
         listOf(StatusFeature(this), ClipboardFeature(this, session), notifications, messages).forEach(session::register)
+        // The computer asked for conversations before the user allowed it: ask once, by its name
+        messages.onAsk = {
+            val name = when (val st = session.state.value) {
+                is SessionState.Connected -> st.macName
+                is SessionState.Idle -> st.macName
+                is SessionState.Connecting -> st.macName
+                else -> "your computer"
+            }
+            MessagesAsk.post(this, name)
+        }
         session.start()
         // Checks only once paired and the user has answered the updates question (SR-17-04)
         updater = Updater(this) { session.paired }.also { it.start() }

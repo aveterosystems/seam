@@ -30,6 +30,7 @@ import com.avetero.seam.session.ConnectionSettings
 import com.avetero.seam.session.PairingQr
 import com.avetero.seam.session.SessionState
 import com.github.takahirom.roborazzi.captureScreenRoboImage
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.BeforeClass
@@ -217,6 +218,15 @@ class ScreensTest(private val dark: Boolean) {
     @Test fun messagesNotSetUp() {
         show { MessagesScreen(com.avetero.seam.feature.messages.ChatApps(), null, asked = false, { _, _ -> }) {} }
         shot("messages-not-set-up")
+    }
+
+    @Test fun messagesWaitingForAllow() {
+        var allowed = false
+        show { MessagesScreen(com.avetero.seam.feature.messages.ChatApps(), null, asked = false, { _, _ -> }, waiting = true, onAllow = { allowed = true }) {} }
+        rule.onNodeWithText("Off · waiting for you to allow it").assertExists()
+        shot("messages-waiting")
+        rule.onNodeWithText("Allow").performClick()
+        assertTrue(allowed)
     }
 
     @Test fun notificationsList() { show { NotificationsScreen(notifications) {} }; shot("notifications") }

@@ -21,7 +21,9 @@ private fun listed(apps: ChatApps, defaultSms: ChatApp?): List<ChatApp> =
     (apps.seen + listOfNotNull(defaultSms?.takeIf { d -> apps.seen.none { it.id == d.id } })).sortedBy { it.name.lowercase() }
 
 /** Messages' one line, in Settings and on its own card: "On · texts and 4 chat apps", or what it still needs. */
-internal fun messagesLine(asked: Boolean, access: Boolean, texts: Boolean, appsOn: Int): String = when {
+internal fun messagesLine(asked: Boolean, access: Boolean, texts: Boolean, appsOn: Int, waiting: Boolean = false): String = when {
+    // The computer asked and nothing goes until you allow it here (the one-time ask's notification offers the same)
+    waiting -> "Off · waiting for you to allow it"
     !asked -> "Open Messages on your computer"
     !access && !texts -> "Off · needs texts or notification access"
     !access -> "On · texts only, chats need notification access"
@@ -53,7 +55,12 @@ private fun rememberDefaultSms(feature: MessagesFeature): ChatApp? {
 fun MessagesPage(feature: MessagesFeature, onBack: () -> Unit) {
     val apps by feature.apps.collectAsStateWithLifecycle()
     val asked by feature.asked.collectAsStateWithLifecycle()
-    MessagesScreen(apps, rememberDefaultSms(feature), asked, feature::setApp, onBack)
+    val waiting by feature.waitingForAllow.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    MessagesScreen(apps, rememberDefaultSms(feature), asked, feature::setApp, waiting, onAllow = {
+        feature.allow()
+        MessagesAsk.cancel(context)
+    }, onBack)
 }
 
 /**
@@ -61,7 +68,10 @@ fun MessagesPage(feature: MessagesFeature, onBack: () -> Unit) {
  * Every app is on until switched off here; Computer notifications' modes play no part.
  */
 @Composable
-fun MessagesScreen(apps: ChatApps, defaultSms: ChatApp?, asked: Boolean, onSwitch: (String, Boolean) -> Unit, onBack: () -> Unit) {
+fun MessagesScreen(
+    apps: ChatApps, defaultSms: ChatApp?, asked: Boolean, onSwitch: (String, Boolean) -> Unit,
+    waiting: Boolean = false, onAllow: () -> Unit = {}, onBack: () -> Unit,
+) {
     val access = rememberNotificationAccess()
     val texts = textsInThisBuild && rememberTextsAllowed()
     val list = listed(apps, defaultSms)
@@ -69,7 +79,11 @@ fun MessagesScreen(apps: ChatApps, defaultSms: ChatApp?, asked: Boolean, onSwitc
     val dim by animateFloatAsState(if (access) 1f else 0.4f, Motion.ease(400), label = "dim")
     SubScreen("Messages", onBack) {
         Section(null) {
-            Item("Show on your computer", messagesLine(asked, access, texts, list.count { apps.on(it.id) }), lead = painterResource(R.drawable.ic_laptop), highlighted = asked && (access || texts))
+            Item(
+                "Show on your computer", messagesLine(asked, access, texts, list.count { apps.on(it.id) }, waiting),
+                lead = painterResource(R.drawable.ic_laptop), highlighted = asked && (access || texts),
+                onClick = if (waiting) onAllow else null,
+            ) { if (waiting) Pill("Allow", onAllow, PillKind.Filled) }
         }
         Unfold(textsInThisBuild || !access) {
             Section("Where they come from") {
@@ -115,6 +129,7 @@ internal fun MessagesItem(line: String, onOpen: () -> Unit) {
 internal fun rememberMessagesLine(feature: MessagesFeature): String {
     val apps by feature.apps.collectAsStateWithLifecycle()
     val asked by feature.asked.collectAsStateWithLifecycle()
+    val waiting by feature.waitingForAllow.collectAsStateWithLifecycle()
     val list = listed(apps, rememberDefaultSms(feature))
-    return messagesLine(asked, rememberNotificationAccess(), textsInThisBuild && rememberTextsAllowed(), list.count { apps.on(it.id) })
+    return messagesLine(asked, rememberNotificationAccess(), textsInThisBuild && rememberTextsAllowed(), list.count { apps.on(it.id) }, waiting)
 }

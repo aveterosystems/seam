@@ -75,6 +75,10 @@ class MessagesFeature(
     private val limits = messageLimits()
     private val appSwitches = ChatAppsStore(app) { notifications.prefs.value }
     private val askedState = MutableStateFlow(prefs.getBoolean(ASKED, false))
+    private val consent = Consent(
+        Consent.initial(if (prefs.contains(ALLOWED)) prefs.getBoolean(ALLOWED, false) else null, setUpBefore = prefs.getBoolean(ASKED, false)),
+        prefs.getBoolean(WAITING, false),
+    ) { allowed, waiting -> prefs.edit().putBoolean(ALLOWED, allowed).putBoolean(WAITING, waiting).apply() }
     /** Texts from the computer, by client id, until they're well settled. */
     private val sent = object : LinkedHashMap<String, SentText>() {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, SentText>) = size > MAX_SENT
@@ -106,14 +110,18 @@ class MessagesFeature(
     private var observing = false
 
     override fun receive(payload: Payload, fromPeer: String) {
+        worker.execute { if (consent.lets(payload) { main.post { onAsk?.invoke() } }) act(payload) }
+    }
+
+    private fun act(payload: Payload) {
         when (payload.bodyCase) {
             // Paused: answered by nothing, so no MMS picture is read for it, nor a preview kept
-            Payload.BodyCase.MESSAGE_REQUEST -> payload.messageRequest.let { worker.execute { if (!pausedNow()) request(it) } }
-            Payload.BodyCase.MESSAGE_SEND -> payload.messageSend.let { worker.execute { send(it) } }
-            Payload.BodyCase.MESSAGE_READ -> payload.messageRead.let { worker.execute { read(it) } }
+            Payload.BodyCase.MESSAGE_REQUEST -> if (!pausedNow()) request(payload.messageRequest)
+            Payload.BodyCase.MESSAGE_SEND -> send(payload.messageSend)
+            Payload.BodyCase.MESSAGE_READ -> read(payload.messageRead)
             // Paused: no picture is read or kept, and an ask goes unanswered
-            Payload.BodyCase.PICTURE_REQUEST -> payload.pictureRequest.let { worker.execute { if (!pausedNow()) pictures.request(it, ::chatsOn) } }
-            Payload.BodyCase.PICTURE_PIECE -> payload.picturePiece.toByteArray().let { worker.execute { if (!pausedNow()) piece(it) } }
+            Payload.BodyCase.PICTURE_REQUEST -> if (!pausedNow()) pictures.request(payload.pictureRequest, ::chatsOn)
+            Payload.BodyCase.PICTURE_PIECE -> if (!pausedNow()) piece(payload.picturePiece.toByteArray())
             else -> Unit
         }
     }
@@ -149,6 +157,7 @@ class MessagesFeature(
             names.clear()
             signatures = emptyMap()
             prefs.edit().clear().apply()
+            consent.reset()
             askedState.value = false
         }
     }
@@ -179,6 +188,20 @@ class MessagesFeature(
 
     /** The computer has asked for conversations: Messages is set up. */
     val asked: StateFlow<Boolean> = askedState
+
+    /** The user allowed Messages on this phone: until then nothing is read, kept or sent. */
+    val allowed: StateFlow<Boolean> get() = consent.allowed
+
+    /** The computer asked for conversations and waits for the user to allow it. */
+    val waitingForAllow: StateFlow<Boolean> get() = consent.waiting
+
+    /** The computer asked before the user allowed it: the app asks the user (its notification). Main thread. */
+    @Volatile var onAsk: (() -> Unit)? = null
+
+    /** The user allowed Messages: the computer's held ask is answered with everything. Any thread. */
+    fun allow() {
+        worker.execute { if (consent.allow() && !session.pausedNow()) full() }
+    }
 
     /** The default texting app, which carries RCS; null if there's none. */
     fun defaultSmsApp(): String? = Telephony.Sms.getDefaultSmsPackage(app)
@@ -597,6 +620,8 @@ class MessagesFeature(
         const val CODE = "request_code"
         const val PARTS = "parts"
         const val ASKED = "asked"
+        const val ALLOWED = "allowed"
+        const val WAITING = "waiting"
         const val READ = "read:"
         const val SIGNATURES = "signatures"
         const val SHARED = "shared"

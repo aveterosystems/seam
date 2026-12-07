@@ -96,7 +96,11 @@ class MainActivity : ComponentActivity() {
                 }
                 // The notification's Settings button opens straight there
                 var pages by remember {
-                    mutableStateOf(listOf(Page.Home) + if (intent?.getBooleanExtra(EXTRA_OPEN_SETTINGS, false) == true) listOf(Page.Settings) else emptyList())
+                    mutableStateOf(listOf(Page.Home) + when {
+                        intent?.getBooleanExtra(EXTRA_OPEN_MESSAGES, false) == true -> listOf(Page.Settings, Page.Messages)
+                        intent?.getBooleanExtra(EXTRA_OPEN_SETTINGS, false) == true -> listOf(Page.Settings)
+                        else -> emptyList()
+                    })
                 }
                 var scanning by remember { mutableStateOf(false) }
                 if (state is SessionState.Pairing) scanned = null
@@ -254,5 +258,6 @@ class MainActivity : ComponentActivity() {
     companion object {
         /** Opens Settings straight away (the notification's Settings button). */
         const val EXTRA_OPEN_SETTINGS = "com.avetero.seam.OPEN_SETTINGS"
+        const val EXTRA_OPEN_MESSAGES = "com.avetero.seam.OPEN_MESSAGES"
     }
 }
