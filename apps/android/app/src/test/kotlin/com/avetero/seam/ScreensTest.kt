@@ -209,6 +209,11 @@ class ScreensTest(private val dark: Boolean) {
 
     @Test fun messagesNoAccess() { access(false); show { MessagesScreen(chats, textingApp, asked = true, { _, _ -> }) {} }; shot("messages-no-access") }
 
+    @Test fun messagesEmpty() {
+        show { MessagesScreen(com.avetero.seam.feature.messages.ChatApps(), null, asked = true, { _, _ -> }) {} }
+        shot("messages-empty")
+    }
+
     @Test fun messagesNotSetUp() {
         show { MessagesScreen(com.avetero.seam.feature.messages.ChatApps(), null, asked = false, { _, _ -> }) {} }
         shot("messages-not-set-up")

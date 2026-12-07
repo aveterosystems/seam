@@ -2,14 +2,8 @@
 package com.avetero.seam
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
@@ -25,10 +19,12 @@ private fun listed(apps: ChatApps, defaultSms: ChatApp?): List<ChatApp> =
 
 /** Messages' one line, in Settings and on its own card: "On · texts and 4 chat apps", or what it still needs. */
 internal fun messagesLine(asked: Boolean, access: Boolean, texts: Boolean, appsOn: Int): String = when {
-    !asked -> "Open Messages on your computer to start"
-    !access && !texts -> "Needs notification access"
+    !asked -> "Open Messages on your computer"
+    !access && !texts -> "Off · needs texts or notification access"
     !access -> "On · texts only, chats need notification access"
+    texts && appsOn == 0 -> "On · texts"
     texts -> "On · texts and ${count(appsOn)}"
+    appsOn == 0 -> "On · waiting for a first chat"
     else -> "On · ${count(appsOn)}"
 }
 
@@ -72,27 +68,30 @@ fun MessagesScreen(apps: ChatApps, defaultSms: ChatApp?, asked: Boolean, onSwitc
             Section("Where they come from") {
                 if (textsInThisBuild) TextsItem(texts, inSettings = true)
                 // Chats come from their notifications: Messages' own ask, whatever Computer notifications is set to
-                Unfold(!access) { NotificationAccessItem(false, "Chats from other apps", "RCS and chat apps need notification access", optional = true) }
+                Unfold(!access) { NotificationAccessItem(false, "Chats on your computer", "Notification access lets RCS, WhatsApp and other chats show there", optional = true) }
             }
         }
-        if (list.isEmpty()) {
-            EmptyState(R.drawable.ic_app, "No chat apps yet", "Each app shows here once a chat arrives from it", Modifier.fillMaxWidth().padding(top = 8.dp))
+        // A row, as Computer notifications' "No apps yet": a page-sized empty state would outweigh the card above
+        if (list.isEmpty()) Section("Chat apps") {
+            Item("No chat apps yet", "Each app shows here once a chat arrives from it", lead = painterResource(R.drawable.ic_message))
         } else Section(
             "Chat apps",
+            // The reason sits by the dimmed list, so it still reads once the access row scrolls away
+            above = if (access) null else ({ Footnote("Allow notification access above to change these") }),
             footnote = "New apps start on. Switched off, an app's chats leave your computer. RCS messages you send from this phone don't show on your computer.",
         ) {
-            for (a in list) {
+            // The texting app leads, named for what it carries, so it never reads as Messages' own switch
+            for (a in list.sortedBy { it.id != defaultSms?.id }) {
                 val icon = appIcon(a.id)
                 val on = apps.on(a.id)
-                // Under the dim a switch keeps its own colours, so an on switch still reads on; the row just can't be changed
-                Box(Modifier.graphicsLayer { alpha = dim }) {
-                    Item(
-                        a.name, if (a.id == defaultSms?.id) "Your texting app · RCS chats" else null,
-                        lead = icon ?: painterResource(R.drawable.ic_app), leadIsImage = icon != null,
-                        role = Role.Switch, checked = on, bounce = on,
-                        onClick = if (access) ({ onSwitch(a.id, !on) }) else null,
-                    ) { SeamSwitch(on, null) }
-                }
+                val texting = a.id == defaultSms?.id
+                // Only the words and icon dim: a dimmed teal switch turns murky in dark, and its disabled colours already say on
+                Item(
+                    if (texting) "RCS chats" else a.name, if (texting) "${a.name} · your texting app" else if (!on) "Off" else null,
+                    lead = icon ?: painterResource(R.drawable.ic_app), leadIsImage = icon != null,
+                    role = Role.Switch, checked = on, bounce = on, faded = dim,
+                    onClick = if (access) ({ onSwitch(a.id, !on) }) else null,
+                ) { SeamSwitch(on, null, enabled = access) }
             }
         }
     }
