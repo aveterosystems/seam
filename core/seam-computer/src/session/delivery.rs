@@ -123,6 +123,13 @@ impl Core {
         }
     }
 
+    /// A text's hour is up: anything past its own deadline leaves the disk now, not at the next flush.
+    pub(super) fn drop_expired(&mut self) {
+        if self.outbox.drop_expired(self.timers.now_ms()) {
+            self.save_outbox();
+        }
+    }
+
     pub(super) fn save_outbox(&mut self) -> bool {
         if self.storage.outbox().save(&self.outbox).is_ok() {
             return true;

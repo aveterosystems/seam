@@ -54,6 +54,15 @@ import Testing
         #expect(f.open == "a")
     }
 
+    @Test func newMessageThenAnotherPaneStillRemembersTheConversation() {
+        let f = feature(open: "a")
+        f.paneHidden() // New Message opens over "a"
+        f.paneHidden() // then Notifications
+        #expect(f.open == nil)
+        f.paneShown()
+        #expect(f.open == "a")
+    }
+
     @Test func aConversationChosenWhileHiddenIsntReplacedByTheRememberedOne() {
         // New Message over "a", then a text sent to a new number (nothing open here until its snapshot)
         let sent = feature(open: "a")

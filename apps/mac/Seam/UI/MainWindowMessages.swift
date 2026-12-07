@@ -65,7 +65,8 @@ struct MessagesPane: View {
         }
         .animation(Motion.fade, value: messages.source == nil)
         .onAppear {
-            messages.paneShown()
+            // Under New Message nothing opens (it would be read unseen): closing New Message opens it
+            if !composing { messages.paneShown() }
             #if DEBUG
             let env = ProcessInfo.processInfo.environment
             if let s = env["SEAM_DEMO_SEARCH"] ?? (env["SEAM_DEMO_MESSAGES"] == "search" ? "pizza" : nil) { search = s }

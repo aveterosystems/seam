@@ -256,7 +256,7 @@ fn a_text_written_while_the_phone_is_away_waits_then_says_not_sent_after_an_hour
     assert_eq!(sends(&host), ["hello"], "queued for the phone");
     assert_eq!(m.view().bubbles[0].local, Some(Local::Waiting));
     let (delay, due) = lock(&host.timers).last().cloned().unwrap();
-    assert_eq!(delay, Duration::from_secs(3600));
+    assert_eq!(delay, Duration::from_secs(3601));
     let Due::MessageExpired(id) = due else {
         panic!("expected the send's expiry");
     };
@@ -724,6 +724,60 @@ fn a_thread_kept_to_the_limit_asks_for_nothing_older() {
     assert!(!m.view().threads[0].thread.older);
     m.command(Command::LoadOlder, &mut host);
     assert!(requests(&host).is_empty());
+}
+
+#[test]
+fn a_page_of_older_messages_that_brings_none_asks_no_more() {
+    // More texts of one moment than a page holds: the phone answers the same page each time
+    let mut m = Messages::new();
+    let mut host = FakeHost::default();
+    let moment: Vec<_> = (0..30).map(|i| msg(&i.to_string(), 50, false)).collect();
+    m.receive(&full(vec![thread("a", 0, moment.clone())]), &mut host);
+    m.command(Command::Open(Some("a".into())), &mut host);
+    m.command(Command::LoadOlder, &mut host);
+    let asked = requests(&host).pop().unwrap();
+    m.receive(
+        &Body::MessageSync(MessageSync {
+            threads: vec![thread("a", 0, moment)],
+            answers: Some(asked),
+            ..Default::default()
+        }),
+        &mut host,
+    );
+    assert!(!m.view().threads[0].thread.older);
+    m.command(Command::LoadOlder, &mut host);
+    assert_eq!(
+        requests(&host).len(),
+        1,
+        "the same page isn't asked for again"
+    );
+}
+
+#[test]
+fn a_page_of_older_messages_that_brings_some_can_ask_again() {
+    let mut m = Messages::new();
+    let mut host = FakeHost::default();
+    m.receive(
+        &full(vec![thread("a", 0, vec![msg("2", 50, false)])]),
+        &mut host,
+    );
+    m.command(Command::Open(Some("a".into())), &mut host);
+    m.command(Command::LoadOlder, &mut host);
+    let asked = requests(&host).pop().unwrap();
+    m.receive(
+        &Body::MessageSync(MessageSync {
+            threads: vec![thread(
+                "a",
+                0,
+                vec![msg("1", 40, false), msg("2", 50, false)],
+            )],
+            answers: Some(asked),
+            ..Default::default()
+        }),
+        &mut host,
+    );
+    m.command(Command::LoadOlder, &mut host);
+    assert_eq!(requests(&host).len(), 2);
 }
 
 #[test]

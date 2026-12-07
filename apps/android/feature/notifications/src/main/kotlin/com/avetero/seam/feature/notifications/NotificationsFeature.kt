@@ -240,7 +240,9 @@ class NotificationsFeature(context: Context, private val session: SessionApi) : 
      */
     fun replyTo(key: String, text: String, isFor: (StatusBarNotification) -> Boolean): Boolean {
         val sbn = runCatching { MirrorService.active?.getActiveNotifications(arrayOf(key)) }.getOrNull()?.firstOrNull() ?: return false
-        if (!store.state.value.sharesChats(sbn.packageName, System.currentTimeMillis())) return false
+        // A secret notification is never a chat: one that replaced the conversation's takes no reply
+        val secret = sbn.notification.visibility == Notification.VISIBILITY_SECRET
+        if (!store.state.value.sharesChats(sbn.packageName, System.currentTimeMillis(), secret)) return false
         if (!isFor(sbn)) return false
         val action = replyAction(sbn.notification) ?: return false
         return reply(action, text)

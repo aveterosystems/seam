@@ -127,4 +127,27 @@ class ChatLogTest {
         assertEquals(2, t.messagesCount)
         assertEquals(SendStatus.SEND_STATUS_SENT, t.messagesList.last().status)
     }
+
+    @Test fun anEchoHidesOnlyTheReplyItEchoesNotTheSameWordsTypedLater() {
+        val log = ChatLog()
+        val id = log.add(event(hi)).single()
+        log.sent(id, "c-1", "OK", at = 5_000, ok = true)
+        log.add(event(hi, ChatMessage("", "OK", 5_400)))
+        log.add(event(hi, ChatMessage("", "OK", 5_400), ChatMessage("", "OK", 7_000)))
+        assertEquals("the reply from here, then the one typed on the phone", listOf("", "c-1", ""), log.thread(id, 0)!!.messagesList.map { it.clientId })
+        log.add(event(hi, ChatMessage("", "OK", 5_400), ChatMessage("", "OK", 7_000)))
+        assertEquals("the same history again adds nothing", 3, log.thread(id, 0)!!.messagesCount)
+    }
+
+    @Test fun twoPeopleWithOneNameKeepTheirOwnHistoryAndReply() {
+        val log = ChatLog()
+        val a = ChatReader.conversation(null, key = "0|com.app|1|null|10", title = "Alex")
+        val b = ChatReader.conversation(null, key = "0|com.app|2|null|10", title = "Alex")
+        val first = log.add(event(ChatMessage("Alex", "From the first", 1_000), key = "k1", conversation = a)).single()
+        val second = log.add(event(ChatMessage("Alex", "From the second", 2_000), key = "k2", conversation = b)).single()
+        assertEquals(listOf("From the first"), log.thread(first, 0)!!.messagesList.map { it.text })
+        assertEquals(listOf("From the second"), log.thread(second, 0)!!.messagesList.map { it.text })
+        assertEquals("k1", log.replyKey(first))
+        assertEquals("k2", log.replyKey(second))
+    }
 }

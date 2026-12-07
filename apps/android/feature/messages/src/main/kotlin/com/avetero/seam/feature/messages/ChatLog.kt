@@ -51,7 +51,10 @@ data class ChatEvent(
  * Android lets no other app read them. One thread at a time; callers keep it on one thread.
  */
 class ChatLog(private val maxThreads: Int = 50, private val maxMessages: Int = 200) {
-    private class Chat(var meta: ChatEvent, val messages: MutableList<TextMessage> = ArrayList())
+    private class Chat(var meta: ChatEvent, val messages: MutableList<TextMessage> = ArrayList()) {
+        /** Each reply from here and the app's echo of it: one echo each, so the same words typed on the phone later still show. */
+        val echoes = HashMap<String, String>()
+    }
 
     private val chats = LinkedHashMap<String, Chat>()
 
@@ -85,12 +88,18 @@ class ChatLog(private val maxThreads: Int = 50, private val maxMessages: Int = 2
                 }
                 continue
             }
+            // The echo of a reply from here: hidden for good, picture or not
+            if (mid in c.echoes.values) continue
             // The app echoes a reply sent from here as its owner's message: the one from here already shows it.
             // A reply that failed never went, so a text typed on the phone is its own
-            if (m.outgoing && c.messages.any {
-                    it.outgoing && it.clientId.isNotEmpty() && it.status != SendStatus.SEND_STATUS_FAILED &&
-                        it.text == m.text && kotlin.math.abs(it.at - m.at) < ECHO_MS
-                }) continue
+            val echoOf = if (!m.outgoing) null else c.messages.filter {
+                it.outgoing && it.clientId.isNotEmpty() && it.clientId !in c.echoes && it.status != SendStatus.SEND_STATUS_FAILED &&
+                    it.text == m.text && kotlin.math.abs(it.at - m.at) < ECHO_MS
+            }.minByOrNull { kotlin.math.abs(it.at - m.at) }
+            if (echoOf != null) {
+                c.echoes[echoOf.clientId] = mid
+                continue
+            }
             c.messages += TextMessage.newBuilder().setId(mid).setFrom(m.from).setText(m.text).setAt(m.at).setOutgoing(m.outgoing)
                 // A picture read is shown; one that couldn't be stays its label ("Photo")
                 .setAttachment(if (m.picture != null) "" else m.attachment)
@@ -99,7 +108,7 @@ class ChatLog(private val maxThreads: Int = 50, private val maxMessages: Int = 2
             changed = true
         }
         c.messages.sortWith(compareBy({ it.at }, { it.id }))
-        while (c.messages.size > maxMessages) c.messages.removeAt(0)
+        trim(c)
         // The most recent stay: re-inserting moves it to the end
         chats.remove(id)
         chats[id] = c
@@ -113,7 +122,12 @@ class ChatLog(private val maxThreads: Int = 50, private val maxMessages: Int = 2
         c.messages.removeAll { it.id == "c:$clientId" }
         c.messages += TextMessage.newBuilder().setId("c:$clientId").setText(text).setAt(at).setOutgoing(true).setClientId(clientId)
             .setStatus(if (ok) SendStatus.SEND_STATUS_SENT else SendStatus.SEND_STATUS_FAILED).build()
+        trim(c)
+    }
+
+    private fun trim(c: Chat) {
         while (c.messages.size > maxMessages) c.messages.removeAt(0)
+        c.echoes.keys.retainAll(c.messages.mapTo(HashSet()) { it.clientId })
     }
 
     /** The notification went: replies can't go through it any more. Returns the thread that changed. */

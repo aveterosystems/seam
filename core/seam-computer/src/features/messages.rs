@@ -192,6 +192,9 @@ struct Thread {
     read_here: bool,
     /// Its messages' previews, in bytes, for the bound on them all.
     preview_bytes: usize,
+    /// A page of older messages brought none: more of one moment than a page holds, which a
+    /// cursor by time can't get past. Asking again would only bring the same page.
+    stuck: bool,
 }
 
 struct Pending {
@@ -641,7 +644,8 @@ impl Messages {
             }
             host.send(body(Body::MessageSend(send.clone())));
             expiry = Some(host.after(
-                Duration::from_secs(SEND_WAIT_S.into()),
+                // A second after the envelope's own deadline, so the session drops it from disk then
+                Duration::from_secs(u64::from(SEND_WAIT_S) + 1),
                 Due::MessageExpired(send.client_id.clone()),
             ));
         }
@@ -674,6 +678,10 @@ impl Messages {
         } else if sync.source.is_some() {
             self.source = sync.source;
         }
+        let had = self
+            .loading_older
+            .as_ref()
+            .map(|id| self.threads.get(id).map_or(0, |t| t.messages.len()));
         for t in &sync.threads {
             // An id too long is left out, not cut: two cut ids could become one
             if t.id.is_empty() || t.id.starts_with(NEW_PREFIX) || t.id.len() > MAX_ID {
@@ -692,6 +700,11 @@ impl Messages {
                 self.more = sync.more;
             } else if self.loading_older.as_deref() == Some(&a.thread_id) {
                 self.loading_older = None;
+                if let Some(t) = self.threads.get_mut(&a.thread_id)
+                    && had.is_some_and(|n| t.messages.len() <= n)
+                {
+                    t.stuck = true;
+                }
             }
         }
         self.trim_threads();
@@ -703,6 +716,7 @@ impl Messages {
             messages: Vec::new(),
             read_here: false,
             preview_bytes: 0,
+            stuck: false,
         });
         // A new message from the other side is unread again, whatever was read here: one not
         // here yet, from the newest moment on (a sync again of one already here isn't)
@@ -937,9 +951,10 @@ fn preview_bytes(messages: &[TextMessage]) -> usize {
 }
 
 /// Older messages can be had: the phone has them, and this computer has room for them. A thread
-/// kept to the limit goes no further back, or each page would push out the one before.
+/// kept to the limit goes no further back, or each page would push out the one before; nor does
+/// one whose last page brought nothing new.
 fn older(t: &Thread) -> bool {
-    t.meta.older && t.messages.len() < MAX_MESSAGES_PER_THREAD
+    t.meta.older && !t.stuck && t.messages.len() < MAX_MESSAGES_PER_THREAD
 }
 
 fn updated(s: &Summary) -> i64 {

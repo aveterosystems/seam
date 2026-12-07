@@ -657,7 +657,7 @@ impl Page {
         // that's only out of reach is still the same one
         let phone = m.phone.as_ref().map(|p| p.id.clone());
         let before = self.paired.replace(Some(phone.clone()));
-        if before.is_some_and(|b| b != phone) {
+        if another_phone(before.as_ref(), &phone) {
             self.new_mode.set(false);
             self.opening.borrow_mut().choose(None);
             self.new.reset();
@@ -983,4 +983,30 @@ fn avatar(c: &Controller, look: &AvatarLook, app_id: Option<&str>) -> gtk::Widge
     frame.append(&badge);
     overlay.add_overlay(&frame);
     overlay.upcast()
+}
+
+/// Whether the paired phone changed since the page last rendered (`before`: none before the
+/// first render): forgotten, or another one paired. A phone that's only out of reach is the same.
+fn another_phone(before: Option<&Option<String>>, now: &Option<String>) -> bool {
+    before.is_some_and(|b| b != now)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::another_phone;
+
+    #[test]
+    fn only_a_forgotten_or_different_phone_clears_new_message() {
+        let a = Some("phone-a".to_string());
+        assert!(!another_phone(None, &a), "the first render");
+        assert!(
+            !another_phone(Some(&a), &a),
+            "the same phone, reachable or not"
+        );
+        assert!(
+            another_phone(Some(&a), &Some("phone-b".into())),
+            "another paired"
+        );
+        assert!(another_phone(Some(&a), &None), "forgotten");
+    }
 }

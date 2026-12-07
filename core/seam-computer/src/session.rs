@@ -194,7 +194,10 @@ impl Session {
             Due::AcceptOverdue(msg_id) => self.core.accept_overdue(&msg_id),
             Due::ClipboardPoll => self.features.clipboard.poll(&mut self.core).await,
             Due::ReconnectEnded => self.core.end_reconnect(),
-            Due::MessageExpired(id) => self.features.messages.expired(&id),
+            Due::MessageExpired(id) => {
+                self.features.messages.expired(&id);
+                self.core.drop_expired();
+            }
             Due::PictureOverdue(id) => self.features.messages.picture_overdue(&id),
         }
     }
