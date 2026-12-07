@@ -96,16 +96,6 @@ private extension View {
     }
 }
 
-/// The one action on a picture that couldn't come: teal words, not a button inside a button.
-private struct TryAgain: View {
-    let action: () -> Void
-
-    var body: some View {
-        Button("Try again", action: action).buttonStyle(.borderless)
-            .font(.callout.weight(.semibold)).foregroundStyle(SeamStyle.tealInk)
-    }
-}
-
 /// A picture with nothing to show, as a short card: one with no preview (its words and `trailing`
 /// say what a click does, or how loading it went), or a chat app's photo that stays on the phone.
 struct PicturePlaceholder: View {
@@ -177,7 +167,7 @@ private struct PictureState: View {
             ProgressView().controlSize(.small)
             Text(words).lineLimit(1).fixedSize()
         }
-        .padding(.horizontal, 10).frame(height: 28)
+        .padding(.horizontal, 12).frame(height: 30)
         .overPicture()
     }
 
@@ -186,9 +176,9 @@ private struct PictureState: View {
         HStack(spacing: 6) {
             Image(systemName: "photo.badge.exclamationmark").foregroundStyle(SeamStyle.Win.fg2)
             Text(words).lineLimit(1).fixedSize().padding(.trailing, 6)
-            TryAgain(action: retry)
+            Button("Try again", action: retry).buttonStyle(.bordered).controlSize(.small)
         }
-        .padding(.horizontal, 12).frame(height: 28)
+        .padding(.leading, 12).padding(.trailing, 5).frame(height: 30)
         .overPicture()
     }
 }
@@ -282,7 +272,7 @@ struct AttachmentChip: View {
         }
         .padding(6).padding(.trailing, 2)
         // Raised over the field in both themes
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(light: 0xFFFFFF, dark: 0xFFFFFF, lightAlpha: 1, darkAlpha: 0.12)))
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(light: 0xFFFFFF, dark: 0xFFFFFF, lightAlpha: 1, darkAlpha: 0.12)))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(MessageLooks.chipWords(attachment))
     }

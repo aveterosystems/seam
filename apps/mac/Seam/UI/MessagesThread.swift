@@ -172,7 +172,7 @@ private struct BubbleShape: View {
             ForEach(message.pictures, id: \.id) { p in
                 PictureTile(picture: p, message: message, thread: thread, messages: messages, phone: phone,
                             joined: p.id == message.pictures.last?.id && !message.text.isEmpty, open: open)
-                    .opacity(pending ? 0.55 : 1)
+                    .opacity(pending ? 0.7 : 1)
             }
             // A photo that stayed on the phone: a picture-sized card like one with no preview
             if photoOnPhone {
