@@ -15,9 +15,9 @@ class ChatLogTest {
 
     @Test fun aNotificationBecomesAConversationThatRepliesThroughIt() {
         val log = ChatLog()
-        val id = log.add(event(hi))
+        val id = log.add(event(hi)).single()
         assertEquals("app:com.whatsapp:jo", id)
-        val t = log.thread(id!!, readThrough = 0)!!
+        val t = log.thread(id, readThrough = 0)!!
         assertEquals("Jo Lee", t.title)
         assertEquals("WhatsApp", t.appName)
         assertEquals(ReplyKind.REPLY_KIND_NOTIFICATION, t.reply)
@@ -28,20 +28,20 @@ class ChatLogTest {
     @Test fun theSameMessagesAgainChangeNothing() {
         val log = ChatLog()
         log.add(event(hi))
-        assertNull("a re-post of the same history", log.add(event(hi)))
-        val id = log.add(event(hi, ChatMessage("Jo Lee", "Or Saturday", 2_000)))
-        assertEquals(2, log.thread(id!!, 0)!!.messagesCount)
+        assertEquals("a re-post of the same history", emptyList<String>(), log.add(event(hi)))
+        val id = log.add(event(hi, ChatMessage("Jo Lee", "Or Saturday", 2_000))).single()
+        assertEquals(2, log.thread(id, 0)!!.messagesCount)
     }
 
     @Test fun messagesAlreadyInTheSmsStoreAreSkipped() {
         val log = ChatLog()
-        assertNull(log.add(event(hi)) { true })
+        assertEquals(emptyList<String>(), log.add(event(hi)) { true })
         assertEquals(emptyList<Any>(), log.threads(readThrough = { 0L }))
     }
 
     @Test fun aGoneNotificationMeansNoReplyFromHere() {
         val log = ChatLog()
-        val id = log.add(event(hi))!!
+        val id = log.add(event(hi)).single()
         assertEquals(id, log.removed("k1"))
         assertEquals(ReplyKind.REPLY_KIND_UNSPECIFIED, log.thread(id, 0)!!.reply)
         assertNull(log.replyKey(id))
@@ -50,7 +50,7 @@ class ChatLogTest {
 
     @Test fun aReplyFromHereIsNotDoubledByTheAppsEcho() {
         val log = ChatLog()
-        val id = log.add(event(hi))!!
+        val id = log.add(event(hi)).single()
         log.sent(id, "c-1", "See you there", at = 5_000, ok = true)
         log.add(event(hi, ChatMessage("", "See you there", 5_400)))
         val t = log.thread(id, 0)!!
@@ -61,7 +61,7 @@ class ChatLogTest {
 
     @Test fun readMarksAndOwnMessagesDontCountAsUnread() {
         val log = ChatLog()
-        val id = log.add(event(hi, ChatMessage("", "Yes", 1_500), ChatMessage("Jo Lee", "Great", 2_000)))!!
+        val id = log.add(event(hi, ChatMessage("", "Yes", 1_500), ChatMessage("Jo Lee", "Great", 2_000))).single()
         assertEquals(2, log.thread(id, 0)!!.unread)
         assertEquals(1, log.thread(id, 1_200)!!.unread)
     }
@@ -76,12 +76,12 @@ class ChatLogTest {
     }
 
     @Test fun blankMessagesAreIgnored() {
-        assertNull(ChatLog().add(event(ChatMessage("Jo", " ", 1))))
+        assertEquals(emptyList<String>(), ChatLog().add(event(ChatMessage("Jo", " ", 1))))
     }
 
     @Test fun anAppTurnedOffSinceGivesNothingMoreEvenWhatWasKept() {
         val log = ChatLog()
-        val id = log.add(event(hi))!!
+        val id = log.add(event(hi)).single()
         val off = { _: String -> false }
         assertNull(log.thread(id, 0, off))
         assertEquals(emptyList<Any>(), log.threads({ 0 }, off))
@@ -90,10 +90,41 @@ class ChatLogTest {
 
     @Test fun aNotificationReusedForAnotherConversationRepliesOnlyToThatOne() {
         val log = ChatLog()
-        val jo = log.add(event(hi, key = "shared", conversation = "jo"))!!
-        val sam = log.add(event(ChatMessage("Sam", "Hi", 2_000), key = "shared", conversation = "sam"))!!
+        val jo = log.add(event(hi, key = "shared", conversation = "jo")).single()
+        val changed = log.add(event(ChatMessage("Sam", "Hi", 2_000), key = "shared", conversation = "sam"))
+        val sam = "app:com.whatsapp:sam"
+        assertEquals("Jo's changes too, so the computer stops offering a reply there", listOf(sam, jo), changed)
         assertEquals("shared", log.replyKey(sam))
         assertNull("its reply would reach Sam", log.replyKey(jo))
         assertEquals(ReplyKind.REPLY_KIND_UNSPECIFIED, log.thread(jo, 0)!!.reply)
+    }
+
+    @Test fun aReusedNotificationThatGoesEndsTheReplyOfTheConversationUsingIt() {
+        val log = ChatLog()
+        log.add(event(hi, key = "shared", conversation = "jo"))
+        log.add(event(ChatMessage("Sam", "Hi", 2_000), key = "shared", conversation = "sam"))
+        assertEquals("Sam's, not Jo's (which already can't reply)", "app:com.whatsapp:sam", log.removed("shared"))
+        assertNull(log.replyKey("app:com.whatsapp:sam"))
+        assertNull("an unknown key changes nothing", log.removed("other"))
+    }
+
+    @Test fun aFailedReplyDoesntHideTheSameTextSentFromThePhone() {
+        val log = ChatLog()
+        val id = log.add(event(hi)).single()
+        log.sent(id, "c-1", "See you there", at = 5_000, ok = false)
+        log.add(event(hi, ChatMessage("", "See you there", 5_400)))
+        val t = log.thread(id, 0)!!
+        assertEquals(listOf("", "c-1", ""), t.messagesList.map { it.clientId })
+        assertEquals(SendStatus.SEND_STATUS_FAILED, t.messagesList[1].status)
+    }
+
+    @Test fun aRetryReplacesTheAttemptBeforeIt() {
+        val log = ChatLog()
+        val id = log.add(event(hi)).single()
+        log.sent(id, "c-1", "See you there", at = 5_000, ok = false)
+        log.sent(id, "c-1", "See you there", at = 6_000, ok = true)
+        val t = log.thread(id, 0)!!
+        assertEquals(2, t.messagesCount)
+        assertEquals(SendStatus.SEND_STATUS_SENT, t.messagesList.last().status)
     }
 }

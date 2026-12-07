@@ -7,6 +7,7 @@ import com.avetero.seam.protocol.v1.MessageThread
 import com.avetero.seam.protocol.v1.Payload
 import com.avetero.seam.protocol.v1.ReplyKind
 import com.avetero.seam.protocol.v1.TextMessage
+import kotlinx.coroutines.test.TestScope
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -35,5 +36,27 @@ class ReplyWindowTest {
         assertEquals("a page of older messages", Wakefulness.IDLE_MS, window(sync(ReplyKind.REPLY_KIND_SMS, outgoing = false, answers = true)))
         assertEquals("an old text that changed (read on the phone)", Wakefulness.IDLE_MS,
             window(sync(ReplyKind.REPLY_KIND_SMS, outgoing = false, at = now - Wakefulness.FRESH_MS - 1)))
+        assertEquals("a text from the future (a clock put back)", Wakefulness.IDLE_MS,
+            window(sync(ReplyKind.REPLY_KIND_SMS, outgoing = false, at = now + 10 * 60_000)))
+    }
+
+    @Test fun theMiddleOfAnAnswerSplitIntoPiecesOpensNoReplyWindow() {
+        val wake = Wakefulness(TestScope(), { now }) {}
+        val fresh = sync(ReplyKind.REPLY_KIND_SMS, outgoing = false)
+        wake.touchAfter(sync(ReplyKind.REPLY_KIND_SMS, outgoing = false, full = true))
+        wake.touchAfter(fresh) // a middle piece: neither full nor answers, but it's still the answer
+        wake.touchAfter(sync(ReplyKind.REPLY_KIND_SMS, outgoing = false, answers = true))
+        assertEquals(Wakefulness.IDLE_MS, wake.activeFor())
+        wake.touchAfter(fresh)
+        assertEquals("a new text after the answer still opens it", Wakefulness.REPLY_WINDOW_MS, wake.activeFor())
+    }
+
+    @Test fun anAnswerWhoseLastPieceNeverWentHoldsNothingBackForLong() {
+        var clock = now
+        val wake = Wakefulness(TestScope(), { clock }) {}
+        wake.touchAfter(sync(ReplyKind.REPLY_KIND_SMS, outgoing = false, full = true))
+        clock += Wakefulness.IDLE_MS
+        wake.touchAfter(sync(ReplyKind.REPLY_KIND_SMS, outgoing = false, at = clock - 1_000))
+        assertEquals(Wakefulness.REPLY_WINDOW_MS, wake.activeFor())
     }
 }

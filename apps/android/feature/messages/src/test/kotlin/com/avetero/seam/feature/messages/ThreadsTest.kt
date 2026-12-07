@@ -68,6 +68,66 @@ class ThreadsTest {
         assertEquals("c-3", t.messagesList.last().clientId)
     }
 
+    @Test fun theSameWordsSentTwiceKeepTheirOwnIdsAndStatuses() {
+        val first = StoredText("s5", sam, "OK", 10_400, outgoing = true)
+        val second = StoredText("s6", sam, "OK", 20_400, outgoing = true)
+        val sent = listOf(
+            SentText("c-1", 7, sam, "OK", 10_000, SendStatus.SEND_STATUS_DELIVERED),
+            SentText("c-2", 7, sam, "OK", 20_000, SendStatus.SEND_STATUS_SENT),
+        )
+        val t = Threads.sms(thread(first, second), { null }, 0, true, sent)
+        assertEquals(listOf("s5", "s6"), t.messagesList.map { it.id })
+        assertEquals(listOf("c-1", "c-2"), t.messagesList.map { it.clientId })
+        assertEquals(listOf(SendStatus.SEND_STATUS_DELIVERED, SendStatus.SEND_STATUS_SENT), t.messagesList.map { it.status })
+    }
+
+    @Test fun aFailedSendNeverClaimsATextThatWent() {
+        val fromThePhone = StoredText("s7", sam, "OK", 970_000, outgoing = true)
+        val failed = SentText("c-4", 7, sam, "OK", 1_000_000, SendStatus.SEND_STATUS_FAILED)
+        val t = Threads.sms(thread(fromThePhone), { null }, 0, true, listOf(failed))
+        assertEquals(listOf("s7", "c:c-4"), t.messagesList.map { it.id })
+        assertEquals("", t.messagesList[0].clientId)
+        assertEquals(SendStatus.SEND_STATUS_UNSPECIFIED, t.messagesList[0].status)
+        assertEquals(SendStatus.SEND_STATUS_FAILED, t.messagesList[1].status)
+        val inTheFailedBox = fromThePhone.copy(status = SendStatus.SEND_STATUS_FAILED)
+        assertEquals("the store's own failed copy is it", listOf("c-4"), Threads.sms(thread(inTheFailedBox), { null }, 0, true, listOf(failed)).messagesList.map { it.clientId })
+    }
+
+    @Test fun anMmsInTheCursorsLastSecondIsNotSkipped() {
+        assertEquals("1000 s is 1,000,000 ms, before the cursor", 1_001L, Threads.mmsBefore(1_000_500))
+        assertEquals("one exactly at the cursor stays out", 1_000L, Threads.mmsBefore(1_000_000))
+    }
+
+    @Test fun anSmsIsTheDefaultAppsMessageOnlyFromTheSameParty() {
+        val names = { n: String -> if (n == sam) "Sam Carter" else null }
+        assertTrue("by number", Threads.sameParty(sam, "+44 7700 900123", canName = true, names = names))
+        assertFalse(Threads.sameParty(sam, "+44 7700 900456", canName = true, names = names))
+        assertTrue("by the contact's name", Threads.sameParty(sam, "Sam Carter", canName = true, names = names))
+        assertFalse("someone else saying the same", Threads.sameParty(sam, "Jo Lee", canName = true, names = names))
+        assertTrue("no contacts: a name can't be checked", Threads.sameParty(sam, "Jo Lee", canName = false, names = { null }))
+        assertFalse("but a number can", Threads.sameParty(sam, "+44 7700 900456", canName = false, names = { null }))
+    }
+
+    @Test fun afterTheStoreChangesOnlyWhatMovedGoesUnlessThereIsNothingToCompare() {
+        val now = mapOf(1L to "300/4/1", 2L to "200/9/0", 3L to "100/2/1")
+        assertEquals(listOf(2L), Threads.moved(mapOf(1L to "300/4/1", 2L to "150/8/1", 3L to "100/2/1"), now))
+        assertEquals("a new conversation", listOf(3L), Threads.moved(mapOf(1L to "300/4/1", 2L to "200/9/0"), now))
+        assertEquals("nothing kept: every one, not just the newest", listOf(1L, 2L, 3L), Threads.moved(emptyMap(), now))
+    }
+
+    @Test fun signaturesAreKeptBetweenRuns() {
+        val s = mapOf(1L to "300/4/1", 22L to "200/9/0")
+        assertEquals(s, Threads.signaturesFrom(Threads.signaturesTo(s)))
+        assertEquals("a damaged line is skipped", mapOf(1L to "300/4/1"), Threads.signaturesFrom(setOf("1=300/4/1", "x=1", "nothing")))
+    }
+
+    @Test fun aDeliveryReportIsFinalOnlyWhenItSaysSo() {
+        assertEquals(true, Threads.deliveryReport(0x00))
+        assertEquals("temporary: another report follows", null, Threads.deliveryReport(0x20))
+        assertEquals(null, Threads.deliveryReport(0x3F))
+        assertEquals(false, Threads.deliveryReport(0x40))
+    }
+
     @Test fun storeColumnsMapToSendStatus() {
         assertEquals(SendStatus.SEND_STATUS_FAILED, Threads.status(type = 5, status = -1))
         assertEquals(SendStatus.SEND_STATUS_SENDING, Threads.status(type = 4, status = -1))
