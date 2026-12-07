@@ -91,25 +91,30 @@ internal object Pictures {
         MessageDigest.getInstance("SHA-256").digest(data).take(8).joinToString("") { "%02x".format(it) }
 }
 
-/** Whole pictures kept in memory for the computer to ask for, the least recently used going first. */
+/**
+ * Whole pictures kept in memory for the computer to ask for, the least recently used going first.
+ * A chat's picture keeps its [app]: once that app isn't shared, it isn't given out.
+ */
 class PictureCache(private val maxBytes: Int = 32 * 1024 * 1024) {
-    private val map = LinkedHashMap<String, Pair<ByteArray, String>>(16, 0.75f, true)
+    private class Kept(val data: ByteArray, val mime: String, val app: String?)
+    private val map = LinkedHashMap<String, Kept>(16, 0.75f, true)
     var bytes = 0
         private set
 
-    fun put(id: String, data: ByteArray, mime: String) {
+    fun put(id: String, data: ByteArray, mime: String, app: String? = null) {
         if (data.size > maxBytes) return
-        map.remove(id)?.let { bytes -= it.first.size }
-        map[id] = data to mime
+        map.remove(id)?.let { bytes -= it.data.size }
+        map[id] = Kept(data, mime, app)
         bytes += data.size
         val it = map.entries.iterator()
         while (bytes > maxBytes && it.hasNext()) {
-            bytes -= it.next().value.first.size
+            bytes -= it.next().value.data.size
             it.remove()
         }
     }
 
-    fun get(id: String): Pair<ByteArray, String>? = map[id]
+    fun get(id: String, shares: (String) -> Boolean = { true }): Pair<ByteArray, String>? =
+        map[id]?.takeIf { k -> k.app == null || shares(k.app) }?.let { it.data to it.mime }
 
     fun clear() {
         map.clear()

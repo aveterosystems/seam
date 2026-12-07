@@ -37,6 +37,14 @@ class PictureFitTest {
     }
 
     @Test
+    fun a_picture_already_under_the_smallest_side_is_tried_at_its_own_size_never_smaller() {
+        val tried = ArrayList<Int>()
+        assertEquals(5, PictureFit.fit(40, 16_000) { s, _ -> tried += s; ByteArray(5) }!!.size)
+        assertNull(PictureFit.fit(40, 4) { s, _ -> tried += s; ByteArray(5) })
+        assertEquals(listOf(40), tried.distinct())
+    }
+
+    @Test
     fun png_and_gif_go_as_they_are_only_within_the_full_size_limits() {
         assertTrue(PictureFit.keepAsIs("image/gif", 900_000, 800, 600, 1_500_000, 2048))
         assertTrue(PictureFit.keepAsIs("image/png", 1_500_000, 2048, 2048, 1_500_000, 2048))

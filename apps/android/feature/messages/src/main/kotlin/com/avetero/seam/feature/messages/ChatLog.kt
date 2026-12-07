@@ -69,12 +69,14 @@ class ChatLog(private val maxThreads: Int = 50, private val maxMessages: Int = 2
         // one, so no other conversation may reply through it, and the computer hears so
         val revoked = chats.filter { (other, o) -> other != id && o.meta.key == e.key && o.meta.canReply }.keys.toList()
         for (other in revoked) chats.getValue(other).let { it.meta = it.meta.copy(canReply = false) }
-        val fresh = e.messages.filter { (it.text.isNotBlank() || it.attachment.isNotEmpty()) && !inSms(it) }
+        val fresh = e.messages.filter { (it.text.isNotBlank() || it.attachment.isNotEmpty() || it.picture != null) && !inSms(it) }
         val chat = chats[id]
         if (chat == null && fresh.isEmpty()) return revoked
-        val c = chat ?: Chat(e).also { chats[id] = it }
+        // Only how to reply: its messages (and their pictures) live in [Chat.messages], where pausing drops them
+        val meta = e.copy(messages = emptyList(), bigPicture = null)
+        val c = chat ?: Chat(meta).also { chats[id] = it }
         var changed = chat == null || c.meta.canReply != e.canReply || c.meta.key != e.key || c.meta.title != e.title
-        c.meta = e
+        c.meta = meta
         for (m in fresh) {
             val mid = m.id
             val at = c.messages.indexOfFirst { it.id == mid }

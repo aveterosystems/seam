@@ -33,6 +33,24 @@ class ChatLogTest {
         assertEquals(2, log.thread(id, 0)!!.messagesCount)
     }
 
+    @Test fun aPictureWithNoWordsIsStillAMessage() {
+        val photo = Picture("n:3:p", "image/jpeg", 4, 3, ByteArray(1), ByteArray(2))
+        val log = ChatLog()
+        val id = log.add(event(ChatMessage("Jo Lee", "", 3_000, picture = photo))).single()
+        assertEquals("n:3:p", log.thread(id, 0)!!.messagesList.single().picturesList.single().id)
+    }
+
+    @Test fun pausingLeavesNoPictureWithHowToReplyEither() {
+        val photo = Picture("n:3:p", "image/jpeg", 4, 3, ByteArray(1), ByteArray(2))
+        val log = ChatLog()
+        val id = log.add(event(ChatMessage("Jo Lee", "The view", 3_000, picture = photo))).single()
+        log.dropPictures()
+        assertEquals(0, log.thread(id, 0)!!.messagesList.single().picturesCount)
+        val kept = log.replyTarget(id)!!
+        assertEquals(emptyList<ChatMessage>(), kept.messages.filter { it.picture != null })
+        assertEquals("k1", kept.key)
+    }
+
     @Test fun messagesAlreadyInTheSmsStoreAreSkipped() {
         val log = ChatLog()
         assertEquals(emptyList<String>(), log.add(event(hi)) { true })

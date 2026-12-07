@@ -26,9 +26,13 @@ internal class PhonePictures(app: Context, private val session: SessionApi, priv
     /** Sends whose picture is still arriving, by client id: where it goes and its words. */
     private val waiting = HashMap<String, Pair<String, String>>()
 
-    /** The computer asks for one picture whole: its pieces, or that it can't be had. */
-    fun request(r: PictureRequest) {
-        val whole = cache.get(r.pictureId) ?: fromStore(r)
+    /**
+     * The computer asks for one picture whole: its pieces, or that it can't be had. A chat's picture
+     * whose app [shares] no longer allows (Off or Sender only since) can't, even kept.
+     */
+    fun request(r: PictureRequest, shares: (String) -> Boolean) {
+        // A chat's is only ever in the cache: none of its ids is an MMS part's
+        val whole = cache.get(r.pictureId, shares) ?: fromStore(r)
         val pieces = whole?.let { (data, mime) -> runCatching { picturePieces(r.pictureId, mime, data) }.getOrNull() }
         for (p in pieces ?: listOf(pictureCantSend(r.pictureId))) {
             session.send(Payload.newBuilder().setPicturePiece(PicturePiece.parseFrom(p)).build())
@@ -78,11 +82,13 @@ internal class PhonePictures(app: Context, private val session: SessionApi, priv
 
     fun sentReport(pdu: String) = mms.done(pdu)
 
-    /** Paused, or the computer forgotten: no picture stays on the phone. */
-    fun clear() {
+    /** Paused, or the computer forgotten: no picture stays on the phone. Returns the sends still arriving, which now never go. */
+    fun clear(): List<String> {
+        val abandoned = waiting.keys.toList()
         assembler.clear()
         waiting.clear()
         cache.clear()
         store.dropPreviews()
+        return abandoned
     }
 }

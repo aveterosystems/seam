@@ -32,20 +32,24 @@ internal class MmsSender(private val app: Context) {
      */
     fun send(address: String, text: String, picture: ByteArray, mime: String, sent: (String) -> PendingIntent): Boolean {
         val txid = UUID.randomUUID().toString().replace("-", "")
-        var pdu = MmsPdu.sendReq(txid, address, text, picture, mime)
-        val max = carrierMax()
-        if (pdu.size > max) {
-            val room = max - (pdu.size - picture.size) - HEADROOM
-            val b = Pictures.decode(picture, Pictures.limits.sendSide.toInt()) ?: return false
-            val smaller = try { if (room > 0) Pictures.jpeg(b, Pictures.limits.sendSide.toInt(), room) else null } finally { b.recycle() } ?: return false
-            pdu = MmsPdu.sendReq(txid, address, text, smaller, "image/jpeg")
-        }
+        // An address with no number in it (a sender like BANK) has no PDU: it can't go
+        val pdu = runCatching { pdu(txid, address, text, picture, mime) }.getOrNull() ?: return false
         val file = File(dir, "$txid.pdu")
         return runCatching {
             file.writeBytes(pdu)
             val uri = Uri.Builder().scheme("content").authority(authority(app)).path(file.name).build()
             app.getSystemService(SmsManager::class.java).sendMultimediaMessage(app, uri, null, null, sent(file.name))
         }.onFailure { file.delete() }.isSuccess
+    }
+
+    private fun pdu(txid: String, address: String, text: String, picture: ByteArray, mime: String): ByteArray? {
+        val pdu = MmsPdu.sendReq(txid, address, text, picture, mime)
+        val max = carrierMax()
+        if (pdu.size <= max) return pdu
+        val room = max - (pdu.size - picture.size) - HEADROOM
+        val b = Pictures.decode(picture, Pictures.limits.sendSide.toInt()) ?: return null
+        val smaller = try { if (room > 0) Pictures.jpeg(b, Pictures.limits.sendSide.toInt(), room) else null } finally { b.recycle() } ?: return null
+        return MmsPdu.sendReq(txid, address, text, smaller, "image/jpeg")
     }
 
     /** The PDU is read: its file goes. */

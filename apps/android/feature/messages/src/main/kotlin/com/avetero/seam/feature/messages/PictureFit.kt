@@ -20,14 +20,15 @@ object PictureFit {
 
     /**
      * Encodes at falling quality, then at three quarters the size, until it's at most [maxBytes]:
-     * [encode] takes a longest side and a JPEG quality. Null when even the smallest is too big.
+     * [encode] takes a longest side and a JPEG quality. Null when even the smallest is too big. A
+     * picture already under [MIN_SIDE] is tried at its own size, never made smaller.
      */
     fun fit(side: Int, maxBytes: Int, encode: (side: Int, quality: Int) -> ByteArray?): ByteArray? {
         var s = side
-        while (s >= MIN_SIDE) {
+        do {
             for (q in QUALITIES) encode(s, q)?.let { if (it.size <= maxBytes) return it }
             s = s * 3 / 4
-        }
+        } while (s >= MIN_SIDE)
         return null
     }
 

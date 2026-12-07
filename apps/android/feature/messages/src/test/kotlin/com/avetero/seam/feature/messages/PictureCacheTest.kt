@@ -37,6 +37,17 @@ class PictureCacheTest {
     }
 
     @Test
+    fun a_chats_picture_isnt_given_once_its_app_isnt_shared() {
+        val c = PictureCache(maxBytes = 100)
+        c.put("n:1:a", ByteArray(10), "image/jpeg", app = "com.whatsapp")
+        c.put("mp7", ByteArray(10), "image/jpeg") // an MMS: no app
+        assertNotNull(c.get("n:1:a") { it == "com.whatsapp" })
+        assertNull(c.get("n:1:a") { false })
+        assertNotNull(c.get("mp7") { false })
+        assertNotNull("still kept, for when it's On again", c.get("n:1:a"))
+    }
+
+    @Test
     fun read_bounded_stops_past_its_limit() {
         assertArrayEquals(ByteArray(100) { 1 }, readBounded(ByteArrayInputStream(ByteArray(100) { 1 }), 100))
         assertNull(readBounded(ByteArrayInputStream(ByteArray(101)), 100))

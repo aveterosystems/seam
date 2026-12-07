@@ -91,11 +91,12 @@ class MessagesFeature(
 
     override fun receive(payload: Payload, fromPeer: String) {
         when (payload.bodyCase) {
-            Payload.BodyCase.MESSAGE_REQUEST -> payload.messageRequest.let { worker.execute { request(it) } }
+            // Paused: answered by nothing, so no MMS picture is read for it, nor a preview kept
+            Payload.BodyCase.MESSAGE_REQUEST -> payload.messageRequest.let { worker.execute { if (!pausedNow()) request(it) } }
             Payload.BodyCase.MESSAGE_SEND -> payload.messageSend.let { worker.execute { send(it) } }
             Payload.BodyCase.MESSAGE_READ -> payload.messageRead.let { worker.execute { read(it) } }
             // Paused: no picture is read or kept, and an ask goes unanswered
-            Payload.BodyCase.PICTURE_REQUEST -> payload.pictureRequest.let { worker.execute { if (!pausedNow()) pictures.request(it) } }
+            Payload.BodyCase.PICTURE_REQUEST -> payload.pictureRequest.let { worker.execute { if (!pausedNow()) pictures.request(it, notifications::sharesChats) } }
             Payload.BodyCase.PICTURE_PIECE -> payload.picturePiece.toByteArray().let { worker.execute { if (!pausedNow()) piece(it) } }
             else -> Unit
         }
@@ -129,14 +130,22 @@ class MessagesFeature(
 
     /** Seam was paused on the phone: every picture kept here goes. */
     fun paused() {
-        worker.execute {
-            pictures.clear()
-            chats.dropPictures()
-        }
+        worker.execute { dropPictures() }
     }
 
     /** Paused now, and nothing of a picture kept from before it. */
-    private fun pausedNow(): Boolean = session.pausedNow().also { if (it) { pictures.clear(); chats.dropPictures() } }
+    private fun pausedNow(): Boolean = session.pausedNow().also { if (it) dropPictures() }
+
+    /**
+     * Every picture kept here goes: the chats' and the computer's sends'. A send whose picture was
+     * still arriving won't go now, so it's Failed, and a Retry can send it again. Not re-sent to
+     * the computer while paused; it has the status at its next sync.
+     */
+    private fun dropPictures() {
+        val abandoned = pictures.clear()
+        chats.dropPictures()
+        sent.replaceAll { id, s -> s.copy(picture = null, status = if (id in abandoned) SendStatus.SEND_STATUS_FAILED else s.status) }
+    }
 
     // MARK: Chats
 
@@ -145,9 +154,11 @@ class MessagesFeature(
         if (session.pausedNow()) return
         val event = runCatching { ChatReader.read(sbn, appName, canReply) }.getOrNull() ?: return
         worker.execute {
+            // Paused since it was posted: nothing is read or kept
+            if (pausedNow()) return@execute
             // Read once, now: the app's grant to its pictures can go with the notification
             val event = ChatPictures.load(app, event)
-            for (m in event.messages) m.picture?.let { pictures.cache.put(it.id, it.full, it.mime) }
+            for (m in event.messages) m.picture?.let { pictures.cache.put(it.id, it.full, it.mime, event.appId) }
             // The default SMS app repeats texts Seam already reads from the store: those stay SMS
             // (from the same party: someone else's SMS saying the same never hides an RCS message)
             val smsApp = source().sms && event.appId == Telephony.Sms.getDefaultSmsPackage(app)
@@ -358,6 +369,8 @@ class MessagesFeature(
     }
 
     private fun resend(thread: Long) {
+        // Paused: nothing would go, and reading the store would keep its pictures' previews
+        if (session.pausedNow()) return
         val t = if (source().sms) store.thread(thread, perPage = limits.messagesPerPage.toInt()) else null
         changed(smsThread(t ?: StoredThread(thread, sent.values.filter { it.threadId == thread }.map { it.address }.distinct(), emptyList(), false)))
     }

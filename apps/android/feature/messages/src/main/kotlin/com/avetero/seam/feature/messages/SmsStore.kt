@@ -103,6 +103,8 @@ internal class SmsStore(private val resolver: ContentResolver) {
             read = read != 0L,
             attachment = labelled.firstNotNullOfOrNull { Threads.attachment(it.first) }.orEmpty(),
             pictures = pictures,
+            // MMS boxes are numbered as SMS types are: a send in the failed box is Failed
+            status = Threads.status(box.toInt(), -1),
         )
     }
 
@@ -118,9 +120,11 @@ internal class SmsStore(private val resolver: ContentResolver) {
         val (w, h) = Pictures.size(bytes) ?: return null
         val small = Pictures.decode(bytes, Pictures.limits.previewSide.toInt())
         val preview = small?.let { try { Pictures.preview(it) } finally { it.recycle() } } ?: ByteArray(0)
-        // shortcut: the whole size is what it would be at most, not re-encoded to know; exact only once asked for
+        // The type it goes as: as it is, or a JPEG (what Pictures.full makes of it)
+        val asIs = PictureFit.keepAsIs(mime, bytes.size, w, h, Pictures.limits.maxFullBytes.toInt(), Pictures.limits.fullSide.toInt())
+        // shortcut: a re-encoded one's size is what it would be at most, not re-encoded to know; exact only once asked for
         val size = minOf(bytes.size.toLong(), Pictures.limits.maxFullBytes.toLong())
-        MessagePicture.newBuilder().setId(Threads.mmsPictureId(part)).setMime(mime).setWidth(w).setHeight(h).setSize(size)
+        MessagePicture.newBuilder().setId(Threads.mmsPictureId(part)).setMime(if (asIs) mime else "image/jpeg").setWidth(w).setHeight(h).setSize(size)
             .setPreview(ByteString.copyFrom(preview)).build().also { previews[part] = it }
     }
 
