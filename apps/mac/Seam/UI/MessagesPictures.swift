@@ -84,7 +84,7 @@ extension PictureTile {
         switch load {
         case .loading?: ProgressView().controlSize(.small).frame(width: 20, height: 20)
         case .failed?: Button("Try again") { open(picture.id) }.buttonStyle(.bordered).controlSize(.small)
-        default: Image(systemName: "arrow.down.circle").font(.system(size: 17)).foregroundStyle(SeamStyle.Win.fg2)
+        default: Image(systemName: "arrow.down.circle").font(.system(size: 17)).foregroundStyle(SeamStyle.tealInk)
         }
     }
 }
@@ -167,18 +167,18 @@ private struct PictureState: View {
             ProgressView().controlSize(.small)
             Text(words).lineLimit(1).fixedSize()
         }
-        .padding(.horizontal, 12).frame(height: 30)
+        .padding(.horizontal, 12).frame(height: 32)
         .overPicture()
     }
 
     private func line(_ words: String) -> some View {
         // What happened, plainly: a retry, not a warning (the triangle means "not sent")
         HStack(spacing: 6) {
-            Image(systemName: "photo.badge.exclamationmark").foregroundStyle(SeamStyle.Win.fg2)
+            Image(systemName: "photo.badge.exclamationmark").symbolRenderingMode(.hierarchical).foregroundStyle(SeamStyle.Win.fg2)
             Text(words).lineLimit(1).fixedSize().padding(.trailing, 6)
             Button("Try again", action: retry).buttonStyle(.bordered).controlSize(.small)
         }
-        .padding(.leading, 12).padding(.trailing, 5).frame(height: 30)
+        .padding(.leading, 12).padding(.trailing, 6).frame(height: 32)
         .overPicture()
     }
 }
@@ -203,20 +203,21 @@ struct PictureViewer: View {
                 Text(title).font(.callout).foregroundStyle(.secondary).lineLimit(1)
                 Spacer(minLength: 16)
                 if let image {
+                    // Share as Quick Look and Photos have it: the symbol alone, named on hover and for VoiceOver
                     ShareLink(item: Image(nsImage: image), preview: SharePreview(title, image: Image(nsImage: image))) {
-                        Label("Share", systemImage: "square.and.arrow.up")
+                        Image(systemName: "square.and.arrow.up")
                     }
                     .buttonStyle(.bordered)
+                    .help("Share").accessibilityLabel("Share")
+                    .padding(.trailing, 4)
                 }
                 Button {
                     PictureImages.copy(full)
                     copied = true
                     DispatchQueue.main.asyncAfter(deadline: .now() + 1.3) { copied = false }
-                } label: {
-                    Label { SwapText(copied ? "✓ Copied" : "Copy", pane: true) } icon: { Image(systemName: "doc.on.doc") }
-                }
+                } label: { SwapText(copied ? "✓ Copied" : "Copy", pane: true) }
                 .accessibilityValue(copied ? "Copied" : "")
-                Button { PictureImages.save(full) } label: { Label("Save", systemImage: "square.and.arrow.down") }
+                Button("Save") { PictureImages.save(full) }
                 Button("Done", action: close).keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent)
                     .padding(.leading, 12)
             }
@@ -273,6 +274,7 @@ struct AttachmentChip: View {
         .padding(6).padding(.trailing, 2)
         // Raised over the field in both themes
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(light: 0xFFFFFF, dark: 0xFFFFFF, lightAlpha: 1, darkAlpha: 0.12)))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(SeamStyle.Win.line, lineWidth: 0.5))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(MessageLooks.chipWords(attachment))
     }
