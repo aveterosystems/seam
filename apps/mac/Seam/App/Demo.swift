@@ -92,6 +92,14 @@ enum Demo {
         }
         // SEAM_DEMO_QUIET: never take focus from whatever the user is doing (captured by window number instead)
         let quiet = env["SEAM_DEMO_QUIET"] != nil
+        if quiet {
+            // Behind everything and click-through, so a click meant for another app can't land here
+            Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { _ in
+                MainActor.assumeIsolated {
+                    for w in NSApp.windows where !w.ignoresMouseEvents { w.ignoresMouseEvents = true; w.orderBack(nil) }
+                }
+            }
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
             if !quiet { NSApp.activate(ignoringOtherApps: true) } // captured active, as people see it
             if env["SEAM_DEMO_MESSAGES"] != nil, let main = NSApp.windows.first(where: { $0.isVisible && ["Messages", "Notifications"].contains($0.title) }) {
