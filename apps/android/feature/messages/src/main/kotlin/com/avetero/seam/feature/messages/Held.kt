@@ -10,7 +10,12 @@ import com.avetero.seam.protocol.v1.MessageThread
  * longer reply through its notification). Sent with the next sync, or when the computer connects or
  * Seam resumes. Memory only; a full sync replaces it. Worker thread.
  */
-internal class Held {
+internal class Held(
+    /** A full sync was owed when Seam last stopped. */
+    owed: Boolean = false,
+    /** Keeps that one is owed, across restarts, until the caller has sent one and forgets it. */
+    private val owe: () -> Unit = {},
+) {
     private val removed = LinkedHashSet<String>()
     private val changed = LinkedHashSet<String>()
     /**
@@ -21,7 +26,7 @@ internal class Held {
     private val owedRemoved = LinkedHashSet<String>()
     private val owedChanged = LinkedHashSet<String>()
     /** A pause came: anything sent before it, a full sync included, may have been dropped. */
-    private var fullDue = false
+    private var fullDue = owed
 
     fun removed(ids: Collection<String>) {
         removed += ids
@@ -54,6 +59,7 @@ internal class Held {
      */
     fun paused() {
         fullDue = true
+        owe()
         removed(owedRemoved.toList())
         owedChanged.forEach(::changed)
     }

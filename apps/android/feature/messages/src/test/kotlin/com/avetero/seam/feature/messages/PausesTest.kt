@@ -87,4 +87,15 @@ class PausesTest {
         assertEquals(true, Pauses.fullNow(paused = false, answerOwed = false, shared = true, held = held))
         assertEquals("once", false, Pauses.fullNow(paused = false, answerOwed = false, shared = true, held = held))
     }
+
+    @Test fun aPauseSeenWhileActiveThenARestartAfterItRanOutStillSendsEverything() {
+        var stored = false
+        val before = Held(stored) { stored = true }
+        val beforePauses = Pauses(before, { true }, { picturesDropped++ }) { fullSyncs++ }
+        beforePauses.paused() // still paused: nothing goes, and Seam stops before the pause ends
+        assertEquals(0, fullSyncs)
+        // The next launch, the pause long over, and settled: the connection's catch-up still owes everything
+        val after = Held(stored)
+        assertEquals(true, Pauses.fullNow(paused = false, answerOwed = false, shared = true, held = after))
+    }
 }

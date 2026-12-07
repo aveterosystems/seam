@@ -105,7 +105,8 @@ class MessagesFeature(
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, Pair<Long, String>>) = size > MAX_SENT
     }
     private val names = HashMap<String, String?>()
-    private val held = Held()
+    // A full sync owed after a pause is kept until one has gone: Seam can stop before then
+    private val held = Held(prefs.getBoolean(FULL_DUE, false)) { prefs.edit().putBoolean(FULL_DUE, true).apply() }
     private val pauses = Pauses(held, { session.pausedNow() }, ::dropPictures, ::catchUp)
     /** Each SMS conversation's newest date, count and read state, as last sent; null until read from [prefs]. */
     private var signatures: Map<Long, String>? = null
@@ -314,7 +315,7 @@ class MessagesFeature(
 
     /** Everything, for a computer that asked: the newest SMS conversations and the chats, newest first. */
     private fun full() {
-        prefs.edit().putBoolean(ASKED, true).remove(ANSWER_OWED).apply()
+        prefs.edit().putBoolean(ASKED, true).apply()
         askedState.value = true
         val source = source()
         prefs.edit().putInt(SHARED, Threads.shareBits(source)).apply()
@@ -329,6 +330,8 @@ class MessagesFeature(
         val unplaced = Threads.unplaced(sent.values, System.currentTimeMillis(), source.sms)
             .map { (id, texts) -> smsThread(StoredThread(id, texts.map { it.address }.distinct(), emptyList(), false)) }
         push(Threads.full(stored.map(::smsThread) + unplaced, chats.threads(::readThrough, ::chatsOn, textsFrom()), more, source))
+        // Only now is nothing owed: had Seam stopped before, the next catch-up sends everything
+        prefs.edit().remove(ANSWER_OWED).remove(FULL_DUE).apply()
     }
 
     /** The SMS store changed: what's new goes to the computer as a change. */
@@ -651,6 +654,7 @@ class MessagesFeature(
         const val ALLOWED = "allowed"
         const val ASK = "ask"
         const val ANSWER_OWED = "answer_owed"
+        const val FULL_DUE = "full_due"
         const val READ = "read:"
         const val SIGNATURES = "signatures"
         const val SHARED = "shared"
