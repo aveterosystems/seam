@@ -15,10 +15,17 @@ import org.junit.Test
 class ReplyWindowTest {
     private val now = 10_000_000L
 
-    private fun sync(reply: ReplyKind, outgoing: Boolean, full: Boolean = false, at: Long = now - 1_000, answers: Boolean = false) =
+    private fun sync(
+        reply: ReplyKind,
+        outgoing: Boolean,
+        full: Boolean = false,
+        at: Long = now - 1_000,
+        answers: Boolean = false,
+        updatedAt: Long = 0,
+    ) =
         Payload.newBuilder().setMessageSync(
             MessageSync.newBuilder().setFull(full).addThreads(
-                MessageThread.newBuilder().setReply(reply).addMessages(TextMessage.newBuilder().setOutgoing(outgoing).setAt(at)),
+                MessageThread.newBuilder().setReply(reply).setUpdatedAt(updatedAt).addMessages(TextMessage.newBuilder().setOutgoing(outgoing).setAt(at)),
             ).apply { if (answers) setAnswers(MessageRequest.newBuilder().setThreadId("sms:1")) },
         ).build()
 
@@ -38,6 +45,10 @@ class ReplyWindowTest {
             window(sync(ReplyKind.REPLY_KIND_SMS, outgoing = false, at = now - Wakefulness.FRESH_MS - 1)))
         assertEquals("a text from the future (a clock put back)", Wakefulness.IDLE_MS,
             window(sync(ReplyKind.REPLY_KIND_SMS, outgoing = false, at = now + 10 * 60_000)))
+        assertEquals("a piece of a page of older texts, recent but not the newest", Wakefulness.IDLE_MS,
+            window(sync(ReplyKind.REPLY_KIND_SMS, outgoing = false, at = now - 30_000, updatedAt = now - 1_000)))
+        assertEquals("the conversation's newest text still opens it", Wakefulness.REPLY_WINDOW_MS,
+            window(sync(ReplyKind.REPLY_KIND_SMS, outgoing = false, at = now - 1_000, updatedAt = now - 1_000)))
     }
 
     @Test fun theMiddleOfAnAnswerSplitIntoPiecesOpensNoReplyWindow() {

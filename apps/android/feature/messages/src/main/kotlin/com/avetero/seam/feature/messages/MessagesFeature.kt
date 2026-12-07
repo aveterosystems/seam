@@ -139,7 +139,14 @@ class MessagesFeature(
         if (r.threadId.isEmpty()) return full()
         val sms = Threads.smsId(r.threadId)
         val thread = if (sms != null && source().sms) {
-            store.thread(sms, r.before, limits.messagesPerPage.toInt())?.let { smsThread(it) }
+            store.thread(sms, r.before, limits.messagesPerPage.toInt())?.let { smsThread(it) }?.let { page ->
+                // A page of older texts is still updated as of the conversation's newest one: the
+                // computer's list order holds, and the phone doesn't take the page for a new text
+                if (r.before <= 0) page else {
+                    val newest = store.thread(sms, perPage = 1)?.messages?.lastOrNull()?.at ?: 0
+                    page.toBuilder().setUpdatedAt(maxOf(page.updatedAt, newest)).build()
+                }
+            }
         } else {
             // An app turned Off or Sender only since gives nothing more, even what was kept
             chats.thread(r.threadId, readThrough(r.threadId), notifications::sharesChats)

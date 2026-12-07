@@ -113,8 +113,10 @@ internal class Wakefulness(
             payload.hasMessageSync() && !payload.messageSync.full && !payload.messageSync.hasAnswers() &&
                 payload.messageSync.threadsList.any { t ->
                     val last = t.messagesList.lastOrNull()
-                    // Not from the future either (a clock put back): only a text from the last two minutes
-                    t.reply != ReplyKind.REPLY_KIND_UNSPECIFIED && last != null && !last.outgoing && last.at <= now && now - last.at < FRESH_MS
+                    // Not from the future either (a clock put back): only a text from the last two minutes, and
+                    // the conversation's newest (a page of older ones, even recent, is an answer, not a new text)
+                    t.reply != ReplyKind.REPLY_KIND_UNSPECIFIED && last != null && !last.outgoing && last.at <= now &&
+                        now - last.at < FRESH_MS && last.at >= t.updatedAt
                 } -> REPLY_WINDOW_MS
             else -> IDLE_MS
         }
