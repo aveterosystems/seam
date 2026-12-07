@@ -6,53 +6,56 @@ import SeamSession
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// A picture in a conversation: its preview (or, for one written here, itself), rounded, at most
-/// 240 pt on its longest side. Clicking it asks for it whole; while that comes it says so in place,
-/// and a failed load offers Try again.
+/// A picture in a conversation: its preview (or, for one written here, itself), rounded, 240 pt
+/// wide. Clicking it asks for it whole; while that comes the picture softens under a floating line
+/// saying so, and a failed load offers Try again in the same place.
 struct PictureTile: View {
     let picture: Seam_V1_MessagePicture
     let message: Seam_V1_TextMessage
     let thread: Seam_V1_MessageThread
     let messages: MessagesFeature
     let phone: String
+    /// A caption follows: the corner it meets is tighter, so the two read as one message.
+    var joined = false
     let open: (String) -> Void
-    @Environment(\.accessibilityReduceMotion) private var reduce
     @State private var hover = false
 
     var body: some View {
-        let size = MessageLooks.pictureSize(width: picture.width, height: picture.height)
         let load = messages.pictures[picture.id]
+        let image = PictureImages.image(picture, full: messages.full[picture.id])
+        // Picture-sized even before there's anything to show, so nothing moves when it comes
+        let size = MessageLooks.pictureSize(width: picture.width, height: picture.height)
+        let shape = PictureShape.make(joined: joined, outgoing: message.outgoing)
         Button { open(picture.id) } label: {
             ZStack {
-                if let image = PictureImages.image(picture, full: messages.full[picture.id]) {
+                if let image {
                     Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
+                        .frame(width: size.width, height: size.height)
+                        // Softened while the whole one comes, as the viewer's preview is
+                        .blur(radius: load == .loading ? 6 : 0, opaque: true)
+                        .opacity(load == .loading ? 0.75 : 1)
                 } else {
-                    // No preview: a quiet stand-in the picture's own shape, saying what a click does
-                    Rectangle().fill(SeamStyle.Win.fill2)
-                    if load == nil {
-                        VStack(spacing: 6) {
-                            Image(systemName: "photo").font(.system(size: 28, weight: .light))
-                            Text("Photo").font(.callout.weight(.medium))
-                            Text("Click to load from \(phone)").font(.caption).multilineTextAlignment(.center)
-                        }
-                        .foregroundStyle(SeamStyle.Win.fg2).padding(16)
-                    }
+                    PicturePlaceholder(detail: load == nil ? "Click to load from \(phone)" : nil, size: size)
                 }
+                if hover && load == nil { SeamStyle.Win.fill2 }
                 if load == .loading || load == .failed {
-                    // A strip along the bottom, the same slot for both, so the picture stays in view
                     PictureState(failed: load == .failed, phone: phone) { open(picture.id) }
+                        .padding(8)
                         .frame(maxHeight: .infinity, alignment: .bottom)
                         .transition(.opacity)
                 }
             }
             .frame(width: size.width, height: size.height)
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(SeamStyle.Win.line))
-            .brightness(hover && load == nil ? -0.04 : 0)
-            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .clipShape(shape)
+            // A hairline keeps a pale picture's edge on the window; a card has its fill instead
+            .overlay { if image != nil { shape.stroke(SeamStyle.Win.line, lineWidth: 1) } }
+            .contentShape(shape)
         }
         .buttonStyle(PressableStyle())
-        .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+        .onHover { h in
+            withAnimation(.easeOut(duration: 0.15)) { hover = h }
+            if h { NSCursor.pointingHand.push() } else { NSCursor.pop() }
+        }
         .animation(Motion.fade, value: load)
         .help("Open")
         .accessibilityLabel(MessageLooks.pictureLabel(message, from: thread.group ? "" : thread.title))
@@ -67,7 +70,57 @@ struct PictureTile: View {
     }
 }
 
-/// Along a picture's foot while it's fetched: a spinner and where from; failed: so, and Try again.
+/// A picture with nothing to show: one with no preview yet, at its own `size` (`detail` says what a
+/// click does), or, as a short card, a chat app's photo that stays on the phone.
+struct PicturePlaceholder: View {
+    var detail: String?
+    var size: CGSize?
+
+    var body: some View {
+        Group {
+            if let size {
+                VStack(spacing: 2) {
+                    symbol.padding(.bottom, 8)
+                    words(alignment: .center)
+                }
+                .padding(16)
+                .frame(width: size.width, height: size.height)
+            } else {
+                HStack(spacing: 12) {
+                    symbol
+                    words(alignment: .leading)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 16)
+                .frame(width: 240, height: 64)
+            }
+        }
+        .background(SeamStyle.Win.fill2)
+    }
+
+    private var symbol: some View {
+        Image(systemName: "photo").font(.system(size: 26, weight: .light)).foregroundStyle(SeamStyle.Win.fg2)
+    }
+
+    private func words(alignment: HorizontalAlignment) -> some View {
+        VStack(alignment: alignment, spacing: 1) {
+            Text("Photo").font(.body.weight(.medium)).foregroundStyle(SeamStyle.Win.fg)
+            if let detail { Text(detail).font(.callout).foregroundStyle(SeamStyle.Win.fg2).lineLimit(1) }
+        }
+    }
+}
+
+/// A picture's rounded shape; joined to its caption, the corner that meets it is tighter.
+enum PictureShape {
+    static func make(joined: Bool, outgoing: Bool) -> UnevenRoundedRectangle {
+        let tight: CGFloat = joined ? 6 : 16
+        return UnevenRoundedRectangle(topLeadingRadius: 16, bottomLeadingRadius: outgoing ? 16 : tight,
+                                      bottomTrailingRadius: outgoing ? tight : 16, topTrailingRadius: 16, style: .continuous)
+    }
+}
+
+/// Floating at a picture's foot while it's fetched (a spinner and where from), or, failed, what's
+/// true and Try again: one slot for both.
 private struct PictureState: View {
     let failed: Bool
     let phone: String
@@ -76,38 +129,36 @@ private struct PictureState: View {
     var body: some View {
         Group {
             if failed {
-                // One line where it fits, the button under the words on a narrow picture
+                // The loading capsule's slot and shape, its words swapped (shorter on a narrow picture)
                 ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 6) { words; Spacer(minLength: 4); again }
-                    VStack(alignment: .leading, spacing: 6) { words; again }
+                    line("Full size is still on \(phone)")
+                    line("Still on \(phone)")
                 }
             } else {
                 HStack(spacing: 6) {
                     ProgressView().controlSize(.small)
-                    Text("Getting full size from \(phone)").lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 0)
+                    Text("Getting full size from \(phone)").lineLimit(1).truncationMode(.middle)
                 }
+                .padding(.horizontal, 10).padding(.vertical, 5)
+                .floatingSurface()
             }
         }
         .font(.callout)
-        .padding(.horizontal, 10).padding(.vertical, 8)
-        .frame(maxWidth: .infinity, minHeight: 38, alignment: .leading)
-        .foregroundStyle(SeamStyle.Win.fg)
-        // Solid, so the words never take the picture's colour
-        .background(SeamStyle.Win.background.opacity(0.94))
     }
 
-    private var words: some View {
+    private func line(_ words: String) -> some View {
         // What happened, plainly: a retry, not a warning (the triangle means "not sent")
-        Text("Full size is still on \(phone)").lineLimit(2).fixedSize(horizontal: false, vertical: true)
-    }
-
-    private var again: some View {
-        Button("Try again", action: retry).buttonStyle(.bordered).controlSize(.small)
+        HStack(spacing: 6) {
+            Image(systemName: "photo.badge.exclamationmark").foregroundStyle(SeamStyle.Win.fg2)
+            Text(words).lineLimit(1).fixedSize()
+            Button("Try again", action: retry).buttonStyle(.bordered).controlSize(.small)
+        }
+        .padding(.leading, 10).padding(.trailing, 4).padding(.vertical, 4)
+        .floatingSurface()
     }
 }
 
-/// The picture whole, as Quick Look shows one: as big as fits, with who sent it, Copy and Save.
+/// The picture whole, as Quick Look shows one: as big as fits and zoomable, with who sent it, Share, Copy and Save.
 struct PictureViewer: View {
     let full: FullPicture
     let title: String
@@ -115,26 +166,38 @@ struct PictureViewer: View {
     @State private var copied = false
 
     var body: some View {
+        let image = PictureImages.whole(full)
         VStack(spacing: 0) {
-            if let image = PictureImages.whole(full) {
+            if let image {
                 let size = PictureViewer.fit(image)
-                Image(nsImage: image).resizable().aspectRatio(contentMode: .fit)
+                PictureZoom(image: image, label: title, close: close)
                     .frame(width: size.width, height: size.height)
-                    .accessibilityLabel(title)
+                    .background(SeamStyle.Win.fill)
             }
             HStack(spacing: 8) {
                 Text(title).font(.callout).foregroundStyle(.secondary).lineLimit(1)
                 Spacer(minLength: 16)
+                if let image {
+                    ShareLink(item: Image(nsImage: image), preview: SharePreview(title, image: Image(nsImage: image))) {
+                        Label("Share", systemImage: "square.and.arrow.up")
+                    }
+                    .buttonStyle(.bordered)
+                }
                 Button {
                     PictureImages.copy(full)
                     copied = true
                     DispatchQueue.main.asyncAfter(deadline: .now() + 1.3) { copied = false }
-                } label: { SwapText(copied ? "✓ Copied" : "Copy", pane: true) }
+                } label: {
+                    Label { SwapText(copied ? "✓ Copied" : "Copy", pane: true) } icon: { Image(systemName: "doc.on.doc") }
+                }
                 .accessibilityValue(copied ? "Copied" : "")
-                Button("Save") { PictureImages.save(full) }
+                Button { PictureImages.save(full) } label: { Label("Save", systemImage: "square.and.arrow.down") }
                 Button("Done", action: close).keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent)
+                    .padding(.leading, 12)
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
+            .background(.bar)
+            .overlay(alignment: .top) { Divider() }
         }
         .background(SeamStyle.Win.background)
         .onExitCommand(perform: close)
@@ -172,8 +235,8 @@ struct AttachmentChip: View {
             .frame(width: 44, height: 44)
             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             SwapText(MessageLooks.chipWords(attachment), symbol: attachment == .unusable ? "exclamationmark.circle.fill" : nil)
-                .font(.callout)
-                .foregroundStyle(attachment == .unusable ? AnyShapeStyle(SeamStyle.danger) : AnyShapeStyle(.secondary))
+                .font(.callout.monospacedDigit())
+                .foregroundStyle(attachment == .unusable ? AnyShapeStyle(SeamStyle.danger) : AnyShapeStyle(SeamStyle.Win.fg2))
             Button(action: remove) {
                 Image(systemName: "xmark.circle.fill").font(.system(size: 16)).foregroundStyle(.secondary)
                     .frame(width: 28, height: 28).contentShape(Circle())
@@ -182,8 +245,10 @@ struct AttachmentChip: View {
             .help("Remove picture")
             .accessibilityLabel("Remove picture")
         }
-        .padding(6).padding(.trailing, 4)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(SeamStyle.Win.fill))
+        .padding(6).padding(.trailing, 2)
+        // Raised over the field in both themes
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(light: 0xFFFFFF, dark: 0xFFFFFF, lightAlpha: 1, darkAlpha: 0.12)))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(SeamStyle.Win.line))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(MessageLooks.chipWords(attachment))
     }

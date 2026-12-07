@@ -83,7 +83,7 @@ public enum MessageLooks {
 
     /// Under a chat's attachment that the phone couldn't read: where to see it.
     public static func attachmentDetail(_ m: Seam_V1_TextMessage, chat: Bool, phone: String) -> String {
-        chat && m.attachment == "Photo" ? "Open on \(phone)" : "On \(phone)"
+        chat && m.attachment == "Photo" ? "Only on \(phone)" : "On \(phone)"
     }
 
     /// VoiceOver's words for a picture: "Photo from Sam", "Your photo".
@@ -95,11 +95,10 @@ public enum MessageLooks {
 
     /// A picture's drawn size: its aspect kept, its longest side [maxSide] points, and neither side
     /// under 48 (a very long one keeps a sliver); a square when its size is unknown.
-    public static func pictureSize(width: UInt32, height: UInt32, maxSide: Double = 240) -> CGSize {
-        guard width > 0, height > 0 else { return CGSize(width: maxSide * 0.75, height: maxSide * 0.75) }
-        let w = Double(width), h = Double(height)
-        let k = maxSide / max(w, h)
-        return CGSize(width: max((w * k).rounded(), 48), height: max((h * k).rounded(), 48))
+    public static func pictureSize(width: UInt32, height: UInt32, side: Double = 240) -> CGSize {
+        // One width for every picture; the height follows its shape, within reason (the rest is cropped)
+        guard width > 0, height > 0 else { return CGSize(width: side, height: side * 0.75) }
+        return CGSize(width: side, height: min(max((side * Double(height) / Double(width)).rounded(), side / 2), side * 4 / 3))
     }
 
     /// The row's preview: "You: …" for yours, "Priya: …" in a group, else just the text.
@@ -129,7 +128,7 @@ public enum MessageLooks {
         case .notSentOff: "Not sent: Seam was paused on your phone"
         case .notSentTooLong: "Not sent: longer than \(messageLimits().maxText.formatted()) characters"
         case .notSentGroup: "Not sent: group texts go from your phone"
-        case .notSentTooBig: "Not sent: the picture is too big"
+        case .notSentTooBig: "Not sent: too big for a text. Try a smaller picture"
         case .notSentNoPictures: "Not sent: pictures can't be sent here"
         }
     }

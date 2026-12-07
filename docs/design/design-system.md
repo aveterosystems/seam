@@ -166,6 +166,7 @@ Each meaning has one row, and every app uses that row's icon. A new meaning gets
 | A picture that couldn't come | `photo.badge.exclamationmark` | Material `broken_image` | `image-missing-symbolic` |
 | Save (a copy chosen where to keep) | `square.and.arrow.down` | Material `download` | `document-save-as-symbolic` |
 | Copy | `doc.on.doc` | Material `content_copy` | `edit-copy-symbolic` |
+| Share (the system's share menu) | `square.and.arrow.up` | Material `share` | `send-to-symbolic` |
 
 ## Floating surfaces
 

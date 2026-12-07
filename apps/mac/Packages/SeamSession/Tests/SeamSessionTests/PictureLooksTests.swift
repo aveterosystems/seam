@@ -104,7 +104,7 @@ import UniformTypeIdentifiers
     }
 
     @Test func pictureTextsSayWhyAndOfferNoRetry() {
-        #expect(MessageLooks.words(.notSentTooBig) == "Not sent: the picture is too big")
+        #expect(MessageLooks.words(.notSentTooBig) == "Not sent: too big for a text. Try a smaller picture")
         #expect(MessageLooks.words(.notSentNoPictures) == "Not sent: pictures can't be sent here")
         #expect(MessageLooks.notSent(.notSentTooBig) && MessageLooks.notSent(.notSentNoPictures))
         #expect(MessageLooks.rowWords(.notSentTooBig) == "Not sent")
@@ -121,14 +121,14 @@ import UniformTypeIdentifiers
         m.outgoing = true
         #expect(MessageLooks.pictureLabel(m, from: "") == "Your photo")
         let label = Seam_V1_TextMessage.with { $0.attachment = "Photo" }
-        #expect(MessageLooks.attachmentDetail(label, chat: true, phone: "Pixel 9") == "Open on Pixel 9")
+        #expect(MessageLooks.attachmentDetail(label, chat: true, phone: "Pixel 9") == "Only on Pixel 9")
         #expect(MessageLooks.attachmentDetail(Seam_V1_TextMessage.with { $0.attachment = "Video" }, chat: true, phone: "Pixel 9") == "On Pixel 9")
     }
 
-    @Test func pictureSizeKeepsTheAspectWithin240() {
+    @Test func everyPictureIs240WideWithItsShapeWithinReason() {
         #expect(MessageLooks.pictureSize(width: 4000, height: 3000) == CGSize(width: 240, height: 180))
-        #expect(MessageLooks.pictureSize(width: 1080, height: 1920) == CGSize(width: 135, height: 240))
-        #expect(MessageLooks.pictureSize(width: 5000, height: 100) == CGSize(width: 240, height: 48))
-        #expect(MessageLooks.pictureSize(width: 0, height: 0) == CGSize(width: 180, height: 180))
+        #expect(MessageLooks.pictureSize(width: 1080, height: 1920) == CGSize(width: 240, height: 320))
+        #expect(MessageLooks.pictureSize(width: 5000, height: 100) == CGSize(width: 240, height: 120))
+        #expect(MessageLooks.pictureSize(width: 0, height: 0) == CGSize(width: 240, height: 180))
     }
 }

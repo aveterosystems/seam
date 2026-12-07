@@ -56,6 +56,11 @@ struct ThreadView: View {
                     .animation(Motion.spatial(reduce), value: messages.bubbles.map(\.id))
                 }
                 .defaultScrollAnchor(.bottom)
+                // A picture being fetched, or that couldn't be, is kept in view
+                .onChange(of: busy, initial: true) { _, id in
+                    guard let id, let b = messages.bubbles.first(where: { $0.message.pictures.contains { $0.id == id } }) else { return }
+                    DispatchQueue.main.async { withAnimation(Motion.spatial(reduce)) { proxy.scrollTo(b.id) } }
+                }
                 // Bubbles fade under the header instead of being cut through
                 .mask(VStack(spacing: 0) { LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 40); Color.black })
                 .onChange(of: messages.bubbles.last?.id) { _, id in
@@ -77,7 +82,7 @@ struct ThreadView: View {
         .onAppear {
             #if DEBUG
             if ProcessInfo.processInfo.environment["SEAM_DEMO_MESSAGES"] == "pictureviewer",
-               let id = messages.bubbles.lazy.flatMap(\.message.pictures).first?.id { open(id) }
+               let id = messages.bubbles.flatMap(\.message.pictures).last?.id { open(id) }
             #endif
         }
         .sheet(item: $viewing) { v in
@@ -85,6 +90,10 @@ struct ThreadView: View {
                 PictureViewer(full: full, title: v.title) { viewing = nil }
             }
         }
+    }
+
+    private var busy: String? {
+        controller.messages.pictures.first { $0.value == .loading || $0.value == .failed }?.key
     }
 
     /// A picture clicked: shown at once when it's here whole, else asked of the phone.
@@ -131,7 +140,7 @@ private struct ItemView: View {
                     BubbleShape(message: m, waiting: b.local != nil && !MessageLooks.notSent(b.local), thread: thread, messages: messages, phone: phoneName, open: open)
                         .overlay(alignment: .leading) {
                             if MessageLooks.notSent(b.local) {
-                                Image(systemName: b.local == .notSentOff ? "pause.circle.fill" : "exclamationmark.circle.fill")
+                                Image(systemName: b.local == .notSentOff ? "pause.circle.fill" : "exclamationmark.triangle.fill")
                                     .foregroundStyle(b.local == .notSentOff ? SeamStyle.paused : SeamStyle.danger)
                                     .offset(x: -22).accessibilityHidden(true)
                             }
@@ -163,16 +172,32 @@ private struct BubbleShape: View {
         // A caption sits as close to its picture as the next message does to it
         VStack(alignment: message.outgoing ? .trailing : .leading, spacing: 2) {
             ForEach(message.pictures, id: \.id) { p in
-                PictureTile(picture: p, message: message, thread: thread, messages: messages, phone: phone, open: open)
+                PictureTile(picture: p, message: message, thread: thread, messages: messages, phone: phone,
+                            joined: p.id == message.pictures.last?.id && !message.text.isEmpty, open: open)
                     .opacity(waiting ? 0.6 : 1)
             }
-            if !message.text.isEmpty || !message.attachment.isEmpty { words }
+            // A photo that stayed on the phone: a picture-sized card like one with no preview
+            if photoOnPhone {
+                PicturePlaceholder(detail: MessageLooks.attachmentDetail(message, chat: !thread.appID.isEmpty, phone: phone))
+                    .clipShape(PictureShape.make(joined: !message.text.isEmpty, outgoing: message.outgoing))
+                    .accessibilityElement(children: .combine)
+            }
+            if !message.text.isEmpty || (!message.attachment.isEmpty && !photoOnPhone) { words }
         }
     }
 
+    /// Under a picture, the corner meeting it is tighter, as the picture's is.
+    private var captionShape: UnevenRoundedRectangle {
+        let tight: CGFloat = message.pictures.isEmpty && !photoOnPhone ? 17 : 6
+        return UnevenRoundedRectangle(topLeadingRadius: message.outgoing ? 17 : tight, bottomLeadingRadius: 17,
+                                      bottomTrailingRadius: 17, topTrailingRadius: message.outgoing ? tight : 17, style: .continuous)
+    }
+
+    private var photoOnPhone: Bool { message.attachment == "Photo" && message.pictures.isEmpty }
+
     private var words: some View {
         MaxWidth(max: 460) { VStack(alignment: .leading, spacing: 4) {
-            if !message.attachment.isEmpty {
+            if !message.attachment.isEmpty && !photoOnPhone {
                 // Attachments stay on the phone: a placeholder the size of a picture, saying so
                 HStack(spacing: 8) {
                     Image(systemName: symbol).font(.system(size: 18, weight: .light))
@@ -190,8 +215,7 @@ private struct BubbleShape: View {
         }
         .padding(.horizontal, 12).padding(.vertical, 7)
         .foregroundStyle(message.outgoing ? SeamStyle.onTeal : SeamStyle.Win.fg)
-        .background(RoundedRectangle(cornerRadius: 17, style: .continuous)
-            .fill(message.outgoing ? AnyShapeStyle(SeamStyle.teal) : AnyShapeStyle(SeamStyle.Win.fill2)))
+        .background(captionShape.fill(message.outgoing ? AnyShapeStyle(SeamStyle.teal) : AnyShapeStyle(SeamStyle.Win.fill2)))
         }
         .contextMenu {
             Button("Copy") { copyText(message.text) }

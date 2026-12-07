@@ -46,18 +46,10 @@ struct Composer: View {
                 .padding(.vertical, 10).padding(.horizontal, 16)
                 .transition(.opacity)
             } else {
-                if let attachment {
-                    AttachmentChip(attachment: attachment) { self.attachment = nil }
-                        .fixedSize(horizontal: true, vertical: false)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        // Lined up with the field, past the attach button (14 + 30 + 8)
-                        .padding(.leading, 52).padding(.trailing, 14).padding(.top, 10)
-                        .transition(.unfold(reduce))
-                }
                 HStack(alignment: .bottom, spacing: 8) {
                     if attachable {
                         Button(action: choose) {
-                            Image(systemName: "photo")
+                            Image(systemName: "photo.badge.plus")
                                 .font(.system(size: 14, weight: .medium))
                                 .frame(width: 30, height: 30)
                                 .background(Circle().fill(SeamStyle.Win.fill2))
@@ -69,10 +61,19 @@ struct Composer: View {
                         .accessibilityLabel("Add picture")
                         .transition(.opacity)
                     }
-                    TextField(ready ? placeholder : "Add one number above first", text: $text, axis: .vertical)
-                        .textFieldStyle(.plain)
-                        .lineLimit(1...6)
-                        .focused($focused)
+                    // The picture waiting to go sits in the field, above the words, as Messages has it
+                    VStack(alignment: .leading, spacing: 6) {
+                        if let attachment {
+                            AttachmentChip(attachment: attachment) { self.attachment = nil }
+                                .fixedSize(horizontal: true, vertical: false)
+                                .padding(.top, 5)
+                                .transition(.unfold(reduce))
+                        }
+                        TextField(ready ? placeholder : "Add one number above first", text: $text, axis: .vertical)
+                            .textFieldStyle(.plain)
+                            .lineLimit(1...6)
+                            .focused($focused)
+                    }
                         .padding(.horizontal, 12).padding(.vertical, 7)
                         .background(RoundedRectangle(cornerRadius: 17, style: .continuous).fill(SeamStyle.Win.fill2))
                         .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).strokeBorder(SeamStyle.Win.line))
@@ -141,6 +142,11 @@ struct Composer: View {
             guard autofocus else { return }
             try? await Task.sleep(for: .seconds(0.25))
             focused = true
+            // Focus selects what's there; the cursor goes after it instead, ready to add to it
+            try? await Task.sleep(for: .seconds(0.05))
+            if let editor = NSApp.windows.lazy.compactMap({ $0.firstResponder as? NSTextView }).first(where: { $0.string == text }) {
+                editor.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
+            }
         }
     }
 
