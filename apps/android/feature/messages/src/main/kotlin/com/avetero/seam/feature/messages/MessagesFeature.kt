@@ -101,6 +101,7 @@ class MessagesFeature(
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, Pair<Long, String>>) = size > MAX_SENT
     }
     private val names = HashMap<String, String?>()
+    private val held = Held()
     /** Each SMS conversation's newest date, count and read state, as last sent; null until read from [prefs]. */
     private var signatures: Map<Long, String>? = null
     private var observing = false
@@ -123,12 +124,18 @@ class MessagesFeature(
      * but moved nothing since, so they're looked for now rather than at the next text.
      */
     override fun onConnected(session: SessionApi) {
-        worker.execute { storeChanged() }
+        worker.execute {
+            flushHeld()
+            storeChanged()
+        }
     }
 
     /** Resumed with the computer still connected: the same look, since [onConnected] won't come again. */
     override fun onResumed(session: SessionApi) {
-        worker.execute { storeChanged() }
+        worker.execute {
+            flushHeld()
+            storeChanged()
+        }
     }
 
     override fun reset() {
@@ -138,6 +145,7 @@ class MessagesFeature(
             sent.clear()
             moved.clear()
             replies.clear()
+            held.clear()
             reads.clear()
             names.clear()
             signatures = emptyMap()
@@ -183,9 +191,10 @@ class MessagesFeature(
     fun setApp(id: String, on: Boolean) {
         appSwitches.update { it.switched(id, on) }
         if (!on) worker.execute {
-            val gone = chats.drop(id)
+            // Held until it can go: paused, a removal would be dropped and the chats stay on the computer
+            held.removed(chats.drop(id))
             pictures.cache.drop(id)
-            if (gone.isNotEmpty() && prefs.getBoolean(ASKED, false)) push(MessageSync.newBuilder().addAllRemovedThreads(gone).build())
+            flushHeld()
         }
     }
 
@@ -261,6 +270,7 @@ class MessagesFeature(
         val source = source()
         prefs.edit().putInt(SHARED, Threads.shareBits(source)).apply()
         names.clear()
+        held.clear() // everything goes now, and what's left out the computer drops
         // Signatures first: a text that lands between the two reads is then in the threads, or a change
         // storeChanged finds, never neither
         if (source.sms) keep(store.signatures(limits.threadsPerSync.toInt()))
@@ -295,6 +305,11 @@ class MessagesFeature(
     private fun changed(threads: List<MessageThread>) {
         if (threads.isEmpty() || !prefs.getBoolean(ASKED, false)) return
         push(MessageSync.newBuilder().addAllThreads(threads).build())
+        flushHeld() // on the connection this one makes
+    }
+
+    private fun flushHeld() {
+        if (prefs.getBoolean(ASKED, false)) held.flush(session.pausedNow(), chats::has, ::chatThread, ::push)
     }
 
     /** The signatures last sent: kept across restarts, so a change while Seam wasn't running is still found. */

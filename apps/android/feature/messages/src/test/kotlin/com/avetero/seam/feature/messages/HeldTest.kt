@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+package com.avetero.seam.feature.messages
+
+import com.avetero.seam.protocol.v1.MessageSync
+import com.avetero.seam.protocol.v1.MessageThread
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class HeldTest {
+    private val held = Held()
+    private val pushed = ArrayList<MessageSync>()
+    private val kept = HashSet<String>()
+
+    private fun flush(paused: Boolean) =
+        held.flush(paused, { it in kept }, { id -> MessageThread.newBuilder().setId(id).build().takeIf { id in kept } }) { pushed += it }
+
+    @Test fun chatsRemovedWhilePausedLeaveTheComputerOnResume() {
+        val log = ChatLog()
+        val wa = log.add(ChatEvent("com.whatsapp", "WhatsApp", "jo", "Jo", false, "k1", true, listOf(ChatMessage("Jo", "Hi", 1_000)))).single()
+        held.removed(log.drop("com.whatsapp"))
+        flush(paused = true)
+        assertEquals("nothing goes while paused", emptyList<MessageSync>(), pushed)
+        flush(paused = false)
+        assertEquals(listOf(wa), pushed.single().removedThreadsList)
+        flush(paused = false)
+        assertEquals("sent once", 1, pushed.size)
+    }
+
+    @Test fun aChatBackSinceIsNotRemoved() {
+        held.removed(listOf("app:a:1", "app:a:2"))
+        kept += "app:a:2"
+        flush(paused = false)
+        assertEquals(listOf("app:a:1"), pushed.single().removedThreadsList)
+    }
+
+    @Test fun aHeldChangeGoesWithTheNextSyncAndARemovalWins() {
+        kept += "app:a:1"
+        held.changed("app:a:1")
+        held.changed("app:a:2")
+        held.removed(listOf("app:a:2"))
+        flush(paused = false)
+        assertEquals(listOf("app:a:1"), pushed.single().threadsList.map { it.id })
+        assertEquals(listOf("app:a:2"), pushed.single().removedThreadsList)
+    }
+
+    @Test fun nothingHeldSendsNothing() {
+        flush(paused = false)
+        held.changed("gone")
+        flush(paused = false)
+        assertEquals(emptyList<MessageSync>(), pushed)
+    }
+}
