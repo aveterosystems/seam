@@ -25,7 +25,7 @@ private fun listed(apps: ChatApps, defaultSms: ChatApp?): List<ChatApp> =
 
 /** Messages' one line, in Settings and on its own card: "On · texts and 4 chat apps", or what it still needs. */
 internal fun messagesLine(asked: Boolean, access: Boolean, texts: Boolean, appsOn: Int): String = when {
-    !asked -> "Not set up · open Messages on your computer"
+    !asked -> "Open Messages on your computer to start"
     !access && !texts -> "Needs notification access"
     !access -> "On · texts only, chats need notification access"
     texts -> "On · texts and ${count(appsOn)}"
@@ -72,7 +72,7 @@ fun MessagesScreen(apps: ChatApps, defaultSms: ChatApp?, asked: Boolean, onSwitc
             Section("Where they come from") {
                 if (textsInThisBuild) TextsItem(texts, inSettings = true)
                 // Chats come from their notifications: Messages' own ask, whatever Computer notifications is set to
-                Unfold(!access) { NotificationAccessItem(false, "Chats from other apps", "RCS and WhatsApp need notification access", optional = true) }
+                Unfold(!access) { NotificationAccessItem(false, "Chats from other apps", "RCS and chat apps need notification access", optional = true) }
             }
         }
         if (list.isEmpty()) {
