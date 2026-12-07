@@ -94,17 +94,23 @@ object Threads {
      * The one-to-one conversation already held with [address], newest first in [conversations]
      * (id and numbers): found here, as some phones refuse Telephony.Threads.getOrCreateThreadId.
      */
-    fun threadFor(address: String, conversations: List<Pair<Long, List<String>>>): Long? =
-        conversations.firstOrNull { (_, to) -> to.size == 1 && sameAddress(to[0], address) }?.first
+    fun threadFor(address: String, conversations: List<Pair<Long, List<String>>>, e164: (String) -> String? = NO_REGION): Long? =
+        conversations.firstOrNull { (_, to) -> to.size == 1 && sameAddress(to[0], address, e164) }?.first
 
     /**
      * [placed], reading the store's recent outgoing copies only when there's a text to place and Seam
      * isn't paused: a pause reads nothing, and the first look after it places them.
      */
-    fun place(paused: () -> Boolean, sent: List<SentText>, now: Long, copiesSince: (Long) -> List<StoredCopy>): Map<String, Long> {
+    fun place(
+        paused: () -> Boolean,
+        sent: List<SentText>,
+        now: Long,
+        e164: (String) -> String? = NO_REGION,
+        copiesSince: (Long) -> List<StoredCopy>,
+    ): Map<String, Long> {
         val waiting = sent.filter { it.threadId < 0 }
         if (waiting.isEmpty() || paused()) return emptyMap()
-        return placed(waiting, copiesSince(maxOf(waiting.minOf { it.at }, now - PLACE_MS) - 1_000), now)
+        return placed(waiting, copiesSince(maxOf(waiting.minOf { it.at }, now - PLACE_MS) - 1_000), now, e164)
     }
 
     /**
@@ -112,12 +118,12 @@ object Threads {
      * by client id, with their conversation: the store's outgoing copy to the same number, with the
      * same words and kind, from the send's time on. One not found within [PLACE_MS] isn't looked for.
      */
-    fun placed(sent: Collection<SentText>, copies: List<StoredCopy>, now: Long): Map<String, Long> =
+    fun placed(sent: Collection<SentText>, copies: List<StoredCopy>, now: Long, e164: (String) -> String? = NO_REGION): Map<String, Long> =
         sent.filter { it.threadId < 0 && it.status != SendStatus.SEND_STATUS_FAILED && now - it.at <= PLACE_MS }
             .mapNotNull { s ->
                 copies.filter { c ->
                     c.id.startsWith(if (s.mms) "m" else "s") && c.body == s.text && c.at >= s.at - SLACK_MS &&
-                        c.at - s.at <= MATCH_MS && sameAddress(c.address, s.address)
+                        c.at - s.at <= MATCH_MS && sameAddress(c.address, s.address, e164)
                 }.minByOrNull { it.at }?.let { s.clientId to it.threadId }
             }.toMap()
 
@@ -216,8 +222,8 @@ object Threads {
      * or by the contact's name ([names]). Without contacts ([canName] false) a name can't be checked,
      * so text and time alone decide, as they must.
      */
-    fun sameParty(address: String, shown: String, canName: Boolean, names: (String) -> String?): Boolean = when {
-        shown.count(Char::isDigit) >= MIN_NUMBER_DIGITS -> sameNumber(address, shown)
+    fun sameParty(address: String, shown: String, canName: Boolean, names: (String) -> String?, e164: (String) -> String? = NO_REGION): Boolean = when {
+        shown.count(Char::isDigit) >= MIN_NUMBER_DIGITS -> sameNumber(address, shown, e164)
         // A short code ("12345"), which no contact names: only the same digits are it
         shown.any(Char::isDigit) && shown.all { it.isDigit() || it in " +-()" } -> address.filter(Char::isDigit) == shown.filter(Char::isDigit)
         !canName -> true
@@ -286,30 +292,33 @@ object Threads {
     fun failure(what: String, e: Throwable): String = "$what failed: ${e.javaClass.simpleName}"
 
     /** One party: the same number, or a short code's or name's exact same digits or letters. */
-    fun sameAddress(a: String, b: String): Boolean {
+    fun sameAddress(a: String, b: String, e164: (String) -> String? = NO_REGION): Boolean {
         val x = a.filter(Char::isDigit)
         val y = b.filter(Char::isDigit)
-        if (x.length >= MIN_NUMBER_DIGITS && y.length >= MIN_NUMBER_DIGITS) return sameNumber(a, b)
+        if (x.length >= MIN_NUMBER_DIGITS && y.length >= MIN_NUMBER_DIGITS) return sameNumber(a, b, e164)
         return x == y && (x.isNotEmpty() || a.trim().equals(b.trim(), ignoreCase = true))
     }
 
+    /** No region known: a national number can't be put in international form. */
+    val NO_REGION: (String) -> String? = { null }
+
     /**
-     * One person's number, written either way: "+44 7700 900123", "0044 7700 900123" and "07700900123"
-     * agree, but two numbers that only share their last digits never do ("+1 202 555 0123" and
-     * "+1 302 555 0123"). International numbers are compared whole; a national one (its trunk 0 dropped)
-     * must be the whole of an international one after a country code of 1 to 3 digits.
+     * One person's number, written either way. An international number ("+…" or "00…") is compared
+     * whole. A national one is put in international form by [e164], from the phone's own country
+     * (null when it can't tell), so "07700900123" is "+447700900123" on a UK phone. Without that, a
+     * national number only matches the same national number: "2665 4321" could be Hong Kong's
+     * "+852 2665 4321", never just any number that ends in those digits.
      */
-    fun sameNumber(a: String, b: String): Boolean {
+    fun sameNumber(a: String, b: String, e164: (String) -> String? = NO_REGION): Boolean {
         val x = a.filter(Char::isDigit)
         val y = b.filter(Char::isDigit)
         if (x.isEmpty() || y.isEmpty()) return a.equals(b, ignoreCase = true)
         val (xi, xn) = international(a, x)
         val (yi, yn) = international(b, y)
-        return when {
-            xi == yi -> xn == yn
-            xi -> nationalOf(xn, yn)
-            else -> nationalOf(yn, xn)
-        }
+        if (xi == yi) return xn == yn
+        val full = (if (xi) "+$xn" else null) ?: e164(a)?.let { "+" + it.filter(Char::isDigit) }
+        val other = (if (yi) "+$yn" else null) ?: e164(b)?.let { "+" + it.filter(Char::isDigit) }
+        return full != null && full == other
     }
 
     /** Whether it's written with its country code ("+…" or "00…"), and its digits without any prefix. */
@@ -318,7 +327,4 @@ object Threads {
         digits.startsWith("00") -> true to digits.drop(2)
         else -> false to digits.trimStart('0')
     }
-
-    private fun nationalOf(international: String, national: String): Boolean =
-        national.length >= MIN_NUMBER_DIGITS && international.length - national.length in 1..3 && international.endsWith(national)
 }

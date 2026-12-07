@@ -13,6 +13,7 @@ import org.junit.Test
 
 class ThreadsTest {
     private val sam = "07700 900123"
+    private val uk: (String) -> String? = { n -> n.filter(Char::isDigit).let { d -> if (n.trim().startsWith("0") && !d.startsWith("00")) "+44" + d.drop(1) else null } }
     private fun incoming(id: String, at: Long, read: Boolean = true) = StoredText(id, sam, "hi $id", at, outgoing = false, read = read)
     private fun thread(vararg m: StoredText, addresses: List<String> = listOf(sam)) = StoredThread(7, addresses, m.toList(), older = true)
 
@@ -101,7 +102,7 @@ class ThreadsTest {
 
     @Test fun anSmsIsTheDefaultAppsMessageOnlyFromTheSameParty() {
         val names = { n: String -> if (n == sam) "Sam Carter" else null }
-        assertTrue("by number", Threads.sameParty(sam, "+44 7700 900123", canName = true, names = names))
+        assertTrue("by number", Threads.sameParty(sam, "+44 7700 900123", canName = true, names = names, e164 = uk))
         assertFalse(Threads.sameParty(sam, "+44 7700 900456", canName = true, names = names))
         assertTrue("by the contact's name", Threads.sameParty(sam, "Sam Carter", canName = true, names = names))
         assertFalse("someone else saying the same", Threads.sameParty(sam, "Jo Lee", canName = true, names = names))
@@ -146,7 +147,7 @@ class ThreadsTest {
     @Test fun threadIdsAndNumbers() {
         assertEquals(42L, Threads.smsId("sms:42"))
         assertEquals(null, Threads.smsId("app:com.whatsapp:x"))
-        assertTrue(Threads.sameNumber("+44 7700 900123", "07700900123"))
+        assertTrue(Threads.sameNumber("+44 7700 900123", "07700900123", uk))
         assertFalse(Threads.sameNumber("07700900123", "07700900124"))
     }
 

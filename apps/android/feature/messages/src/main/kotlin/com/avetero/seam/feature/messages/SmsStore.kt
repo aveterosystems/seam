@@ -43,9 +43,9 @@ internal class SmsStore(private val resolver: ContentResolver) {
     }
 
     /** The one-to-one conversation already held with [address], if there is one. */
-    fun threadWith(address: String): Long? {
+    fun threadWith(address: String, e164: (String) -> String?): Long? {
         val numbers = canonicalAddresses()
-        return Threads.threadFor(address, conversationRows(Int.MAX_VALUE).map { (id, r) -> id to r.mapNotNull { numbers[it] } })
+        return Threads.threadFor(address, conversationRows(Int.MAX_VALUE).map { (id, r) -> id to r.mapNotNull { numbers[it] } }, e164)
     }
 
     /**

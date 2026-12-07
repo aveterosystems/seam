@@ -15,8 +15,10 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Telephony
 import android.service.notification.StatusBarNotification
+import android.telephony.PhoneNumberUtils
 import android.telephony.SmsManager
 import android.telephony.SmsMessage
+import android.telephony.TelephonyManager
 import android.util.Log
 import com.avetero.seam.crypto.PictureOutcome
 import com.avetero.seam.crypto.messageLimits
@@ -33,6 +35,7 @@ import com.avetero.seam.protocol.v1.Payload
 import com.avetero.seam.protocol.v1.SendStatus
 import com.avetero.seam.session.Feature
 import com.avetero.seam.session.SessionApi
+import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -165,7 +168,7 @@ class MessagesFeature(
             val smsApp = source().sms && event.appId == Telephony.Sms.getDefaultSmsPackage(app)
             val canName = granted(Manifest.permission.READ_CONTACTS)
             val ids = chats.add(event) { m ->
-                smsApp && store.partiesOf(m.text, m.at, m.outgoing).any { Threads.sameParty(it, if (m.outgoing) event.title else m.from, canName, ::name) }
+                smsApp && store.partiesOf(m.text, m.at, m.outgoing).any { Threads.sameParty(it, if (m.outgoing) event.title else m.from, canName, ::name, ::e164) }
             }
             // Its own, and any that can no longer reply through this notification
             changed(ids.mapNotNull { chats.thread(it, readThrough(it), notifications::sharesChats) })
@@ -298,15 +301,25 @@ class MessagesFeature(
      * none, and [place] finds where the store put it.
      */
     private fun threadFor(address: String): Long? =
-        (if (source().sms) store.threadWith(address) else null)
+        (if (source().sms) store.threadWith(address, ::e164) else null)
             ?: runCatching { Telephony.Threads.getOrCreateThreadId(app, address) }.onFailure { logFailure("thread", it) }.getOrNull()?.takeIf { it > 0 }
 
     /** Texts sent with no conversation that the store now has go to the computer in theirs. */
     private fun place() {
         val now = System.currentTimeMillis()
-        val placed = Threads.place(session::pausedNow, sent.values.toList(), now) { since -> store.sentSince(since) }
+        val placed = Threads.place(session::pausedNow, sent.values.toList(), now, ::e164) { since -> store.sentSince(since) }
         for ((id, thread) in placed) sent[id]?.let { sent[id] = it.copy(threadId = thread) }
         for (thread in placed.values.distinct()) resend(thread)
+    }
+
+    /**
+     * A number in international form, a national one read as from this phone's country (its SIM's,
+     * else its network's): null when the country isn't known or the number isn't one.
+     */
+    private fun e164(number: String): String? {
+        val tm = app.getSystemService(TelephonyManager::class.java)
+        val country = listOfNotNull(tm?.simCountryIso, tm?.networkCountryIso).firstOrNull { it.isNotBlank() } ?: return null
+        return runCatching { PhoneNumberUtils.formatNumberToE164(number, country.uppercase(Locale.ROOT)) }.getOrNull()
     }
 
     /** The exception's kind only: never a number or a word of the text. */

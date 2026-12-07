@@ -12,6 +12,9 @@ import org.junit.Test
 class SendPlacesTest {
     private val me = "+44 7700 900123"
     private var nextUnplaced = -1L
+    /** A UK phone's reading of a national number, as PhoneNumberUtils.formatNumberToE164 gives it. */
+    private val uk: (String) -> String? = { n -> n.filter(Char::isDigit).let { d -> if (n.trim().startsWith("0") && !d.startsWith("00")) "+44" + d.drop(1) else null } }
+    private val us: (String) -> String? = { n -> n.filter(Char::isDigit).let { d -> if (d.length == 10) "+1$d" else null } }
     private fun destination(thread: Long?, addresses: List<String>, find: (String) -> Long? = { null }, sent: List<SentText> = emptyList()) =
         Threads.destination(thread, addresses, inStore = { emptyList() }, sent = sent, find = find, unplaced = { nextUnplaced-- })
 
@@ -22,7 +25,7 @@ class SendPlacesTest {
     }
 
     @Test fun aNewNumberWithAConversationGoesIntoIt() {
-        assertEquals(42L to me, destination(null, listOf(me), find = { if (Threads.sameAddress(it, "07700900123")) 42 else null }))
+        assertEquals(42L to me, destination(null, listOf(me), find = { if (Threads.sameAddress(it, "07700900123", uk)) 42 else null }))
     }
 
     @Test fun aGroupCantGoAndHasAThreadToBeFailedIn() {
@@ -39,8 +42,8 @@ class SendPlacesTest {
 
     @Test fun theAddressFallbackFindsTheOneToOneConversationNotAGroup() {
         val conversations = listOf(9L to listOf("07700 900123", "07700 900456"), 7L to listOf("07700900123"), 3L to listOf("07700 900999"))
-        assertEquals(7L, Threads.threadFor(me, conversations))
-        assertNull(Threads.threadFor("07700 900000", conversations))
+        assertEquals(7L, Threads.threadFor(me, conversations, uk))
+        assertNull(Threads.threadFor("07700 900000", conversations, uk))
     }
 
     @Test fun aShortCodeIsOnlyItsOwnDigits() {
@@ -60,12 +63,12 @@ class SendPlacesTest {
             StoredCopy("s4", "07700900123", "On my way", 999_000 - 5_000, 14), // before it was sent
             StoredCopy("s5", "07700900123", "On my way", 1_000_300, 15),
         )
-        assertEquals(mapOf("c1" to 15L), Threads.placed(listOf(waiting), copies, now = 1_001_000))
+        assertEquals(mapOf("c1" to 15L), Threads.placed(listOf(waiting), copies, now = 1_001_000, e164 = uk))
     }
 
     @Test fun aPictureWithNoThreadIsMatchedToTheStoresMmsInWholeSeconds() {
         val picture = waiting.copy(text = "", mms = true)
-        assertEquals(mapOf("c1" to 13L), Threads.placed(listOf(picture), listOf(StoredCopy("m3", "07700900123", "", 1_000_000 - 400, 13)), now = 1_001_000))
+        assertEquals(mapOf("c1" to 13L), Threads.placed(listOf(picture), listOf(StoredCopy("m3", "07700900123", "", 1_000_000 - 400, 13)), now = 1_001_000, e164 = uk))
     }
 
     @Test fun onlyTextsWithNoThreadStillInTimeAndNotFailedAreLookedFor() {
@@ -83,18 +86,26 @@ class SendPlacesTest {
     }
 
     @Test fun oneNumberWrittenEitherWayIsOnePerson() {
-        assertTrue(Threads.sameNumber("+44 7700 900123", "07700900123"))
+        assertTrue(Threads.sameNumber("+44 7700 900123", "07700900123", uk))
         assertTrue(Threads.sameNumber("0044 7700 900123", "+447700900123"))
-        assertTrue(Threads.sameNumber("+1 (202) 555-0123", "202 555 0123"))
+        assertTrue(Threads.sameNumber("+1 (202) 555-0123", "202 555 0123", us))
         assertTrue(Threads.sameNumber("07700 900123", "07700900123"))
-        assertEquals(7L, Threads.threadFor("07700 900123", listOf(7L to listOf("+447700900123"))))
+        assertEquals(7L, Threads.threadFor("07700 900123", listOf(7L to listOf("+447700900123")), uk))
+    }
+
+    @Test fun aNationalNumberIsReadOnlyAsFromThePhonesOwnCountry() {
+        // "2665 4321" could be Hong Kong's +852 2665 4321: it isn't a US number that ends the same way
+        assertFalse(Threads.sameNumber("+1 202 665 4321", "2665 4321"))
+        assertFalse(Threads.sameNumber("+1 202 665 4321", "2665 4321", us))
+        assertFalse("without the phone's country, no guess", Threads.sameNumber("+44 7700 900123", "07700900123"))
+        assertFalse("a UK phone reads it as UK", Threads.sameNumber("+33 7700 900123", "07700900123", uk))
     }
 
     @Test fun whilePausedNothingIsReadToPlaceATextAndTheFirstLookAfterPlacesIt() {
         var reads = 0
         var paused = true
         val copies = listOf(StoredCopy("s9", "07700900123", "On my way", 1_000_200, 21))
-        fun look() = Threads.place({ paused }, listOf(waiting), 1_000_500) { reads++; copies }
+        fun look() = Threads.place({ paused }, listOf(waiting), 1_000_500, uk) { reads++; copies }
         assertEquals(emptyMap<String, Long>(), look())
         assertEquals(0, reads)
         paused = false
