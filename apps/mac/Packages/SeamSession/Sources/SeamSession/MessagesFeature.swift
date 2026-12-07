@@ -61,19 +61,24 @@ public final class MessagesFeature {
 
     public func openThread(_ id: String?) {
         open = id
+        // Chosen now, so nothing remembered from before comes back over it
+        hiddenOpen = nil
         #if DEBUG
         if demo { return showDemoThread(id) }
         #endif
         computer?.feature(command: .openThread(threadId: id))
     }
 
-    /// Messages is out of sight: nothing is open, so texts arriving now aren't marked read on the phone.
+    /// The conversation is out of sight (Messages hidden, or New Message over it): nothing is open,
+    /// so texts arriving now aren't marked read on the phone. Sent even when nothing looks open here:
+    /// the core opens a new conversation's thread as it's sent, before its snapshot arrives.
     public func paneHidden() {
-        hiddenOpen = open
-        if open != nil { openThread(nil) }
+        let was = open
+        openThread(nil)
+        hiddenOpen = was
     }
 
-    /// Messages is back: the conversation that was open opens again, if it's still there.
+    /// Back in sight: the conversation that was open opens again, if it's still there.
     public func paneShown() {
         if let id = hiddenOpen, open == nil, threads.contains(where: { $0.id == id }) { openThread(id) }
         hiddenOpen = nil
