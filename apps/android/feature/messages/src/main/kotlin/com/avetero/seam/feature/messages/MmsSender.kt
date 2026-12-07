@@ -42,7 +42,7 @@ internal class MmsSender(private val app: Context) {
             app.getSystemService(SmsManager::class.java).sendMultimediaMessage(app, uri, null, null, sent(file.name))
         }.onFailure {
             file.delete()
-            Log.w("SeamMessages", "picture send failed: ${it.javaClass.simpleName}") // the kind only: never the number or text
+            Log.w("SeamMessages", Threads.failure("picture send", it)) // the kind only: never the number or text
         }.isSuccess
     }
 

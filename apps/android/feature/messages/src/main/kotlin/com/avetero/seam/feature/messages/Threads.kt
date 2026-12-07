@@ -98,6 +98,16 @@ object Threads {
         conversations.firstOrNull { (_, to) -> to.size == 1 && sameAddress(to[0], address) }?.first
 
     /**
+     * [placed], reading the store's recent outgoing copies only when there's a text to place and Seam
+     * isn't paused: a pause reads nothing, and the first look after it places them.
+     */
+    fun place(paused: () -> Boolean, sent: List<SentText>, now: Long, copiesSince: (Long) -> List<StoredCopy>): Map<String, Long> {
+        val waiting = sent.filter { it.threadId < 0 }
+        if (waiting.isEmpty() || paused()) return emptyMap()
+        return placed(waiting, copiesSince(maxOf(waiting.minOf { it.at }, now - PLACE_MS) - 1_000), now)
+    }
+
+    /**
      * Texts sent with no conversation yet (a [SentText.threadId] below zero) that are now in the store,
      * by client id, with their conversation: the store's outgoing copy to the same number, with the
      * same words and kind, from the send's time on. One not found within [PLACE_MS] isn't looked for.
@@ -272,6 +282,9 @@ object Threads {
         else -> "File"
     }
 
+    /** A failure as logged: what failed and the exception's kind, never its message (it can hold a number or words). */
+    fun failure(what: String, e: Throwable): String = "$what failed: ${e.javaClass.simpleName}"
+
     /** One party: the same number, or a short code's or name's exact same digits or letters. */
     fun sameAddress(a: String, b: String): Boolean {
         val x = a.filter(Char::isDigit)
@@ -280,12 +293,32 @@ object Threads {
         return x == y && (x.isNotEmpty() || a.trim().equals(b.trim(), ignoreCase = true))
     }
 
-    /** The last digits of two numbers agree: "+44 7700 900123" and "07700900123" are one person. */
+    /**
+     * One person's number, written either way: "+44 7700 900123", "0044 7700 900123" and "07700900123"
+     * agree, but two numbers that only share their last digits never do ("+1 202 555 0123" and
+     * "+1 302 555 0123"). International numbers are compared whole; a national one (its trunk 0 dropped)
+     * must be the whole of an international one after a country code of 1 to 3 digits.
+     */
     fun sameNumber(a: String, b: String): Boolean {
         val x = a.filter(Char::isDigit)
         val y = b.filter(Char::isDigit)
         if (x.isEmpty() || y.isEmpty()) return a.equals(b, ignoreCase = true)
-        val n = minOf(x.length, y.length, 9)
-        return x.takeLast(n) == y.takeLast(n)
+        val (xi, xn) = international(a, x)
+        val (yi, yn) = international(b, y)
+        return when {
+            xi == yi -> xn == yn
+            xi -> nationalOf(xn, yn)
+            else -> nationalOf(yn, xn)
+        }
     }
+
+    /** Whether it's written with its country code ("+…" or "00…"), and its digits without any prefix. */
+    private fun international(raw: String, digits: String): Pair<Boolean, String> = when {
+        raw.trim().startsWith("+") -> true to digits
+        digits.startsWith("00") -> true to digits.drop(2)
+        else -> false to digits.trimStart('0')
+    }
+
+    private fun nationalOf(international: String, national: String): Boolean =
+        national.length >= MIN_NUMBER_DIGITS && international.length - national.length in 1..3 && international.endsWith(national)
 }

@@ -207,7 +207,10 @@ class MessagesFeature(
         // storeChanged finds, never neither
         if (source.sms) keep(store.signatures(limits.threadsPerSync.toInt()))
         val (stored, more) = if (source.sms) store.threads(limits.threadsPerSync.toInt(), limits.messagesPerPage.toInt()) else emptyList<StoredThread>() to false
-        push(Threads.full(stored.map(::smsThread), chats.threads(::readThrough, notifications::sharesChats), more, source))
+        // Texts sent with no conversation yet keep theirs, so a Not sent among them isn't lost
+        val unplaced = sent.values.filter { it.threadId < 0 }.groupBy { it.threadId }
+            .map { (id, texts) -> smsThread(StoredThread(id, texts.map { it.address }.distinct(), emptyList(), false)) }
+        push(Threads.full(stored.map(::smsThread) + unplaced, chats.threads(::readThrough, notifications::sharesChats), more, source))
     }
 
     /** The SMS store changed: what's new goes to the computer as a change. */
@@ -300,17 +303,15 @@ class MessagesFeature(
 
     /** Texts sent with no conversation that the store now has go to the computer in theirs. */
     private fun place() {
-        val waiting = sent.values.filter { it.threadId < 0 }
-        if (waiting.isEmpty()) return
         val now = System.currentTimeMillis()
-        val placed = Threads.placed(waiting, store.sentSince(maxOf(waiting.minOf { it.at }, now - Threads.PLACE_MS) - 1_000), now)
+        val placed = Threads.place(session::pausedNow, sent.values.toList(), now) { since -> store.sentSince(since) }
         for ((id, thread) in placed) sent[id]?.let { sent[id] = it.copy(threadId = thread) }
         for (thread in placed.values.distinct()) resend(thread)
     }
 
     /** The exception's kind only: never a number or a word of the text. */
     private fun logFailure(what: String, e: Throwable) {
-        Log.w(TAG, "$what failed: ${e.javaClass.simpleName}")
+        Log.w(TAG, Threads.failure(what, e))
     }
 
     /** The last piece of a picture the computer is sending came: it goes now. */
@@ -326,7 +327,9 @@ class MessagesFeature(
                 .putExtra(CLIENT_ID, id).putExtra(PDU, pdu)
             PendingIntent.getBroadcast(app, requestCodes.incrementAndGet(), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_ONE_SHOT)
         }
-        sent[id]?.let { sent[id] = it.copy(picture = picture) }
+        // Its time is when it went, not when the computer asked: a picture can take minutes to arrive,
+        // and the store's copy is matched to this time
+        sent[id]?.let { sent[id] = it.copy(picture = picture, at = System.currentTimeMillis()) }
         if (!ok) setStatus(id, SendStatus.SEND_STATUS_FAILED) else sent[id]?.let { resend(it.threadId) }
     }
 

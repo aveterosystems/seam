@@ -74,4 +74,43 @@ class SendPlacesTest {
         assertTrue(Threads.placed(listOf(waiting.copy(status = SendStatus.SEND_STATUS_FAILED)), copy, 1_001_000).isEmpty())
         assertTrue("given up on", Threads.placed(listOf(waiting), copy, 1_000_000 + Threads.PLACE_MS + 1).isEmpty())
     }
+
+    @Test fun numbersThatOnlyShareTheirLastDigitsAreTwoPeople() {
+        assertFalse(Threads.sameNumber("+1 202 555 0123", "+1 302 555 0123"))
+        assertFalse(Threads.sameNumber("+44 7700 900123", "+33 7700 900123"))
+        assertFalse(Threads.sameAddress("07700 900123", "01700 900123"))
+        assertEquals(null, Threads.threadFor("+1 302 555 0123", listOf(7L to listOf("+1 202 555 0123"))))
+    }
+
+    @Test fun oneNumberWrittenEitherWayIsOnePerson() {
+        assertTrue(Threads.sameNumber("+44 7700 900123", "07700900123"))
+        assertTrue(Threads.sameNumber("0044 7700 900123", "+447700900123"))
+        assertTrue(Threads.sameNumber("+1 (202) 555-0123", "202 555 0123"))
+        assertTrue(Threads.sameNumber("07700 900123", "07700900123"))
+        assertEquals(7L, Threads.threadFor("07700 900123", listOf(7L to listOf("+447700900123"))))
+    }
+
+    @Test fun whilePausedNothingIsReadToPlaceATextAndTheFirstLookAfterPlacesIt() {
+        var reads = 0
+        var paused = true
+        val copies = listOf(StoredCopy("s9", "07700900123", "On my way", 1_000_200, 21))
+        fun look() = Threads.place({ paused }, listOf(waiting), 1_000_500) { reads++; copies }
+        assertEquals(emptyMap<String, Long>(), look())
+        assertEquals(0, reads)
+        paused = false
+        assertEquals(mapOf("c1" to 21L), look())
+        assertEquals(1, reads)
+    }
+
+    @Test fun withNothingToPlaceTheStoreIsntRead() {
+        var reads = 0
+        Threads.place({ false }, listOf(waiting.copy(threadId = 4)), 1_000_500) { reads++; emptyList() }
+        assertEquals(0, reads)
+    }
+
+    @Test fun aFailureIsLoggedByItsKindNeverItsMessage() {
+        val line = Threads.failure("send", IllegalStateException("To +44 7700 900123: On my way /data/c1.pdu"))
+        assertEquals("send failed: IllegalStateException", line)
+        for (secret in listOf("7700", "On my way", "c1.pdu")) assertFalse(secret, secret in line)
+    }
 }
