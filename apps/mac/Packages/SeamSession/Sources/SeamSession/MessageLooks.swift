@@ -128,7 +128,7 @@ public enum MessageLooks {
         case .notSentOff: "Not sent: Seam was paused on your phone"
         case .notSentTooLong: "Not sent: longer than \(messageLimits().maxText.formatted()) characters"
         case .notSentGroup: "Not sent: group texts go from your phone"
-        case .notSentTooBig: "Not sent: too big for a text. Try a smaller picture"
+        case .notSentTooBig: "Not sent: too big for a text, try a smaller picture"
         case .notSentNoPictures: "Not sent: pictures can't be sent here"
         }
     }

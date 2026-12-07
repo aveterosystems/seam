@@ -83,7 +83,7 @@ extension PictureTile {
     @ViewBuilder fileprivate func cardEnd(_ load: PictureLoad?) -> some View {
         switch load {
         case .loading?: ProgressView().controlSize(.small).frame(width: 20, height: 20)
-        case .failed?: Button("Try again") { open(picture.id) }.buttonStyle(.bordered).controlSize(.small)
+        case .failed?: Button("Try again") { open(picture.id) }.buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small)
         default: Image(systemName: "arrow.down.circle").font(.system(size: 17)).foregroundStyle(SeamStyle.tealInk)
         }
     }
@@ -176,7 +176,7 @@ private struct PictureState: View {
         HStack(spacing: 6) {
             Image(systemName: "photo.badge.exclamationmark").symbolRenderingMode(.hierarchical).foregroundStyle(SeamStyle.Win.fg2)
             Text(words).lineLimit(1).fixedSize().padding(.trailing, 6)
-            Button("Try again", action: retry).buttonStyle(.bordered).controlSize(.small)
+            Button("Try again", action: retry).buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small)
         }
         .padding(.leading, 12).padding(.trailing, 6).frame(height: 32)
         .overPicture()
@@ -221,9 +221,10 @@ struct PictureViewer: View {
                 Button("Done", action: close).keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent)
                     .padding(.leading, 12)
             }
+            // Capsules, as the design system's buttons are
+            .buttonBorderShape(.capsule)
             .padding(.horizontal, 16).padding(.vertical, 12)
             .background(.bar)
-            .overlay(alignment: .top) { Divider() }
         }
         .background(SeamStyle.Win.background)
         .onExitCommand(perform: close)
@@ -274,7 +275,7 @@ struct AttachmentChip: View {
         .padding(6).padding(.trailing, 2)
         // Raised over the field in both themes
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(light: 0xFFFFFF, dark: 0xFFFFFF, lightAlpha: 1, darkAlpha: 0.12)))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(SeamStyle.Win.line, lineWidth: 0.5))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(SeamStyle.Win.line, lineWidth: 1))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(MessageLooks.chipWords(attachment))
     }

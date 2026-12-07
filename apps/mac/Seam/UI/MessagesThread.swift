@@ -281,11 +281,12 @@ private struct StatusLine: View {
                         } label: { SwapText(copied ? "✓ Copied" : "Copy", pane: true) }
                         .accessibilityValue(copied ? "Copied" : "")
                     }
-                    Button("Delete") { messages.discard(bubble.message.clientID) }
+                    Button { messages.discard(bubble.message.clientID) } label: { Text("Delete").foregroundStyle(SeamStyle.danger) }
                     if MessageLooks.canRetry(bubble.local) {
                         Button("Retry") { messages.retry(bubble.message.clientID) }.buttonStyle(.borderedProminent)
                     }
                 }
+                .buttonBorderShape(.capsule)
                 .transition(.unfold(false))
             }
         }
