@@ -97,8 +97,11 @@ class SeamApplication : Application() {
         // Pausing drops every picture Messages kept, at the moment it starts. A pause seen only after
         // it ran out still counts: no resume came to settle it (a quick resume settles its own)
         CoroutineScope(Dispatchers.Main).launch {
-            val pauses = PauseWatch()
-            session.settings.collect { if (pauses.isNew(it.pausedUntil)) messages.paused() }
+            val pauses = PauseWatch(ui.getLong(PAUSE_SETTLED, 0L)) { ui.edit().putLong(PAUSE_SETTLED, it).apply() }
+            session.settings.collect { settings ->
+                val until = settings.pausedUntil
+                if (pauses.isNew(until)) messages.paused { pauses.settled(until) }
+            }
         }
         // Forgetting the Mac forgets its last copy too (SR-11-09), and when it was paired
         CoroutineScope(Dispatchers.Main).launch {
@@ -114,5 +117,6 @@ class SeamApplication : Application() {
 
     private companion object {
         const val PAIRED_AT = "paired_at"
+        const val PAUSE_SETTLED = "pause_settled"
     }
 }

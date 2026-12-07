@@ -25,4 +25,16 @@ internal class Pauses(
         held.resumed()
         catchUp()
     }
+
+    companion object {
+        /**
+         * Whether a catch-up sends everything: never while paused, and otherwise when an Allow given
+         * during a pause is still owed, or once after a pause if a full sync ever went.
+         */
+        fun fullNow(paused: Boolean, answerOwed: Boolean, shared: Boolean, held: Held): Boolean {
+            if (paused) return false
+            val due = held.takeFullDue(paused = false)
+            return answerOwed || (shared && due)
+        }
+    }
 }

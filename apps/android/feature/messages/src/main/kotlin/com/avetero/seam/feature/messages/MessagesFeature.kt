@@ -148,10 +148,17 @@ class MessagesFeature(
 
     /**
      * After a pause, everything again (if a full sync ever went, so the user allowed it): what was sent
-     * just before the pause may never have left. Otherwise only what's held.
+     * just before the pause may never have left. So too an Allow given while paused, which the computer's
+     * ask still waits on. Otherwise only what's held.
      */
     private fun catchUp() {
-        if (prefs.getInt(SHARED, -1) >= 0 && held.takeFullDue(session.pausedNow())) full() else flushHeld()
+        val full = Pauses.fullNow(
+            paused = session.pausedNow(),
+            answerOwed = prefs.getBoolean(ANSWER_OWED, false),
+            shared = prefs.getInt(SHARED, -1) >= 0,
+            held = held,
+        )
+        if (full) full() else flushHeld()
         storeChanged()
     }
 
@@ -172,9 +179,12 @@ class MessagesFeature(
         }
     }
 
-    /** Seam was paused on the phone: every picture kept here goes, and what was just sent may not have. */
-    fun paused() {
-        worker.execute { pauses.paused() }
+    /** Seam was paused on the phone: every picture kept here goes, and what was just sent may not have. [settled] follows, on the worker. */
+    fun paused(settled: () -> Unit = {}) {
+        worker.execute {
+            pauses.paused()
+            settled() // only once it's done, so a pause Seam stopped in the middle of is settled next time
+        }
     }
 
     /** Paused now, and nothing of a picture kept from before it. */
@@ -213,7 +223,11 @@ class MessagesFeature(
      * [ask], which counts only while that ask still waits: the computer's held ask is answered with everything. Any thread.
      */
     fun allow(ask: String? = null) {
-        worker.execute { if (consent.allow(ask) && !session.pausedNow()) full() }
+        worker.execute {
+            if (!consent.allow(ask)) return@execute
+            // Paused, the answer waits for the resume, and is owed even if Seam stops before then
+            if (session.pausedNow()) prefs.edit().putBoolean(ANSWER_OWED, true).apply() else full()
+        }
     }
 
     /** The default texting app, which carries RCS; null if there's none. */
@@ -300,7 +314,7 @@ class MessagesFeature(
 
     /** Everything, for a computer that asked: the newest SMS conversations and the chats, newest first. */
     private fun full() {
-        prefs.edit().putBoolean(ASKED, true).apply()
+        prefs.edit().putBoolean(ASKED, true).remove(ANSWER_OWED).apply()
         askedState.value = true
         val source = source()
         prefs.edit().putInt(SHARED, Threads.shareBits(source)).apply()
@@ -636,6 +650,7 @@ class MessagesFeature(
         const val ASKED = "asked"
         const val ALLOWED = "allowed"
         const val ASK = "ask"
+        const val ANSWER_OWED = "answer_owed"
         const val READ = "read:"
         const val SIGNATURES = "signatures"
         const val SHARED = "shared"

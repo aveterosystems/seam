@@ -21,7 +21,10 @@ class PausesTest {
 
     /** What SeamApplication's collector does with each settings value it sees. */
     private fun collectorSees(pausedUntil: Long) {
-        if (watch.isNew(pausedUntil)) pauses.paused()
+        if (watch.isNew(pausedUntil)) {
+            pauses.paused()
+            watch.settled(pausedUntil)
+        }
     }
 
     @Test fun aTimedPauseTheCollectorSeesOnlyAfterItRanOutStillDropsPicturesAndSendsEverything() {
@@ -63,5 +66,25 @@ class PausesTest {
         collectorSees(Long.MAX_VALUE)
         collectorSees(Long.MAX_VALUE)
         assertEquals(1, picturesDropped)
+    }
+
+    @Test fun aTimedPauseThatRanOutIsNotSettledAgainAtTheNextLaunch() {
+        collectorSees(pausedUntil = 1_000)
+        collectorSees(pausedUntil = 1_000)
+        assertEquals(1, picturesDropped)
+        assertEquals(1, fullSyncs)
+    }
+
+    @Test fun anAllowGivenWhilePausedIsAnsweredOnResumeThoughNothingWasEverShared() {
+        assertEquals("paused, it waits", false, Pauses.fullNow(paused = true, answerOwed = true, shared = false, held = held))
+        assertEquals(true, Pauses.fullNow(paused = false, answerOwed = true, shared = false, held = held))
+    }
+
+    @Test fun afterAPauseEverythingGoesOnlyIfItEverWent() {
+        held.paused()
+        assertEquals(false, Pauses.fullNow(paused = false, answerOwed = false, shared = false, held = held))
+        held.paused()
+        assertEquals(true, Pauses.fullNow(paused = false, answerOwed = false, shared = true, held = held))
+        assertEquals("once", false, Pauses.fullNow(paused = false, answerOwed = false, shared = true, held = held))
     }
 }
