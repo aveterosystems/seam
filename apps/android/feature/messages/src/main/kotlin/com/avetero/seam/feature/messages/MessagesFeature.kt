@@ -101,6 +101,14 @@ class MessagesFeature(
         }
     }
 
+    /**
+     * The computer is reached: texts that came while Seam was paused (or not running) are in the store
+     * but moved nothing since, so they're looked for now rather than at the next text.
+     */
+    override fun onConnected(session: SessionApi) {
+        worker.execute { storeChanged() }
+    }
+
     override fun reset() {
         worker.execute {
             chats.clear()

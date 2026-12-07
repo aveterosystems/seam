@@ -215,9 +215,11 @@ private struct ConversationRow: View {
                     if let local = row.local {
                         Label(MessageLooks.rowWords(local), systemImage: local == .notSentOff ? "pause.circle.fill" : MessageLooks.notSent(local) ? "exclamationmark.circle.fill" : "clock")
                             .foregroundStyle(local == .notSentOff ? SeamStyle.paused : MessageLooks.notSent(local) ? SeamStyle.danger : .secondary)
-                            .lineLimit(1)
+                            // Two lines kept, as for the preview: the List keeps a row's first height, so a row whose
+                            // text changed length was clipped or left a gap
+                            .lineLimit(2, reservesSpace: true)
                     } else {
-                        Text(MessageLooks.preview(row)).foregroundStyle(.secondary).lineLimit(2)
+                        Text(MessageLooks.preview(row)).foregroundStyle(.secondary).lineLimit(2, reservesSpace: true)
                             .fontWeight(row.unread > 0 ? .medium : .regular)
                     }
                     Spacer(minLength: 0)
