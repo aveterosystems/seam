@@ -101,8 +101,9 @@ class NotificationsFeature(context: Context, private val session: SessionApi) : 
 
     internal fun posted(sbn: StatusBarNotification, rankingMap: RankingMap) {
         val n = sbn.notification
-        // A notification the app marks secret shows only its sender when mirrored: its words never become a chat
-        if (store.state.value.sharesChats(sbn.packageName, System.currentTimeMillis(), secret = n.visibility == Notification.VISIBILITY_SECRET)) {
+        // A notification the app marks secret shows only its sender when mirrored: its words never become a chat.
+        // Quiet while unlocked holds chats back as it does banners
+        if (store.state.value.takesChat(sbn.packageName, System.currentTimeMillis(), secret = n.visibility == Notification.VISIBILITY_SECRET, phoneInUse = ::phoneInUse)) {
             chats?.posted(sbn, label(sbn.packageName), replyAction(n) != null)
         }
         val extras = n.extras
