@@ -45,10 +45,9 @@ const THREAD_BYTES: usize = MAX_SYNC_BYTES - 2_000;
 const FIELD: usize = 8;
 
 /// Splits a sync into pieces that each fit [`MAX_SYNC_BYTES`], in order. Only the first piece
-/// keeps `full` and `source` (so the computer clears once), and only the last keeps `more` and a
-/// full sync's `answers` (so they apply once every thread is in). An answer for one thread is on
-/// every piece: each is the answer, never a new text the phone should stay up for, and the
-/// computer takes it again harmlessly. Removed ids come after every thread. A thread too big for
+/// keeps `full` and `source` (so the computer clears once), and only the last keeps `more` and
+/// `answers` (so they apply once every thread is in, and an ask ends when all of its answer has
+/// arrived). Removed ids come after every thread. A thread too big for
 /// one piece goes in several, its messages split between them oldest first; the computer merges
 /// them by id.
 pub fn pages(sync: MessageSync) -> Vec<MessageSync> {
@@ -62,25 +61,17 @@ pub fn pages(sync: MessageSync) -> Vec<MessageSync> {
     } = sync;
     // An answer only ever names a thread the computer keeps
     let answers = answers.filter(|a| a.thread_id.len() <= MAX_ID);
-    let every = answers.clone().filter(|a| !a.thread_id.is_empty());
     let mut out: Vec<MessageSync> = Vec::new();
     let mut page = MessageSync {
         full,
         source,
-        answers: every.clone(),
         ..Default::default()
     };
     // The page goes when this much more wouldn't fit. Nothing added is bigger than a piece, so
     // the first page always takes it.
     let mut room = |page: &mut MessageSync, len: usize| {
         if page.encoded_len() + len > MAX_SYNC_BYTES {
-            out.push(std::mem::replace(
-                page,
-                MessageSync {
-                    answers: every.clone(),
-                    ..Default::default()
-                },
-            ));
+            out.push(std::mem::take(page));
         }
     };
     for t in threads.into_iter().flat_map(split) {

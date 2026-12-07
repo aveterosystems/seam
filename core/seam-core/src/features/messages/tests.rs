@@ -171,32 +171,22 @@ fn a_thread_with_a_huge_title_and_no_messages_is_cut_without_splitting_a_charact
 }
 
 #[test]
-fn every_piece_of_a_threads_answer_says_it_is_the_answer() {
-    // Thirty recent texts too big for one piece: none of its pieces may look like a new text
-    // the phone should stay connected for
-    let answers = Some(MessageRequest {
-        thread_id: "a".into(),
-        before: 1,
-    });
-    let p = pages(MessageSync {
-        threads: vec![thread("a", 30, 10_000)],
-        answers: answers.clone(),
-        ..Default::default()
-    });
-    assert!(p.len() > 1);
-    for piece in &p {
-        assert!(piece.encoded_len() <= MAX_SYNC_BYTES);
-        assert_eq!(piece.answers, answers);
+fn an_answer_is_on_the_last_piece_only() {
+    // The computer ends its ask when the answer arrives: every message of it must be in by then
+    for full in [false, true] {
+        let answers = Some(MessageRequest {
+            thread_id: if full { String::new() } else { "a".into() },
+            before: if full { 0 } else { 1 },
+        });
+        let p = pages(MessageSync {
+            threads: vec![thread("a", 30, 10_000)],
+            full,
+            answers: answers.clone(),
+            ..Default::default()
+        });
+        assert!(p.len() > 1);
+        assert!(p.iter().all(|s| s.encoded_len() <= MAX_SYNC_BYTES));
+        assert!(p[..p.len() - 1].iter().all(|s| s.answers.is_none()));
+        assert_eq!(p.last().unwrap().answers, answers);
     }
-    let full = pages(MessageSync {
-        threads: vec![thread("a", 30, 10_000)],
-        full: true,
-        answers: Some(MessageRequest::default()),
-        ..Default::default()
-    });
-    assert!(full.len() > 1);
-    assert!(
-        full[..full.len() - 1].iter().all(|s| s.answers.is_none()),
-        "a full sync's answer still ends it, once every thread is in"
-    );
 }

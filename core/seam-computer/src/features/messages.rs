@@ -148,6 +148,15 @@ struct Pending {
     expiry: Option<TimerToken>,
 }
 
+/// An ask for older messages, until its answer is in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Older {
+    thread: String,
+    before: i64,
+    /// Messages the thread had when it was asked, to tell whether the answer brought any.
+    had: usize,
+}
+
 #[derive(Default)]
 pub struct Messages {
     source: Option<MessageSource>,
@@ -155,7 +164,7 @@ pub struct Messages {
     more: bool,
     syncing: bool,
     open: Option<String>,
-    loading_older: Option<String>,
+    loading_older: Option<Older>,
     /// By client id; `order` keeps the order they were written in.
     pending: BTreeMap<String, Pending>,
     /// Counts texts written here, for their order.
@@ -231,7 +240,12 @@ impl Messages {
                     thread_id: id.clone(),
                     before,
                 })));
-                self.loading_older = Some(id);
+                let had = t.messages.len();
+                self.loading_older = Some(Older {
+                    thread: id,
+                    before,
+                    had,
+                });
             }
             Command::Refresh => {
                 self.ask_all(host);
@@ -366,7 +380,10 @@ impl Messages {
             more: self.more,
             open: self.open.clone(),
             bubbles,
-            loading_older: self.loading_older.is_some() && self.loading_older == self.open,
+            loading_older: self
+                .loading_older
+                .as_ref()
+                .is_some_and(|o| Some(&o.thread) == self.open.as_ref()),
         }
     }
 
@@ -497,10 +514,6 @@ impl Messages {
         } else if sync.source.is_some() {
             self.source = sync.source;
         }
-        let had = self
-            .loading_older
-            .as_ref()
-            .map(|id| self.threads.get(id).map_or(0, |t| t.messages.len()));
         for t in &sync.threads {
             // An id too long is left out, not cut: two cut ids could become one
             if t.id.is_empty() || t.id.starts_with(NEW_PREFIX) || t.id.len() > MAX_ID {
@@ -516,10 +529,14 @@ impl Messages {
             if a.thread_id.is_empty() {
                 self.syncing = false;
                 self.more = sync.more;
-            } else if self.loading_older.as_deref() == Some(&a.thread_id) {
-                self.loading_older = None;
-                if let Some(t) = self.threads.get_mut(&a.thread_id)
-                    && had.is_some_and(|n| t.messages.len() <= n)
+            } else if let Some(o) = self
+                .loading_older
+                .take_if(|o| o.thread == a.thread_id && o.before == a.before)
+            {
+                // Only the answer to this ask ends it (one to an earlier ask can arrive late),
+                // and only once all of it is in: a page that brought nothing new stops paging
+                if let Some(t) = self.threads.get_mut(&o.thread)
+                    && t.messages.len() <= o.had
                 {
                     t.stuck = true;
                 }

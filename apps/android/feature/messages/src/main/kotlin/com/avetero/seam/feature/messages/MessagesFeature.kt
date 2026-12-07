@@ -292,11 +292,12 @@ class MessagesFeature(
     /** Read on the computer through the newest message it saw there; a later read never moves that back. */
     private fun read(r: MessageRead) {
         val mark = Threads.readMark(readThrough(r.threadId), r.through, System.currentTimeMillis())
-        if (r.threadId.startsWith("app:")) chatReads[r.threadId] = mark else prefs.edit().putLong(READ + r.threadId, mark).apply()
+        // Only the SMS store's own threads are kept on disk: any other id (a chat's names) stays in memory
+        if (r.threadId.startsWith("sms:")) prefs.edit().putLong(READ + r.threadId, mark).apply() else chatReads[r.threadId] = mark
     }
 
     private fun readThrough(threadId: String) =
-        if (threadId.startsWith("app:")) chatReads[threadId] ?: 0 else prefs.getLong(READ + threadId, 0)
+        if (threadId.startsWith("sms:")) prefs.getLong(READ + threadId, 0) else chatReads[threadId] ?: 0
 
     // MARK: Android
 
