@@ -82,10 +82,17 @@ extension PictureTile {
 
     @ViewBuilder fileprivate func cardEnd(_ load: PictureLoad?) -> some View {
         switch load {
-        case .loading?: ProgressView().controlSize(.small)
+        case .loading?: ProgressView().controlSize(.small).frame(width: 20, height: 20)
         case .failed?: TryAgain { open(picture.id) }
         default: Image(systemName: "arrow.down.circle").font(.system(size: 17)).foregroundStyle(SeamStyle.Win.fg2)
         }
+    }
+}
+
+private extension View {
+    /// The floating surface, made firmer so it reads over a pale picture as well as a dark one.
+    func overPicture() -> some View {
+        floatingSurface().background(SeamStyle.Win.background.opacity(0.8), in: Capsule())
     }
 }
 
@@ -109,7 +116,8 @@ struct PicturePlaceholder: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: symbol).font(.system(size: 22, weight: .light)).foregroundStyle(SeamStyle.Win.fg2)
+            // Quieter where nothing can be done here (a chat's photo that stays on the phone)
+            Image(systemName: symbol).font(.system(size: 19, weight: .light)).foregroundStyle(trailing == nil ? SeamStyle.Win.fg3 : SeamStyle.Win.fg2)
                 .frame(width: 28).contentTransition(.symbolEffect(.replace))
             VStack(alignment: .leading, spacing: 1) {
                 Text("Photo").font(.body.weight(.medium)).foregroundStyle(SeamStyle.Win.fg)
@@ -170,18 +178,18 @@ private struct PictureState: View {
             Text(words).lineLimit(1).fixedSize()
         }
         .padding(.horizontal, 10).padding(.vertical, 6)
-        .floatingSurface()
+        .overPicture()
     }
 
     private func line(_ words: String) -> some View {
         // What happened, plainly: a retry, not a warning (the triangle means "not sent")
         HStack(spacing: 6) {
             Image(systemName: "photo.badge.exclamationmark").foregroundStyle(SeamStyle.Win.fg2)
-            Text(words).lineLimit(1).fixedSize()
+            Text(words).lineLimit(1).fixedSize().padding(.trailing, 6)
             TryAgain(action: retry)
         }
         .padding(.horizontal, 12).padding(.vertical, 6)
-        .floatingSurface()
+        .overPicture()
     }
 }
 
@@ -275,7 +283,6 @@ struct AttachmentChip: View {
         .padding(6).padding(.trailing, 2)
         // Raised over the field in both themes
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(light: 0xFFFFFF, dark: 0xFFFFFF, lightAlpha: 1, darkAlpha: 0.12)))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(SeamStyle.Win.line))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(MessageLooks.chipWords(attachment))
     }

@@ -139,14 +139,7 @@ private struct ItemView: View {
                 }
                 HStack(alignment: .center, spacing: 6) {
                     if m.outgoing { Spacer(minLength: 60) }
-                    BubbleShape(message: m, waiting: b.local != nil, thread: thread, messages: messages, phone: phoneName, open: open)
-                        .overlay(alignment: .leading) {
-                            if MessageLooks.notSent(b.local) {
-                                Image(systemName: b.local == .notSentOff ? "pause.circle.fill" : "exclamationmark.triangle.fill")
-                                    .foregroundStyle(b.local == .notSentOff ? SeamStyle.paused : SeamStyle.danger)
-                                    .offset(x: -22).accessibilityHidden(true)
-                            }
-                        }
+                    BubbleShape(message: m, waiting: b.local != nil && !MessageLooks.notSent(b.local), thread: thread, messages: messages, phone: phoneName, open: open)
                     if !m.outgoing { Spacer(minLength: 60) }
                 }
                 if let status {
@@ -259,6 +252,11 @@ private struct StatusLine: View {
         VStack(alignment: .trailing, spacing: 4) {
             HStack(spacing: 4) {
                 if bubble.local == .waiting { Image(systemName: "clock").accessibilityHidden(true) }
+                // The mark sits with the words that explain it, under the message it's about
+                if notSent {
+                    Image(systemName: bubble.local == .notSentOff ? "pause.circle.fill" : "exclamationmark.triangle.fill")
+                        .foregroundStyle(colour).accessibilityHidden(true)
+                }
                 Text(status).foregroundStyle(colour)
                     .id(status)
                     .transition(.push(from: .bottom).combined(with: .opacity))

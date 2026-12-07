@@ -50,6 +50,7 @@ enum DemoMessages {
         let club = thread("app:org.thoughtcrime.securesms:club", "Book club", app: ("org.thoughtcrime.securesms", "Signal"), reply: .unspecified, group: true)
         let joMessages = [msg("j1", 90, "Are we still doing Sunday lunch?", from: "Jo Lee"),
                           msg("j0", 60, "", from: "Jo Lee", pictures: [DemoPictures.picture("wa1", .meadow, 1200, 1600)]),
+                          msg("j0b", 40, "So cute! Send more", out: true, status: .sent),
                           msg("j2", 12, "", from: "Jo Lee", attachment: "Photo"),
                           msg("j3", 11, "Look who learned to swim!", from: "Jo Lee")]
         let clubMessages = [msg("c1", 3 * 24 * 60, "Chapter 12 for next time?", from: "Priya Shah"),
