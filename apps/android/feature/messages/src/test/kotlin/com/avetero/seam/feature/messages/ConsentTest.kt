@@ -12,9 +12,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ConsentTest {
-    private val saved = ArrayList<Pair<Boolean, Boolean>>()
+    private val saved = ArrayList<Pair<Boolean, String>>()
     private var asks = 0
-    private val consent = Consent(allowed = false, waiting = false) { a, w -> saved += a to w }
+    private val consent = Consent(allowed = false, ask = "", save = { a, w -> saved += a to w }, newAsk = { "ask-${asks + 1}" })
 
     private val askAll = Payload.newBuilder().setMessageRequest(MessageRequest.getDefaultInstance()).build()
     private val everything = listOf(
@@ -25,14 +25,16 @@ class ConsentTest {
         Payload.newBuilder().setPictureRequest(PictureRequest.getDefaultInstance()).build(),
     )
 
-    private fun lets(p: Payload) = consent.lets(p) { asks++ }
+    private val posted = ArrayList<String>()
+
+    private fun lets(p: Payload) = consent.lets(p) { asks++; posted += it }
 
     @Test fun nothingIsActedOnBeforeAllow() {
         for (p in everything) assertFalse(p.bodyCase.name, lets(p))
         assertTrue("the ask for everything is held", consent.waiting.value)
         assertFalse("asked again on the next connection", lets(askAll))
         assertEquals("the user is asked once", 1, asks)
-        assertEquals(listOf(false to true), saved)
+        assertEquals(listOf(false to "ask-1"), saved)
     }
 
     @Test fun allowAnswersTheHeldAskAndEverythingWorksAfter() {
@@ -40,8 +42,8 @@ class ConsentTest {
         assertTrue("answer the computer with everything now", consent.allow())
         assertTrue(consent.allowed.value)
         assertFalse(consent.waiting.value)
-        assertEquals("the held ask was saved first", false to true, saved.first())
-        assertEquals(true to false, saved.last())
+        assertEquals("the held ask was saved first", false to "ask-1", saved.first())
+        assertEquals(true to "", saved.last())
         for (p in everything) assertTrue(p.bodyCase.name, lets(p))
         assertEquals("asked once", 1, asks)
     }
@@ -56,7 +58,28 @@ class ConsentTest {
         consent.reset()
         assertFalse(consent.allowed.value)
         assertFalse(lets(askAll))
-        assertEquals(false to false, saved[1])
+        assertEquals(false to "", saved[1])
+    }
+
+    @Test fun theNotificationsAllowAnswersOnlyTheAskItWasPostedFor() {
+        lets(askAll)
+        val stale = posted.single()
+        // The computer is forgotten with its ask still showing, and a new one asks
+        consent.reset()
+        assertFalse("no ask waits now", consent.allow(stale))
+        assertFalse(consent.allowed.value)
+        lets(askAll)
+        assertFalse("the old ask's Allow doesn't let the new computer in", consent.allow(stale))
+        assertFalse(consent.allowed.value)
+        assertTrue(consent.waiting.value)
+        assertTrue("the new ask's own Allow does", consent.allow(posted.last()))
+        assertTrue(consent.allowed.value)
+    }
+
+    @Test fun aWaitingAskOutlivesARestart() {
+        val again = Consent(allowed = false, ask = "ask-9", save = { _, _ -> })
+        assertTrue(again.waiting.value)
+        assertTrue(again.allow("ask-9"))
     }
 
     @Test fun aPhoneSetUpBeforeTheUpdateCountsAsAllowed() {

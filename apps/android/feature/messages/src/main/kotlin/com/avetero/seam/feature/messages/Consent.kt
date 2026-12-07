@@ -4,48 +4,65 @@ package com.avetero.seam.feature.messages
 import com.avetero.seam.protocol.v1.Payload
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import java.util.UUID
 
 /**
  * Messages' one consent on the phone: until the user allows it, nothing of the phone's texts or chats
  * is read, kept or sent, and nothing the computer asks of Messages is acted on. The computer's first
  * ask for everything is held ([waiting]) and the user is asked once; Allow answers it. Forgetting the
- * computer forgets the consent. Worker thread for [lets], [allow] and [reset].
+ * computer forgets the consent. Each ask has its own id ([ask]): the notification's Allow answers only
+ * that ask, so one left from a computer since forgotten can't let the next one in. Worker thread for
+ * [lets], [allow] and [reset].
  */
-internal class Consent(allowed: Boolean, waiting: Boolean, private val save: (allowed: Boolean, waiting: Boolean) -> Unit) {
+internal class Consent(
+    allowed: Boolean,
+    /** The waiting ask's id, "" when none. */
+    ask: String,
+    private val save: (allowed: Boolean, ask: String) -> Unit,
+    private val newAsk: () -> String = { UUID.randomUUID().toString() },
+) {
+    private var ask = if (allowed) "" else ask
     private val _allowed = MutableStateFlow(allowed)
-    private val _waiting = MutableStateFlow(waiting && !allowed)
+    private val _waiting = MutableStateFlow(this.ask.isNotEmpty())
     val allowed: StateFlow<Boolean> = _allowed
     /** The computer asked for conversations and the user hasn't allowed it yet. */
     val waiting: StateFlow<Boolean> = _waiting
 
     /** Messages may act on [payload] now. Before Allow nothing may; the first ask for everything is held and [ask]s the user. */
-    fun lets(payload: Payload, ask: () -> Unit): Boolean {
+    fun lets(payload: Payload, ask: (id: String) -> Unit): Boolean {
         if (_allowed.value) return true
         if (payload.hasMessageRequest() && payload.messageRequest.threadId.isEmpty()) {
             // Asked once: after Not now, Messages' settings keep the Allow, and a reconnect doesn't ask again
-            if (!_waiting.value) {
+            if (this.ask.isEmpty()) {
+                this.ask = newAsk()
                 _waiting.value = true
-                save(false, true)
-                ask()
+                save(false, this.ask)
+                ask(this.ask)
             }
         }
         return false
     }
 
-    /** True if the computer's held ask should be answered now. */
-    fun allow(): Boolean {
-        if (_allowed.value) return false
+    /**
+     * Allows Messages: from Messages' settings with no [ask], or from the notification for the ask
+     * it names, which must be the one waiting (any other is ignored). True if the computer's held ask
+     * should be answered now.
+     */
+    fun allow(ask: String? = null): Boolean {
+        if (_allowed.value || (ask != null && ask != this.ask)) return false
         val answer = _waiting.value
+        this.ask = ""
         _allowed.value = true
         _waiting.value = false
-        save(true, false)
+        save(true, "")
         return answer
     }
 
     fun reset() {
+        ask = ""
         _allowed.value = false
         _waiting.value = false
-        save(false, false)
+        save(false, "")
     }
 
     companion object {

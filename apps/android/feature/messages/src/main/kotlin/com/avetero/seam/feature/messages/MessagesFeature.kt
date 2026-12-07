@@ -77,8 +77,9 @@ class MessagesFeature(
     private val askedState = MutableStateFlow(prefs.getBoolean(ASKED, false))
     private val consent = Consent(
         Consent.initial(if (prefs.contains(ALLOWED)) prefs.getBoolean(ALLOWED, false) else null, setUpBefore = prefs.getBoolean(ASKED, false)),
-        prefs.getBoolean(WAITING, false),
-    ) { allowed, waiting -> prefs.edit().putBoolean(ALLOWED, allowed).putBoolean(WAITING, waiting).apply() }
+        prefs.getString(ASK, null).orEmpty(),
+        save = { allowed, ask -> prefs.edit().putBoolean(ALLOWED, allowed).putString(ASK, ask).apply() },
+    )
     /** Texts from the computer, by client id, until they're well settled. */
     private val sent = object : LinkedHashMap<String, SentText>() {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, SentText>) = size > MAX_SENT
@@ -110,7 +111,7 @@ class MessagesFeature(
     private var observing = false
 
     override fun receive(payload: Payload, fromPeer: String) {
-        worker.execute { if (consent.lets(payload) { main.post { onAsk?.invoke() } }) act(payload) }
+        worker.execute { if (consent.lets(payload) { ask -> main.post { onAsk?.invoke(ask) } }) act(payload) }
     }
 
     private fun act(payload: Payload) {
@@ -195,12 +196,15 @@ class MessagesFeature(
     /** The computer asked for conversations and waits for the user to allow it. */
     val waitingForAllow: StateFlow<Boolean> get() = consent.waiting
 
-    /** The computer asked before the user allowed it: the app asks the user (its notification). Main thread. */
-    @Volatile var onAsk: (() -> Unit)? = null
+    /** The computer asked before the user allowed it: the app asks the user (its notification), for this ask's id. Main thread. */
+    @Volatile var onAsk: ((ask: String) -> Unit)? = null
 
-    /** The user allowed Messages: the computer's held ask is answered with everything. Any thread. */
-    fun allow() {
-        worker.execute { if (consent.allow() && !session.pausedNow()) full() }
+    /**
+     * The user allowed Messages (in its settings, or with no [ask]), or answered the notification for
+     * [ask], which counts only while that ask still waits: the computer's held ask is answered with everything. Any thread.
+     */
+    fun allow(ask: String? = null) {
+        worker.execute { if (consent.allow(ask) && !session.pausedNow()) full() }
     }
 
     /** The default texting app, which carries RCS; null if there's none. */
@@ -621,7 +625,7 @@ class MessagesFeature(
         const val PARTS = "parts"
         const val ASKED = "asked"
         const val ALLOWED = "allowed"
-        const val WAITING = "waiting"
+        const val ASK = "ask"
         const val READ = "read:"
         const val SIGNATURES = "signatures"
         const val SHARED = "shared"
