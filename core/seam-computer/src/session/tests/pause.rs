@@ -51,12 +51,16 @@ async fn notification_actions_and_settings_changes_are_dropped_while_paused() {
     let mut rig = Rig::new().await;
     rig.tor_up().await;
     pause(&mut rig, UNTIL_RESUMED).await;
+    let before = rig.on_tor().len();
     rig.notifications(notifications::Command::Act(NotificationAction {
         key: "k".into(),
         action: Some(Action::ReplyText("on my way".into())),
     }))
     .await;
     rig.send_something(1).await;
+    rig.advance(1.0).await;
+    // Everything while paused, unfiltered: an ask for the phone's conversations counts too
+    assert!(rig.on_tor()[before..].iter().all(is_hello));
     pause(&mut rig, 0).await;
     rig.advance(1.0).await;
     assert!(messages(&rig.on_tor()).is_empty());
