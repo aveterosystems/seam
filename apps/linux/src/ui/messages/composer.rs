@@ -13,7 +13,7 @@ use gtk::{gdk, gio, glib};
 
 use crate::app::Controller;
 use crate::model::messages::pictures::{
-    Attached, MAX_ATTACH_FILE, Prepared, can_send, chip_words, send_tooltip,
+    Attached, Draft, MAX_ATTACH_FILE, Prepared, can_send, chip_words, send_tooltip,
 };
 
 type OnSend = Box<dyn Fn(String, Option<Prepared>)>;
@@ -39,9 +39,10 @@ pub struct Composer {
     /// A picture can go from here (a text conversation with one number, a phone that can).
     can_attach: Cell<bool>,
     attached: RefCell<Attached>,
-    /// Goes up whenever the picture changes, so a slow one being made ready that was taken off
-    /// (or replaced) doesn't come back.
-    attaching: Cell<u64>,
+    /// Moves on whenever the picture changes or the composer is cleared, so a slow paste or one
+    /// being made ready that was taken off, replaced or left behind in another conversation
+    /// doesn't come back.
+    draft: Draft,
     on_send: RefCell<Option<OnSend>>,
     controller: Weak<Controller>,
 }
@@ -212,7 +213,7 @@ impl Composer {
             composing: Default::default(),
             can_attach: Default::default(),
             attached: RefCell::default(),
-            attaching: Default::default(),
+            draft: Draft::default(),
             on_send: RefCell::default(),
             controller,
         });
@@ -238,11 +239,15 @@ impl Composer {
             }
             let clipboard = v.clipboard();
             let formats = clipboard.formats();
+            // The read is slow: it lands only in the draft it was pasted into
+            let n = c.draft.now();
             if formats.contains_type(gdk::Texture::static_type()) {
                 v.stop_signal_emission_by_name("paste-clipboard");
                 let weak = Rc::downgrade(&c);
                 clipboard.read_texture_async(None::<&gio::Cancellable>, move |t| {
-                    if let (Some(c), Ok(Some(t))) = (weak.upgrade(), t) {
+                    if let (Some(c), Ok(Some(t))) = (weak.upgrade(), t)
+                        && c.draft.is(n)
+                    {
                         c.attach_texture(&t);
                     }
                 });
@@ -258,7 +263,9 @@ impl Composer {
                             .ok()
                             .and_then(|v| v.get::<gdk::FileList>().ok())
                             .and_then(|l| l.files().into_iter().next());
-                        if let (Some(c), Some(f)) = (weak.upgrade(), first) {
+                        if let (Some(c), Some(f)) = (weak.upgrade(), first)
+                            && c.draft.is(n)
+                        {
                             c.attach_file(f);
                         }
                     },
@@ -382,8 +389,11 @@ impl Composer {
             .build();
         let parent = self.widget.root().and_downcast::<gtk::Window>();
         let weak = Rc::downgrade(self);
+        let n = self.draft.now();
         chooser.open(parent.as_ref(), None::<&gio::Cancellable>, move |file| {
-            if let (Some(c), Ok(f)) = (weak.upgrade(), file) {
+            if let (Some(c), Ok(f)) = (weak.upgrade(), file)
+                && c.draft.is(n)
+            {
                 c.attach_file(f);
             }
         });
@@ -405,9 +415,11 @@ impl Composer {
                 )
                 .await
                 .map(|i| i.size());
+            // The size said first, to turn a huge file away at once; then a read that stops past
+            // the limit, in case the file grew since
             let bytes = match size {
                 Ok(s) if s >= 0 && (s as usize) <= MAX_ATTACH_FILE => {
-                    file.load_bytes_future().await.ok().map(|(b, _)| b.to_vec())
+                    crate::os::pictures::read_at_most(&file, MAX_ATTACH_FILE).await
                 }
                 _ => None,
             };
@@ -437,8 +449,7 @@ impl Composer {
 
     /// A new picture is on its way into the chip.
     fn start(&self) -> u64 {
-        let n = self.attaching.get() + 1;
-        self.attaching.set(n);
+        let n = self.draft.next();
         *self.attached.borrow_mut() = Attached::Preparing;
         self.chip_picture.set_paintable(None::<&gdk::Paintable>);
         self.show_chip();
@@ -454,7 +465,7 @@ impl Composer {
                 .ok()
                 .flatten();
             let Some(c) = weak.upgrade() else { return };
-            if c.attaching.get() != n {
+            if !c.draft.is(n) {
                 return; // taken off or replaced meanwhile
             }
             match prepared {
@@ -470,7 +481,7 @@ impl Composer {
     }
 
     fn failed(&self, n: u64, words: &str) {
-        if self.attaching.get() != n {
+        if !self.draft.is(n) {
             return;
         }
         self.detach();
@@ -481,7 +492,7 @@ impl Composer {
 
     /// Takes the picture off.
     fn detach(&self) {
-        self.attaching.set(self.attaching.get() + 1);
+        self.draft.next();
         *self.attached.borrow_mut() = Attached::None;
         self.show_chip();
     }

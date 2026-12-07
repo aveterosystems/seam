@@ -4,6 +4,8 @@
 //! with one can go, and how a picture is made small enough to send (the codec is the OS's, in
 //! `os::pictures`; the order of what's tried is here, so it's tested).
 
+use std::cell::Cell;
+
 use seam_computer::features::messages::PictureState;
 use seam_core::features::messages::pictures::{MAX_SEND_BYTES, SEND_SIDE};
 
@@ -125,7 +127,10 @@ pub fn shrink(
         }
         last = (w, h);
         for q in QUALITIES {
-            let data = encode(w, h, q)?;
+            // One try that fails says nothing of the others
+            let Some(data) = encode(w, h, q) else {
+                continue;
+            };
             if data.len() <= MAX_SEND_BYTES {
                 return Some(Prepared {
                     data,
@@ -145,6 +150,52 @@ pub fn shrink(
         }
     }
     smallest
+}
+
+/// The pictures in a conversation's items: the drawings worth keeping when it changes.
+pub fn shown_ids(items: &[super::Item]) -> std::collections::HashSet<&str> {
+    items
+        .iter()
+        .filter_map(|i| match i {
+            super::Item::Bubble(b) => Some(b.pictures.iter().map(|p| p.id.as_str())),
+            _ => None,
+        })
+        .flatten()
+        .collect()
+}
+
+/// A picture's tooltip. One with no words beside it carries its text's time too, which the words'
+/// bubble would otherwise hold.
+pub fn picture_tooltip(alone: bool, time: &str) -> String {
+    if alone && !time.is_empty() {
+        format!("Open Full Size\n{time}")
+    } else {
+        "Open Full Size".into()
+    }
+}
+
+/// Which picture the composer is on. Every new picture, and every clear (another conversation
+/// opened, the picture taken off), moves it on, so an answer to an earlier ask (a slow paste, the
+/// file chooser, a picture being made ready) knows it's stale and lands nowhere.
+#[derive(Debug, Default)]
+pub struct Draft(Cell<u64>);
+
+impl Draft {
+    /// The one now: take it before asking for a picture.
+    pub fn now(&self) -> u64 {
+        self.0.get()
+    }
+
+    /// Moves on: every earlier one is stale.
+    pub fn next(&self) -> u64 {
+        let n = self.0.get() + 1;
+        self.0.set(n);
+        n
+    }
+
+    pub fn is(&self, n: u64) -> bool {
+        self.0.get() == n
+    }
 }
 
 /// The picture waiting in the composer.
@@ -209,6 +260,45 @@ pub fn full(state: Option<PictureState>) -> Full {
         None | Some(PictureState::Loading) => Full::Loading,
         Some(PictureState::Ready) => Full::Ready,
         Some(PictureState::Failed) => Full::Failed,
+    }
+}
+
+/// What came of drawing the core's copy of a picture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Drawn {
+    Yes,
+    /// The core let go of it before it was drawn: asking again brings it back.
+    NoBytes,
+    /// Its bytes don't draw: asking again only hands over the same ones.
+    CantDraw,
+}
+
+/// What the viewer shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ViewerPage {
+    Loading,
+    Picture,
+    /// It didn't come, or went before it was drawn: Try Again asks the phone.
+    Failed,
+    /// It came and can't be drawn: no Try Again, which would only fail the same way.
+    Undrawable,
+}
+
+/// The viewer's page. `holding`: it has the picture drawn already, and keeps showing it whatever
+/// the core says since (a later ask can push it out of the core's memory: it's still here).
+/// `draw` is tried only when the core has a picture the viewer doesn't hold yet.
+pub fn viewer_page(state: Full, holding: bool, draw: impl FnOnce() -> Drawn) -> ViewerPage {
+    if holding {
+        return ViewerPage::Picture;
+    }
+    match state {
+        Full::Loading => ViewerPage::Loading,
+        Full::Failed => ViewerPage::Failed,
+        Full::Ready => match draw() {
+            Drawn::Yes => ViewerPage::Picture,
+            Drawn::NoBytes => ViewerPage::Failed,
+            Drawn::CantDraw => ViewerPage::Undrawable,
+        },
     }
 }
 

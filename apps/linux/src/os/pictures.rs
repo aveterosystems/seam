@@ -7,8 +7,8 @@
 
 use gtk::gdk_pixbuf::{Colorspace, InterpType, Pixbuf, PixbufLoader};
 use gtk::prelude::*;
-use gtk::{gdk, glib};
-use seam_core::features::messages::pictures::SEND_SIDE;
+use gtk::{gdk, gio, glib};
+use seam_core::features::messages::pictures::{SEND_SIDE, within_full_side};
 
 use crate::model::messages::pictures::{Prepared, scaled, shrink};
 
@@ -55,10 +55,37 @@ pub fn prepare(data: &[u8]) -> Option<Prepared> {
     })
 }
 
-/// A picture for the screen: a JPEG, PNG or TIFF through GTK's own loaders, anything else
-/// (a GIF from the phone) through gdk-pixbuf's.
+/// A file's bytes, read only up to `max`: None if it's longer (or can't be read), so a file that
+/// grew after its size was looked at still can't fill memory.
+pub async fn read_at_most(file: &gio::File, max: usize) -> Option<Vec<u8>> {
+    let stream = file.read_future(glib::Priority::DEFAULT).await.ok()?;
+    let mut out = Vec::new();
+    loop {
+        // One byte past the limit is enough to know it's over
+        let want = (max + 1 - out.len()).min(1024 * 1024);
+        let chunk = stream
+            .read_bytes_future(want, glib::Priority::DEFAULT)
+            .await
+            .ok()?;
+        if chunk.is_empty() {
+            return Some(out);
+        }
+        out.extend_from_slice(&chunk);
+        if out.len() > max {
+            return None;
+        }
+    }
+}
+
+/// A picture for the screen: a JPEG, PNG or GIF (what travels), through GTK's own loaders or
+/// gdk-pixbuf's. Its size is read from its header first: one past the 2,048 px a phone sends
+/// (a preview declaring a huge size, say) is never decoded, so a few kilobytes can't become
+/// gigabytes of pixels.
 pub fn texture(data: &[u8]) -> Option<gdk::Texture> {
-    if data.is_empty() {
+    if !["image/jpeg", "image/png", "image/gif"]
+        .iter()
+        .any(|m| within_full_side(m, data))
+    {
         return None;
     }
     let bytes = glib::Bytes::from(data);
@@ -149,6 +176,32 @@ mod tests {
         assert!(prepare(&[]).is_none());
         assert!(texture(b"nope").is_none());
         assert!(texture(&[]).is_none());
+    }
+
+    #[test]
+    fn a_picture_wider_or_taller_than_a_phone_sends_is_never_decoded() {
+        // Small files: one pixel high, so the test itself stays light
+        for kind in ["png", "jpeg"] {
+            let ok = texture(&picture(2048, 1, false, kind)).unwrap();
+            assert_eq!((ok.width(), ok.height()), (2048, 1), "{kind}");
+            assert!(texture(&picture(2049, 1, false, kind)).is_none(), "{kind}");
+            assert!(texture(&picture(1, 2049, false, kind)).is_none(), "{kind}");
+        }
+    }
+
+    #[test]
+    fn a_file_is_read_only_up_to_the_limit() {
+        let dir = std::env::temp_dir().join(format!("seam-read-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("bytes");
+        std::fs::write(&path, vec![7u8; 3_000_000]).unwrap();
+        let file = gio::File::for_path(&path);
+        let ctx = glib::MainContext::new();
+        let whole = ctx.block_on(read_at_most(&file, 3_000_000)).unwrap();
+        assert_eq!(whole.len(), 3_000_000);
+        assert!(ctx.block_on(read_at_most(&file, 2_999_999)).is_none());
+        assert!(ctx.block_on(read_at_most(&file, 10)).is_none());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

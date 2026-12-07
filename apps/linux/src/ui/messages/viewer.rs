@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! A picture whole, in a dialog over the conversation. It opens at once on the bubble's preview
 //! while the phone sends it, crossfades to the picture when it's here (catalogue 3's swap, as a
-//! fade), or says why it couldn't come with Try Again. Save… (a file chooser: the only way a
-//! picture reaches this computer's disk) and Copy are in the header; Escape closes it.
+//! fade), or says why it couldn't come with Try Again (none for one that came and can't be drawn:
+//! asking again would only bring the same bytes). Once drawn it stays, even if the core lets go
+//! of it. Save… (a file chooser: the only way a picture reaches this computer's disk, held to
+//! that by `a_picture_reaches_disk_only_through_save`) and Copy are in the header; Escape closes
+//! it.
 
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
@@ -13,13 +16,14 @@ use seam_computer::features::messages::{Command, FullPicture};
 
 use crate::app::Controller;
 use crate::model::messages::PictureLook;
-use crate::model::messages::pictures::{Full, file_name, fit};
+use crate::model::messages::pictures::{Drawn, Full, ViewerPage, file_name, fit, viewer_page};
 
 pub struct Viewer {
     pub dialog: adw::Dialog,
     stack: gtk::Stack,
     full: gtk::Picture,
     failed: adw::StatusPage,
+    try_again: gtk::Button,
     waiting: gtk::Label,
     copy: gtk::Button,
     save: gtk::Button,
@@ -132,6 +136,7 @@ impl Viewer {
             stack,
             full,
             failed,
+            try_again,
             waiting,
             copy,
             save,
@@ -142,7 +147,7 @@ impl Viewer {
             controller: Rc::downgrade(c),
         });
         let weak = Rc::downgrade(&v);
-        try_again.connect_clicked(move |_| {
+        v.try_again.connect_clicked(move |_| {
             if let Some(v) = weak.upgrade() {
                 v.ask();
             }
@@ -203,36 +208,43 @@ impl Viewer {
         let phone = m.phone_name(false);
         let (title, detail) = m.picture_failed_words(crate::ui::now_ms());
         drop(m);
-        let page = match state {
-            Full::Ready => {
-                if self.whole.borrow().is_none() {
-                    let whole = c.picture(&self.look.id).and_then(|p| {
-                        let t = crate::os::pictures::texture(&p.data)?;
-                        Some((p, t))
-                    });
-                    if let Some((_, t)) = &whole {
-                        self.full.set_paintable(Some(t));
-                    }
-                    *self.whole.borrow_mut() = whole;
-                }
-                if self.whole.borrow().is_some() {
-                    "ready"
-                } else {
-                    // Ready, then let go of before it was drawn, or not a picture after all
-                    self.failed.set_title("Couldn't Show This Picture");
-                    self.failed
-                        .set_description(Some("Try again to get it from the phone."));
-                    "failed"
-                }
-            }
-            Full::Loading => {
+        let holding = self.whole.borrow().is_some();
+        let shown = viewer_page(state, holding, || {
+            let Some(p) = c.picture(&self.look.id) else {
+                return Drawn::NoBytes;
+            };
+            let Some(t) = crate::os::pictures::texture(&p.data) else {
+                return Drawn::CantDraw;
+            };
+            self.full.set_paintable(Some(&t));
+            *self.whole.borrow_mut() = Some((p, t));
+            Drawn::Yes
+        });
+        self.try_again.set_visible(shown != ViewerPage::Undrawable);
+        let page = match shown {
+            ViewerPage::Picture => "ready",
+            ViewerPage::Loading => {
                 self.waiting
                     .set_label(&format!("Getting the full picture from {phone}"));
                 "loading"
             }
-            Full::Failed => {
+            ViewerPage::Failed if state == Full::Ready => {
+                // Ready, then let go of before it was drawn
+                self.failed.set_title("Couldn't Show This Picture");
+                self.failed
+                    .set_description(Some("Try again to get it from the phone."));
+                "failed"
+            }
+            ViewerPage::Failed => {
                 self.failed.set_title(&title);
                 self.failed.set_description(Some(&detail));
+                "failed"
+            }
+            ViewerPage::Undrawable => {
+                self.failed.set_title("Couldn't Show This Picture");
+                self.failed.set_description(Some(&format!(
+                    "{phone} sent a picture this computer can't show. Open it on the phone."
+                )));
                 "failed"
             }
         };
@@ -295,5 +307,71 @@ impl Viewer {
             .timeout(2)
             .build();
         self.toasts.add_toast(t);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// The code a picture passes through here, from the core to the screen, the clipboard and
+    /// the composer, without its tests.
+    const PATH: [(&str, &str); 8] = [
+        ("ui/messages.rs", include_str!("../messages.rs")),
+        ("ui/messages/composer.rs", include_str!("composer.rs")),
+        ("ui/messages/new.rs", include_str!("new.rs")),
+        ("ui/messages/thread.rs", include_str!("thread.rs")),
+        ("ui/messages/viewer.rs", include_str!("viewer.rs")),
+        ("os/pictures.rs", include_str!("../../os/pictures.rs")),
+        ("model/messages.rs", include_str!("../../model/messages.rs")),
+        (
+            "model/messages/pictures.rs",
+            include_str!("../../model/messages/pictures.rs"),
+        ),
+    ];
+
+    /// Every way GTK, GIO, gdk-pixbuf, std or the app write a file.
+    const WRITES: &[&str] = &[
+        "replace_contents",
+        "std::fs",
+        "fs::write",
+        "File::create",
+        "OpenOptions",
+        "create_readwrite",
+        "replace_readwrite",
+        "create_async",
+        "replace_async",
+        ".append_to(",
+        "write_private",
+        "savev(",
+        ".save_to_png(",
+        ".save_to_tiff(",
+        "set_contents",
+        "tempfile",
+    ];
+
+    fn code(source: &str) -> &str {
+        source.split("#[cfg(test)]").next().unwrap_or(source)
+    }
+
+    #[test]
+    fn a_picture_reaches_disk_only_through_save() {
+        for (name, source) in PATH {
+            for &w in WRITES {
+                let n = code(source).matches(w).count();
+                let allowed =
+                    usize::from(name == "ui/messages/viewer.rs" && w == "replace_contents");
+                assert_eq!(n, allowed, "{name} writes with {w}");
+            }
+        }
+        // That one write is Save's, after the user chose where, and never when they cancel
+        let viewer = code(PATH[4].1);
+        let save = viewer.find("fn save(").unwrap();
+        let chosen = viewer
+            .find("let Ok(file) = chosen else { return }; // cancelled")
+            .unwrap();
+        let write = viewer.find("replace_contents").unwrap();
+        assert!(save < chosen && chosen < write);
+        // Opening, receiving and copying keep it in memory: a texture, and the clipboard's own
+        let copy = &viewer[viewer.find("fn copy(").unwrap()..save];
+        assert!(copy.contains("clipboard().set_texture("));
     }
 }

@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use adw::prelude::*;
 use gtk::{gdk, glib};
 
-use crate::model::messages::pictures::bubble_size;
+use crate::model::messages::pictures::{bubble_size, picture_tooltip, shown_ids};
 use crate::model::messages::{BubbleLook, Item, PictureLook, StatusKind, StatusLook};
 use crate::ui::widgets::arrive;
 
@@ -222,8 +222,16 @@ impl Thread {
             self.pin.set(Pin::Bottom);
             // Only this conversation's pictures stay drawn
             self.textures.borrow_mut().clear();
-        } else if let (Some(old_first), Some(new_first)) =
-            (before.first(), items.iter().find_map(bubble_id))
+        } else {
+            // Nor one that's left it
+            let shown = shown_ids(&items);
+            self.textures
+                .borrow_mut()
+                .retain(|id, _| shown.contains(id.as_str()));
+        }
+        if same
+            && let (Some(old_first), Some(new_first)) =
+                (before.first(), items.iter().find_map(bubble_id))
             && *old_first != new_first
             && items.iter().filter_map(bubble_id).any(|b| b == *old_first)
         {
@@ -335,9 +343,11 @@ impl Thread {
             l.add_css_class("secondary");
             column.append(&l);
         }
+        let alone = b.text.is_empty() && b.attachment.is_none();
         for p in &b.pictures {
-            let alone = b.text.is_empty() && b.attachment.is_none();
-            column.append(&self.picture(p, side, alone && b.last_in_run, b.unsent.is_some()));
+            let button = self.picture(p, side, alone && b.last_in_run, b.unsent.is_some());
+            button.set_tooltip_text(Some(&picture_tooltip(alone, &b.time)));
+            column.append(&button);
         }
         let inner = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
@@ -494,7 +504,6 @@ impl Thread {
             .child(&down)
             .halign(side)
             .overflow(gtk::Overflow::Hidden)
-            .tooltip_text("Open Full Size")
             .build();
         button.add_css_class("picture-bubble");
         if tail {

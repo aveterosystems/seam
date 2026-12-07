@@ -85,7 +85,12 @@ pub fn view(state: &str, now: i64) -> View {
 
 /// Plays a Messages command on the demo's data. True when something changed.
 pub fn command(m: &mut Model, command: Command) -> bool {
-    let now = crate::ui::now_ms();
+    play(m, command, crate::ui::now_ms())
+}
+
+/// `now` read once per command: a picture's text and the picture share one id, whatever the
+/// clock does between them.
+fn play(m: &mut Model, command: Command, now: i64) -> bool {
     let v = &mut m.messages;
     match command {
         Command::Open(id) => {
@@ -213,13 +218,14 @@ pub fn command(m: &mut Model, command: Command) -> bool {
             };
             let id = format!("sent-{now}");
             pictures::keep(&id, picture.data);
-            let changed = self::command(
+            let changed = play(
                 m,
                 Command::Send {
                     thread_id,
                     addresses,
                     text,
                 },
+                now,
             );
             let v = &mut m.messages;
             for b in v.bubbles.iter_mut().filter(|b| b.message.client_id == id) {
@@ -672,5 +678,38 @@ fn pending(state: &str, id: &str, now: i64) -> Vec<Bubble> {
             Local::NotSent(NotSent::TimedOut),
         )],
         _ => Vec::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use seam_computer::features::messages::OutgoingPicture;
+
+    use super::*;
+
+    #[test]
+    fn a_picture_sent_in_the_demo_goes_with_its_own_text() {
+        // A moment no clock reads now: the text and the picture must share it
+        let mut m = Model::default();
+        let picture = OutgoingPicture {
+            mime: "image/jpeg".into(),
+            width: 4,
+            height: 3,
+            data: vec![0xFF, 0xD8, 0xFF],
+        };
+        play(
+            &mut m,
+            Command::SendPicture {
+                thread_id: None,
+                addresses: vec!["07700 900123".into()],
+                text: String::new(),
+                picture,
+            },
+            5,
+        );
+        let b = m.messages.bubbles.last().unwrap();
+        assert_eq!(b.message.client_id, "sent-5");
+        assert_eq!(b.message.pictures.len(), 1);
+        assert_eq!(b.message.pictures[0].id, "sent-5");
     }
 }

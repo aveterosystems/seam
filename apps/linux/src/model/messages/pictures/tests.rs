@@ -116,6 +116,50 @@ fn a_picture_that_cant_be_encoded_isnt_sent() {
 }
 
 #[test]
+fn a_try_that_cant_be_encoded_is_passed_over_for_the_next() {
+    // Too big at 85, then 72 fails: 60 still goes
+    let mut tries = Vec::new();
+    let mut inner = fake(0.2, &mut tries);
+    let p = shrink(
+        4000,
+        3000,
+        |w, h, q| {
+            if q == 72 { None } else { inner(w, h, q) }
+        },
+    )
+    .unwrap();
+    assert!(!p.too_big);
+    assert_eq!((p.width, p.height), (1600, 1200));
+    assert!(p.data.len() <= MAX_SEND_BYTES);
+
+    // Nothing fits and some tries fail: the smallest that didn't fail goes, marked too big
+    let p = shrink(4000, 3000, |w, h, _q| {
+        if w == 640 {
+            None
+        } else {
+            Some(vec![0; (w * h) as usize])
+        }
+    })
+    .unwrap();
+    assert!(p.too_big);
+    assert_eq!((p.width, p.height), (800, 600));
+}
+
+#[test]
+fn a_paste_or_choice_lands_only_in_the_draft_it_was_made_in() {
+    let d = Draft::default();
+    let pasted = d.now();
+    assert!(d.is(pasted), "nothing happened meanwhile: it lands");
+    // Another conversation opened while the clipboard was read: the composer was cleared
+    d.next();
+    assert!(!d.is(pasted));
+    // A picture being made ready is stale once another replaces it
+    let first = d.next();
+    let second = d.next();
+    assert!(!d.is(first) && d.is(second));
+}
+
+#[test]
 fn send_needs_words_or_a_ready_picture() {
     let ready = Attached::Ready(Prepared {
         data: vec![1],
@@ -186,5 +230,84 @@ fn a_prepared_picture_never_prints_its_bytes() {
     assert_eq!(
         format!("{p:?}"),
         "Prepared { bytes: 3, too_big: false, .. }"
+    );
+}
+
+fn bubble(id: &str, pictures: &[&str]) -> super::super::Item {
+    super::super::Item::Bubble(Box::new(super::super::BubbleLook {
+        id: id.into(),
+        text: String::new(),
+        attachment: None,
+        attachment_hint: None,
+        pictures: pictures
+            .iter()
+            .map(|p| PictureLook {
+                id: (*p).into(),
+                message_id: id.into(),
+                width: 4,
+                height: 3,
+                preview: Vec::new(),
+                from_here: false,
+                label: "Picture".into(),
+            })
+            .collect(),
+        outgoing: false,
+        sender: None,
+        sender_name: None,
+        last_in_run: true,
+        time: "10:42".into(),
+        status: None,
+        unsent: None,
+    }))
+}
+
+#[test]
+fn only_the_pictures_still_in_a_conversation_keep_their_drawings() {
+    let items = vec![
+        super::super::Item::Time("Today".into()),
+        bubble("m1", &["p1", "p2"]),
+        bubble("m2", &[]),
+        bubble("m3", &["p3"]),
+    ];
+    let shown = shown_ids(&items);
+    assert_eq!(shown, ["p1", "p2", "p3"].into_iter().collect());
+    assert!(
+        !shown.contains("gone"),
+        "a picture taken out lets its drawing go"
+    );
+}
+
+#[test]
+fn a_picture_with_no_words_beside_it_says_its_time() {
+    assert_eq!(picture_tooltip(true, "10:42"), "Open Full Size\n10:42");
+    assert_eq!(picture_tooltip(false, "10:42"), "Open Full Size");
+    assert_eq!(picture_tooltip(true, ""), "Open Full Size");
+}
+
+#[test]
+fn the_viewer_keeps_a_picture_it_drew_and_offers_try_again_only_where_it_can_help() {
+    let never = || -> Drawn { panic!("not drawn again") };
+    // Drawn once: still shown when a later ask pushes it out of the core's memory
+    for state in [Full::Loading, Full::Failed, Full::Ready] {
+        assert_eq!(viewer_page(state, true, never), ViewerPage::Picture);
+    }
+    assert_eq!(
+        viewer_page(Full::Loading, false, never),
+        ViewerPage::Loading
+    );
+    assert_eq!(viewer_page(Full::Failed, false, never), ViewerPage::Failed);
+    assert_eq!(
+        viewer_page(Full::Ready, false, || Drawn::Yes),
+        ViewerPage::Picture
+    );
+    // Gone before it was drawn: asking again brings it back
+    assert_eq!(
+        viewer_page(Full::Ready, false, || Drawn::NoBytes),
+        ViewerPage::Failed
+    );
+    // Its bytes don't draw: asking again would hand over the same ones
+    assert_eq!(
+        viewer_page(Full::Ready, false, || Drawn::CantDraw),
+        ViewerPage::Undrawable
     );
 }
