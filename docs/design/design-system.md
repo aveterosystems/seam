@@ -168,6 +168,7 @@ Each meaning has one row, and every app uses that row's icon. A new meaning gets
 | Save (a copy chosen where to keep) | `square.and.arrow.down` | Material `download` | `document-save-as-symbolic` |
 | Copy | `doc.on.doc` | Material `content_copy` | `edit-copy-symbolic` |
 | Share (the system's share menu) | `square.and.arrow.up` | Material `share` | `send-to-symbolic` |
+| Add (an app to a list, such as Messages' chat apps) | `plus` | add (stroke set, `ic_add`) | `list-add-symbolic` |
 
 ## Floating surfaces
 

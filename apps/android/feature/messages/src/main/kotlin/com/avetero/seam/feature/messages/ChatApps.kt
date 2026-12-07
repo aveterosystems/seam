@@ -11,15 +11,29 @@ import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** A messaging app Messages has seen a conversation from. */
+/** A messaging app: one Messages has seen a conversation from, one found on the phone, or one the user added. */
 data class ChatApp(val id: String, val name: String)
 
 /**
  * Messages' own switch per messaging app: every app is on until the user switches it off here.
- * Computer notifications' per-app modes play no part (they're for banners).
+ * Computer notifications' per-app modes play no part (they're for banners). The user can also
+ * [add] any app as a messaging app, or [remove] one from the list: a removed app's chats are never taken.
  */
-data class ChatApps(val seen: List<ChatApp> = emptyList(), val off: Set<String> = emptySet()) {
-    fun on(app: String) = app !in off
+data class ChatApps(
+    val seen: List<ChatApp> = emptyList(),
+    val off: Set<String> = emptySet(),
+    val added: List<ChatApp> = emptyList(),
+    val removed: Set<String> = emptySet(),
+) {
+    fun on(app: String) = app !in off && app !in removed
+
+    /** Added by hand: its plain notifications are read as chats too, not only MessagingStyle ones. */
+    fun byHand(app: String) = app !in removed && added.any { it.id == app }
+
+    /** Listed again, and on: the user chose it. */
+    fun add(app: ChatApp) = copy(added = added.filter { it.id != app.id } + app, removed = removed - app.id, off = off - app.id)
+
+    fun remove(id: String) = copy(added = added.filter { it.id != id }, removed = removed + id)
 
     fun seen(id: String, name: String): ChatApps {
         if (seen.any { it.id == id && it.name == name }) return this
@@ -29,44 +43,34 @@ data class ChatApps(val seen: List<ChatApp> = emptyList(), val off: Set<String> 
     fun switched(id: String, on: Boolean) = copy(off = if (on) off - id else off + id)
 
     /**
-     * The apps to list in Messages' settings: those seen so far, the default texting app (RCS) and the
-     * well-known messaging apps [installed] on the phone, each once, even before a chat comes from it.
+     * The apps to list in Messages' settings, each once, by name: those seen so far, the default texting
+     * app (RCS), the messaging apps [detected] on the phone, even before a chat comes from them, and those
+     * added by hand; less those the user removed. The texting app is never left out: it carries RCS.
      */
-    fun listed(defaultSms: ChatApp?, installed: List<ChatApp> = emptyList()): List<ChatApp> {
-        val ids = seen.mapTo(HashSet()) { it.id }
-        val more = (listOfNotNull(defaultSms) + installed).filter { ids.add(it.id) }
-        return (seen + more).sortedBy { it.name.lowercase() }
+    fun listed(defaultSms: ChatApp?, detected: List<ChatApp> = emptyList()): List<ChatApp> {
+        val ids = HashSet<String>()
+        val all = (listOfNotNull(defaultSms) + seen + detected + added).filter { (it.id !in removed || it.id == defaultSms?.id) && ids.add(it.id) }
+        return all.sortedBy { it.name.lowercase() }
     }
 
     fun toJson(): String = JSONObject()
-        .put("seen", JSONArray(seen.map { JSONObject().put("id", it.id).put("name", it.name) }))
+        .put("seen", apps(seen))
         .put("off", JSONArray(off.toList()))
+        .put("added", apps(added))
+        .put("removed", JSONArray(removed.toList()))
         .toString()
 
     companion object {
-        /**
-         * Messaging apps listed as soon as they're installed, so their switches are there before a first
-         * chat. Any other app still shows once a chat comes from it. Only package names: nothing is read
-         * from them here, and they're visible to Seam as launchable apps. Texting apps aren't among them:
-         * the default one is always listed, and another carries no chats.
-         */
-        val KNOWN = listOf(
-            "com.whatsapp", "com.whatsapp.w4b", "org.thoughtcrime.securesms", "im.molly.app",
-            "org.telegram.messenger", "org.telegram.messenger.web", "org.thunderdog.challegram",
-            "com.facebook.orca", "com.instagram.android", "com.discord", "com.Slack", "com.viber.voip",
-            "com.microsoft.teams", "com.google.android.apps.dynamite", "jp.naver.line.android", "com.tencent.mm",
-            "ch.threema.app", "ch.threema.app.libre", "im.vector.app", "network.loki.messenger", "com.wire",
-            "com.kakao.talk", "com.skype.raider", "com.snapchat.android", "com.beeper.android",
-        )
+        private fun apps(list: List<ChatApp>) = JSONArray(list.map { JSONObject().put("id", it.id).put("name", it.name) })
 
+        private fun apps(a: JSONArray?) = (0 until (a?.length() ?: 0)).map { a!!.getJSONObject(it).let { o -> ChatApp(o.getString("id"), o.getString("name")) } }
+
+        private fun ids(a: JSONArray?) = (0 until (a?.length() ?: 0)).map { a!!.getString(it) }.toSet()
+
+        /** Saved before apps could be added or removed: those two are missing, and empty. */
         fun fromJson(s: String): ChatApps = runCatching {
             val o = JSONObject(s)
-            val seen = o.getJSONArray("seen")
-            val off = o.getJSONArray("off")
-            ChatApps(
-                (0 until seen.length()).map { seen.getJSONObject(it).let { a -> ChatApp(a.getString("id"), a.getString("name")) } },
-                (0 until off.length()).map { off.getString(it) }.toSet(),
-            )
+            ChatApps(apps(o.getJSONArray("seen")), ids(o.getJSONArray("off")), apps(o.optJSONArray("added")), ids(o.optJSONArray("removed")))
         }.getOrDefault(ChatApps())
 
         /**

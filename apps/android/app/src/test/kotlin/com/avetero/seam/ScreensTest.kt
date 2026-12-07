@@ -210,6 +210,32 @@ class ScreensTest(private val dark: Boolean) {
 
     @Test fun messages() { show { MessagesScreen(chats, textingApp, asked = true, { _, _ -> }) {} }; shot("messages") }
 
+    private fun app(id: String, name: String) = com.avetero.seam.feature.messages.ChatApp(id, name)
+
+    /** Found on the phone before any chat (Signal, Discord), one added by hand (Bank) and one seen. */
+    private val found = listOf(app("demo.signal", "Signal"), app("demo.discord", "Discord"))
+    private val withAdded = com.avetero.seam.feature.messages.ChatApps(listOf(app("demo.whatsapp", "WhatsApp"))).add(app("demo.bank", "Bank"))
+
+    @Test fun messagesFoundAndAdded() {
+        show { MessagesScreen(withAdded, textingApp, asked = true, { _, _ -> }, detected = found) {} }
+        shot("messages-found-added")
+    }
+
+    @Test fun messagesAddApp() {
+        val phone = listOf("Bank", "Calendar", "Discord", "Gmail", "Maps", "Signal", "Uber", "WhatsApp").map { app("demo.${it.lowercase()}", it) }
+        show { MessagesScreen(withAdded, textingApp, asked = true, { _, _ -> }, detected = found, launchable = { phone }, adding = true) {} }
+        settle()
+        shot("messages-add-app", settle = 0)
+    }
+
+    @Test fun messagesRemoveApp() {
+        show { MessagesScreen(withAdded, textingApp, asked = true, { _, _ -> }, detected = found) {} }
+        rule.mainClock.advanceTimeBy(500)
+        rule.onNodeWithText("Discord").performSemanticsAction(SemanticsActions.OnLongClick)
+        settle()
+        shot("messages-remove-app", settle = 0)
+    }
+
     @Test fun messagesNoAccess() { access(false); show { MessagesScreen(chats, textingApp, asked = true, { _, _ -> }) {} }; shot("messages-no-access") }
 
     @Test fun messagesEmpty() {

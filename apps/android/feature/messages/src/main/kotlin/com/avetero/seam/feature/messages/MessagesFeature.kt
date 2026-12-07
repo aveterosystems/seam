@@ -89,7 +89,7 @@ class MessagesFeature(
         onMain = { f -> main.post { f() } },
         onWorker = { f -> worker.execute { f() } },
         reply = { key, appName, text, isFor ->
-            notifications.replyTo(key, text) { sbn -> takes(sbn) && isFor(runCatching { ChatReader.read(sbn, appName, canReply = true) }.getOrNull()) }
+            notifications.replyTo(key, text) { sbn -> takes(sbn) && isFor(runCatching { readChat(sbn, appName, canReply = true) }.getOrNull()) }
         },
         textTo = ::textTo,
         changed = { changed(chatThread(it)) },
@@ -240,12 +240,30 @@ class MessagesFeature(
      */
     fun setApp(id: String, on: Boolean) {
         appSwitches.update { it.switched(id, on) }
-        if (!on) worker.execute {
-            // Held until it can go: paused, a removal would be dropped and the chats stay on the computer
-            held.removed(chats.drop(id))
-            pictures.cache.drop(id)
-            flushHeld()
-        }
+        if (!on) dropApp(id)
+    }
+
+    /** Lists [app] as a messaging app, on, its plain notifications read as chats too. Main thread. */
+    fun addApp(app: ChatApp) = appSwitches.update { it.add(app) }
+
+    /** Takes [id] off the list: as switched off, its chats leave the computer and none are taken. Main thread. */
+    fun removeApp(id: String) {
+        appSwitches.update { it.remove(id) }
+        dropApp(id)
+    }
+
+    private fun dropApp(id: String) = worker.execute {
+        // Held until it can go: paused, a removal would be dropped and the chats stay on the computer
+        held.removed(chats.drop(id))
+        pictures.cache.drop(id)
+        flushHeld()
+    }
+
+    /** A conversation's notification (MessagingStyle); a plain one only from an app the user added by hand. */
+    private fun readChat(sbn: StatusBarNotification, appName: String, canReply: Boolean, e164: (String) -> String? = { null }): ChatEvent? = when {
+        NotificationsFeature.isConversation(sbn.notification) -> ChatReader.read(sbn, appName, canReply, e164)
+        appSwitches.state.value.byHand(sbn.packageName) -> PlainChatReader.read(sbn, appName, canReply)
+        else -> null
     }
 
     /** Messages' own rules for a conversation's notification; Computer notifications' settings play no part. */
@@ -259,12 +277,18 @@ class MessagesFeature(
     /** The app whose chats may be answered by text: the default texting app, while this phone may send texts. */
     private fun textsFrom(): String? = defaultSmsApp()?.takeIf { source().canSendSms }
 
-    override fun posted(sbn: StatusBarNotification, appName: String, canReply: Boolean) {
+    override fun seen(sbn: StatusBarNotification, appName: String) {
         // Listed in Messages' settings even before it's set up; never Seam's own, nor while paused
-        if (sbn.packageName != app.packageName && !session.pausedNow()) appSwitches.update { it.seen(sbn.packageName, appName) }
+        if (NotificationsFeature.isConversation(sbn.notification) && sbn.packageName != app.packageName && !session.pausedNow()) {
+            appSwitches.update { it.seen(sbn.packageName, appName) }
+        }
+    }
+
+    override fun posted(sbn: StatusBarNotification, appName: String, canReply: Boolean) {
+        seen(sbn, appName)
         // Paused means nothing is captured, not even kept here to send later
         if (!takes(sbn)) return
-        val read = runCatching { ChatReader.read(sbn, appName, canReply, ::e164) }.getOrNull() ?: return
+        val read = runCatching { readChat(sbn, appName, canReply, ::e164) }.getOrNull() ?: return
         val defaultSms = defaultSmsApp()
         worker.execute {
             // Paused since it was posted: nothing is read or kept

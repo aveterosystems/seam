@@ -5,8 +5,11 @@ import android.service.notification.StatusBarNotification
 
 /** Where chat apps' notifications go to become conversations (Messages). Main thread. */
 interface ChatSink {
-    /** A conversation's notification from any app: the sink applies its own rules. */
+    /** Any app's notification, a conversation or not: the sink applies its own rules. */
     fun posted(sbn: StatusBarNotification, appName: String, canReply: Boolean)
+
+    /** A notification already up when the listener connects: its app may be a messaging app to list. */
+    fun seen(sbn: StatusBarNotification, appName: String)
 
     fun removed(key: String)
 }
