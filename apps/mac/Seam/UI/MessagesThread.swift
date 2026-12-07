@@ -58,8 +58,8 @@ struct ThreadView: View {
                 .defaultScrollAnchor(.bottom)
                 // A picture being fetched, or that couldn't be, is kept in view
                 .onChange(of: busy, initial: true) { _, id in
-                    guard let id, let b = messages.bubbles.first(where: { $0.message.pictures.contains { $0.id == id } }) else { return }
-                    DispatchQueue.main.async { withAnimation(Motion.spatial(reduce)) { proxy.scrollTo(b.id) } }
+                    guard let id else { return }
+                    DispatchQueue.main.async { withAnimation(Motion.spatial(reduce)) { proxy.scrollTo(id) } }
                 }
                 // Bubbles fade under the header instead of being cut through
                 .mask(VStack(spacing: 0) { LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 40); Color.black })
@@ -92,8 +92,10 @@ struct ThreadView: View {
         }
     }
 
+    /// The latest message with a picture being fetched, or that couldn't be.
     private var busy: String? {
-        controller.messages.pictures.first { $0.value == .loading || $0.value == .failed }?.key
+        let m = controller.messages
+        return m.bubbles.last { $0.message.pictures.contains { m.pictures[$0.id] == .loading || m.pictures[$0.id] == .failed } }?.id
     }
 
     /// A picture clicked: shown at once when it's here whole, else asked of the phone.
@@ -152,6 +154,8 @@ private struct ItemView: View {
                 }
             }
             .padding(.bottom, tail ? 8 : 0)
+            // A picture and its caption are one message: room around it, so a caption never seems the next one's
+            .padding(.vertical, m.pictures.isEmpty && m.attachment != "Photo" ? 0 : 4)
             .frame(maxWidth: .infinity, alignment: m.outgoing ? .trailing : .leading)
         }
     }

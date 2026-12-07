@@ -23,22 +23,22 @@ struct PictureTile: View {
     var body: some View {
         let load = messages.pictures[picture.id]
         let image = PictureImages.image(picture, full: messages.full[picture.id])
-        // Picture-sized even before there's anything to show, so nothing moves when it comes
-        let size = MessageLooks.pictureSize(width: picture.width, height: picture.height)
+        // With no preview, a short card that carries its own state; the picture takes its place once here
+        let size = image == nil ? PicturePlaceholder.size : MessageLooks.pictureSize(width: picture.width, height: picture.height)
         let shape = PictureShape.make(joined: joined, outgoing: message.outgoing)
         Button { open(picture.id) } label: {
             ZStack {
                 if let image {
                     Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
                         .frame(width: size.width, height: size.height)
-                        // Softened while the whole one comes, as the viewer's preview is
-                        .blur(radius: load == .loading ? 6 : 0, opaque: true)
-                        .opacity(load == .loading ? 0.75 : 1)
+                        // Softened a little while the whole one comes
+                        .blur(radius: load == .loading ? 3 : 0, opaque: true)
+                        .opacity(load == .loading ? 0.85 : 1)
                 } else {
-                    PicturePlaceholder(detail: load == nil ? "Click to load from \(phone)" : nil, size: size)
+                    PicturePlaceholder(detail: cardWords(load), trailing: AnyView(cardEnd(load)))
                 }
                 if hover && load == nil { SeamStyle.Win.fill2 }
-                if load == .loading || load == .failed {
+                if image != nil && (load == .loading || load == .failed) {
                     PictureState(failed: load == .failed, phone: phone) { open(picture.id) }
                         .padding(8)
                         .frame(maxHeight: .infinity, alignment: .bottom)
@@ -70,43 +70,49 @@ struct PictureTile: View {
     }
 }
 
-/// A picture with nothing to show: one with no preview yet, at its own `size` (`detail` says what a
-/// click does), or, as a short card, a chat app's photo that stays on the phone.
+extension PictureTile {
+    fileprivate func cardWords(_ load: PictureLoad?) -> String {
+        switch load {
+        case .loading?: "Getting it from \(phone)"
+        case .failed?: "Not loaded"
+        default: "Load from \(phone)"
+        }
+    }
+
+    @ViewBuilder fileprivate func cardEnd(_ load: PictureLoad?) -> some View {
+        switch load {
+        case .loading?: ProgressView().controlSize(.small)
+        case .failed?: Button("Try again") { open(picture.id) }.buttonStyle(.borderedProminent).controlSize(.small)
+        default: Image(systemName: "arrow.down.circle").font(.system(size: 17)).foregroundStyle(SeamStyle.Win.fg2)
+        }
+    }
+}
+
+/// A picture with nothing to show, as a short card: one with no preview (its words and `trailing`
+/// say what a click does, or how loading it went), or a chat app's photo that stays on the phone.
 struct PicturePlaceholder: View {
+    static let size = CGSize(width: 240, height: 64)
     var detail: String?
-    var size: CGSize?
+    var trailing: AnyView?
 
     var body: some View {
-        Group {
-            if let size {
-                VStack(spacing: 2) {
-                    symbol.padding(.bottom, 8)
-                    words(alignment: .center)
+        HStack(spacing: 12) {
+            Image(systemName: "photo").font(.system(size: 24, weight: .light)).foregroundStyle(SeamStyle.Win.fg2)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Photo").font(.body.weight(.medium)).foregroundStyle(SeamStyle.Win.fg)
+                if let detail {
+                    // The value swap (catalogue 3): the line changes in its slot
+                    Text(detail).font(.callout).foregroundStyle(SeamStyle.Win.fg2).lineLimit(1)
+                        .id(detail).transition(.push(from: .bottom).combined(with: .opacity))
                 }
-                .padding(16)
-                .frame(width: size.width, height: size.height)
-            } else {
-                HStack(spacing: 12) {
-                    symbol
-                    words(alignment: .leading)
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, 16)
-                .frame(width: 240, height: 64)
             }
+            .layoutPriority(1)
+            Spacer(minLength: 0)
+            trailing.fixedSize()
         }
+        .padding(.leading, 16).padding(.trailing, 12)
+        .frame(width: Self.size.width, height: Self.size.height)
         .background(SeamStyle.Win.fill2)
-    }
-
-    private var symbol: some View {
-        Image(systemName: "photo").font(.system(size: 26, weight: .light)).foregroundStyle(SeamStyle.Win.fg2)
-    }
-
-    private func words(alignment: HorizontalAlignment) -> some View {
-        VStack(alignment: alignment, spacing: 1) {
-            Text("Photo").font(.body.weight(.medium)).foregroundStyle(SeamStyle.Win.fg)
-            if let detail { Text(detail).font(.callout).foregroundStyle(SeamStyle.Win.fg2).lineLimit(1) }
-        }
     }
 }
 
@@ -131,19 +137,27 @@ private struct PictureState: View {
             if failed {
                 // The loading capsule's slot and shape, its words swapped (shorter on a narrow picture)
                 ViewThatFits(in: .horizontal) {
-                    line("Full size is still on \(phone)")
-                    line("Still on \(phone)")
+                    line("Couldn't get the full picture")
+                    line("Couldn't get it")
                 }
             } else {
-                HStack(spacing: 6) {
-                    ProgressView().controlSize(.small)
-                    Text("Getting full size from \(phone)").lineLimit(1).truncationMode(.middle)
+                // The words Linux uses, naming the phone where there's room
+                ViewThatFits(in: .horizontal) {
+                    getting("Getting the full picture from \(phone)")
+                    getting("Getting the full picture")
                 }
-                .padding(.horizontal, 10).padding(.vertical, 5)
-                .floatingSurface()
             }
         }
         .font(.callout)
+    }
+
+    private func getting(_ words: String) -> some View {
+        HStack(spacing: 6) {
+            ProgressView().controlSize(.small)
+            Text(words).lineLimit(1).fixedSize()
+        }
+        .padding(.horizontal, 10).padding(.vertical, 6)
+        .floatingSurface()
     }
 
     private func line(_ words: String) -> some View {
@@ -151,9 +165,9 @@ private struct PictureState: View {
         HStack(spacing: 6) {
             Image(systemName: "photo.badge.exclamationmark").foregroundStyle(SeamStyle.Win.fg2)
             Text(words).lineLimit(1).fixedSize()
-            Button("Try again", action: retry).buttonStyle(.bordered).controlSize(.small)
+            Button("Try again", action: retry).buttonStyle(.borderedProminent).controlSize(.small)
         }
-        .padding(.leading, 10).padding(.trailing, 4).padding(.vertical, 4)
+        .padding(.leading, 10).padding(.trailing, 6).padding(.vertical, 6)
         .floatingSurface()
     }
 }

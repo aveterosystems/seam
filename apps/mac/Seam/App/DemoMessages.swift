@@ -119,8 +119,8 @@ enum DemoMessages {
         rows = rows.map { $0.id == open ? ThreadRow(thread: $0.thread, last: $0.last, unread: 0, local: $0.local) : $0 }
         rows.sort { ($0.last?.at ?? 0) > ($1.last?.at ?? 0) }
         let loads: [String: PictureLoad] = switch state {
-        case "pictureloading": ["mp2": .loading]
-        case "picturefailed": ["mp2": .failed]
+        case "pictureloading": ["mp2": .loading, "mp3": .loading]
+        case "picturefailed": ["mp2": .failed, "mp3": .failed]
         default: [:]
         }
         messages.showDemoPictures(full: DemoPictures.full, loads: loads)
