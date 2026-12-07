@@ -251,3 +251,24 @@ async fn shows_the_route_for_the_status_line() {
     rig.session.set_link(None, Path::Lan);
     assert_eq!(rig.session.state().route, Some(Path::Tor));
 }
+
+#[tokio::test]
+async fn a_text_whose_hour_is_up_leaves_the_disk_then_not_at_the_next_flush() {
+    let mut rig = Rig::new().await;
+    rig.session
+        .feature(crate::features::Command::Messages(
+            crate::features::messages::Command::Send {
+                thread_id: Some("sms:1".into()),
+                addresses: vec![],
+                text: "hello".into(),
+            },
+        ))
+        .await;
+    // Read as of long ago, so nothing is dropped on loading: what's really on disk
+    assert_eq!(rig.outbox.load(0).waiting().len(), 1, "kept while it waits");
+    rig.advance(3_601.0).await;
+    assert!(
+        rig.outbox.load(0).waiting().is_empty(),
+        "gone from disk with the phone still away"
+    );
+}
