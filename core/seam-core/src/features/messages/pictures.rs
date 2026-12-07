@@ -302,6 +302,9 @@ pub struct Assembler {
     open: HashMap<String, Partial>,
     /// Ids turned away lately, so their later pieces don't start over (and its meta fails at once).
     failed: HashMap<String, (i64, Fault)>,
+    /// Ids dropped as late while a piece or meta was being taken, kept until [`Assembler::expire`]
+    /// reports them: each one's send must still be told it failed.
+    late: Vec<String>,
 }
 
 const MAX_FAILED: usize = 64;
@@ -333,12 +336,13 @@ impl Assembler {
             needs_meta,
             open: HashMap::new(),
             failed: HashMap::new(),
+            late: Vec::new(),
         }
     }
 
     /// One piece arrived.
     pub fn piece(&mut self, p: PicturePiece, now_ms: i64) -> Outcome {
-        self.expire(now_ms);
+        self.drop_late(now_ms);
         let id = p.r#ref.clone();
         if id.is_empty() || id.len() > MAX_ID {
             return Outcome::Failed(Fault::Mismatch);
@@ -384,7 +388,7 @@ impl Assembler {
 
     /// The phone: the send this picture goes with arrived, saying what the picture must be.
     pub fn meta(&mut self, id: &str, meta: PictureMeta, now_ms: i64) -> Outcome {
-        self.expire(now_ms);
+        self.drop_late(now_ms);
         if id.is_empty() || id.len() > MAX_ID {
             return Outcome::Failed(Fault::Mismatch);
         }
@@ -401,8 +405,14 @@ impl Assembler {
         self.finish(id.to_owned(), now_ms)
     }
 
-    /// Ids whose pieces didn't all arrive in time, now dropped: their sends failed.
+    /// Ids whose pieces didn't all arrive in time, now dropped: their sends failed. Each id once,
+    /// including those dropped since the last call while other pieces arrived.
     pub fn expire(&mut self, now_ms: i64) -> Vec<String> {
+        self.drop_late(now_ms);
+        std::mem::take(&mut self.late)
+    }
+
+    fn drop_late(&mut self, now_ms: i64) {
         let max = self.max_age_ms;
         let late: Vec<String> = self
             .open
@@ -410,12 +420,16 @@ impl Assembler {
             .filter(|(_, p)| now_ms.saturating_sub(p.started_ms) >= max)
             .map(|(id, _)| id.clone())
             .collect();
-        for id in &late {
-            self.open.remove(id);
+        for id in late {
+            self.open.remove(&id);
+            // Bounded for a side that never asks (the computer's requests time out on their own)
+            if self.late.len() >= MAX_FAILED {
+                self.late.remove(0);
+            }
+            self.late.push(id);
         }
         self.failed
             .retain(|_, (at, _)| now_ms.saturating_sub(*at) < max);
-        late
     }
 
     /// Drops what's arrived of one picture (a request given up on).
@@ -428,6 +442,7 @@ impl Assembler {
     pub fn clear(&mut self) {
         self.open.clear();
         self.failed.clear();
+        self.late.clear();
     }
 
     /// Bytes held now, for tests and bounds.

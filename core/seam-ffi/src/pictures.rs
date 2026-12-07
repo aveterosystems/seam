@@ -225,6 +225,17 @@ mod tests {
     }
 
     #[test]
+    fn a_send_dropped_as_late_while_another_arrives_is_still_reported() {
+        let hour = i64::from(seam_core::features::messages::SEND_WAIT_S) * 1_000;
+        let a = PictureAssembler::new();
+        let first = picture_pieces("a".into(), "image/jpeg".into(), jpeg(250_000)).unwrap();
+        a.add_piece(first[0].clone(), 0).unwrap();
+        let meta = rules::meta("image/jpeg", 1600, 1200, &jpeg(10)).encode_to_vec();
+        a.add_meta("b".into(), meta, hour + 1).unwrap();
+        assert_eq!(a.expire(hour + 2), ["a"]);
+    }
+
+    #[test]
     fn what_isnt_a_piece_or_a_picture_is_an_error_not_a_crash() {
         let a = PictureAssembler::new();
         assert!(a.add_piece(vec![0xFF; 8], 0).is_err());

@@ -270,6 +270,22 @@ fn pieces_that_dont_all_arrive_in_time_are_dropped() {
     assert_eq!(phone.expire(wait), ["p"]);
 }
 
+#[test]
+fn a_send_dropped_while_another_arrives_is_still_reported_failed() {
+    // A waits; B's piece comes after A's hour but before anyone asks what expired
+    let mut phone = Assembler::for_sends();
+    phone.piece(piece(0, 2, jpeg(10)), 0);
+    let wait = i64::from(crate::features::messages::SEND_WAIT_S) * 1_000;
+    let b = PicturePiece {
+        r#ref: "b".into(),
+        ..piece(0, 2, jpeg(10))
+    };
+    assert_eq!(phone.piece(b, wait + 1), Outcome::Waiting);
+    assert!(!phone.is_open("p"));
+    assert_eq!(phone.expire(wait + 2), ["p"]);
+    assert!(phone.expire(wait + 3).is_empty(), "reported once");
+}
+
 fn meta_of(data: &[u8]) -> PictureMeta {
     meta("image/jpeg", 1600, 1200, data)
 }
