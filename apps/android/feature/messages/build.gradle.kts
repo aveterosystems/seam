@@ -11,4 +11,5 @@ dependencies {
     implementation(project(":core:session"))
     implementation(project(":feature:notifications"))
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
 }
