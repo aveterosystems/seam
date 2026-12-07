@@ -114,6 +114,18 @@ object Threads {
     }
 
     /**
+     * Whether a conversation with no store id yet ([thread] below zero) goes to the computer. Until
+     * [place] can move its texts to their real one, it's held back, so the computer never shows a
+     * text in both; it goes once it never will be moved: one failed, the store isn't shared (nothing
+     * is placed), or one is past [PLACE_MS]. Then it shows each text's live status, Sent and Delivered too.
+     */
+    fun shows(thread: Long, sent: Collection<SentText>, now: Long, smsShared: Boolean): Boolean {
+        if (thread > 0) return true
+        val texts = sent.filter { it.threadId == thread }
+        return texts.isNotEmpty() && (!smsShared || texts.any { it.status == SendStatus.SEND_STATUS_FAILED || now - it.at > PLACE_MS })
+    }
+
+    /**
      * Texts sent with no conversation yet (a [SentText.threadId] below zero) that are now in the store,
      * by client id, with their conversation: the store's outgoing copy to the same number, with the
      * same words and kind, from the send's time on. One not found within [PLACE_MS] isn't looked for.

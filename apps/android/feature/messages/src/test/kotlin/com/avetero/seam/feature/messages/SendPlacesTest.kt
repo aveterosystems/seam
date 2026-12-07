@@ -78,6 +78,17 @@ class SendPlacesTest {
         assertTrue("given up on", Threads.placed(listOf(waiting), copy, 1_000_000 + Threads.PLACE_MS + 1).isEmpty())
     }
 
+    @Test fun aTextThatCanStillBePlacedIsHeldBackAndOneThatCantShowsItsLiveStatus() {
+        val sent = waiting.copy(status = SendStatus.SEND_STATUS_SENT)
+        val soon = sent.at + 1_000
+        assertFalse("place may still move it", Threads.shows(-1, listOf(sent), soon, smsShared = true))
+        assertTrue("the store isn't shared: never placed", Threads.shows(-1, listOf(sent), soon, smsShared = false))
+        assertTrue("given up on", Threads.shows(-1, listOf(sent), sent.at + Threads.PLACE_MS + 1, smsShared = true))
+        assertTrue("failed", Threads.shows(-1, listOf(sent.copy(status = SendStatus.SEND_STATUS_FAILED)), soon, smsShared = true))
+        assertFalse("nothing in it", Threads.shows(-2, listOf(sent), soon, smsShared = false))
+        assertTrue(Threads.shows(42, emptyList(), soon, smsShared = true))
+    }
+
     @Test fun twoNationalNumbersWrittenDifferentlyAreOnePerson() {
         assertTrue(Threads.sameNumber("1 202 555 0123", "(202) 555-0123", us))
         assertFalse("never without the phone's country", Threads.sameNumber("1 202 555 0123", "(202) 555-0123"))

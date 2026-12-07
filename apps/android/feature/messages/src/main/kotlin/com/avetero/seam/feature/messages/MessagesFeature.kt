@@ -414,8 +414,11 @@ class MessagesFeature(
     private fun resend(thread: Long, to: List<String> = emptyList()) {
         // Paused: nothing would go, and reading the store would keep its pictures' previews
         if (session.pausedNow()) return
-        // No conversation yet: the computer shows it Sending until the store has it; a failure goes at once
-        if (thread < 0 && sent.values.none { it.threadId == thread && it.status == SendStatus.SEND_STATUS_FAILED }) return
+        // No conversation yet: held back while place may still move it, looked at again once that's past
+        if (!Threads.shows(thread, sent.values, System.currentTimeMillis(), source().sms)) {
+            if (sent.values.any { it.threadId == thread }) main.postDelayed({ worker.execute { resend(thread) } }, Threads.PLACE_MS)
+            return
+        }
         val t = if (thread > 0 && source().sms) store.thread(thread, perPage = limits.messagesPerPage.toInt()) else null
         val numbers = to.ifEmpty { sent.values.filter { it.threadId == thread }.map { it.address }.filter(String::isNotEmpty).distinct() }
         changed(smsThread(t ?: StoredThread(thread, numbers, emptyList(), false)))
