@@ -55,6 +55,8 @@ pub struct Page {
     quiet: Cell<bool>,
     /// The window is phone-narrow (one column all the way out).
     narrow: Cell<bool>,
+    /// The paired phone's id at the last render (outer None: not rendered yet).
+    paired: RefCell<Option<Option<String>>>,
     controller: std::rc::Weak<Controller>,
 }
 
@@ -223,6 +225,7 @@ impl Page {
             active: Cell::new(false),
             quiet: Cell::new(false),
             narrow: Cell::new(false),
+            paired: RefCell::default(),
             controller: Rc::downgrade(c),
         });
         page.connect(c);
@@ -531,6 +534,17 @@ impl Page {
         let m = c.model();
         let now = crate::ui::now_ms();
         let paused = m.messages_paused(now);
+
+        // Forgotten, or another phone paired: nothing half-written here goes from it. A phone
+        // that's only out of reach is still the same one
+        let phone = m.phone.as_ref().map(|p| p.id.clone());
+        let before = self.paired.replace(Some(phone.clone()));
+        if before.is_some_and(|b| b != phone) {
+            self.new_mode.set(false);
+            self.opening.borrow_mut().choose(None);
+            self.new.reset();
+            self.composer.clear();
+        }
 
         // Whole-page states, unless New Message is open from one
         let screen = m.messages_screen();
