@@ -14,6 +14,9 @@ internal object PlainChatReader {
         val n = sbn.notification
         if (n.flags and (Notification.FLAG_GROUP_SUMMARY or Notification.FLAG_ONGOING_EVENT or Notification.FLAG_FOREGROUND_SERVICE) != 0) return null
         val extras = n.extras
+        // Not something anyone wrote: a download or backup's progress, a call, an alarm, directions, a player
+        if (n.category in NOT_CHATS) return null
+        if (extras.getInt(Notification.EXTRA_PROGRESS_MAX) > 0 || extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE)) return null
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty().trim()
         val text = (extras.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty()
         if (text.isBlank()) return null
@@ -32,6 +35,12 @@ internal object PlainChatReader {
         )
     }
 
-    private const val MAX_TITLE = 200
+    private val NOT_CHATS = setOf(
+        Notification.CATEGORY_PROGRESS, Notification.CATEGORY_CALL, Notification.CATEGORY_MISSED_CALL,
+        Notification.CATEGORY_ALARM, Notification.CATEGORY_STOPWATCH, Notification.CATEGORY_NAVIGATION,
+        Notification.CATEGORY_SYSTEM, Notification.CATEGORY_SERVICE, Notification.CATEGORY_STATUS,
+        Notification.CATEGORY_TRANSPORT, Notification.CATEGORY_LOCATION_SHARING, Notification.CATEGORY_WORKOUT,
+    )
+        private const val MAX_TITLE = 200
     private const val MAX_TEXT = 4000
 }

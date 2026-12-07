@@ -24,13 +24,15 @@ class PlainChatReaderTest {
 
     private fun plain(
         app: String = "com.chat", id: Int = 7, title: String? = "Jo Lee", text: String? = "Lunch Sunday?", big: String? = null,
-        secret: Boolean = false, flags: Int = 0,
+        secret: Boolean = false, flags: Int = 0, category: String? = null, progress: Int = 0, indeterminate: Boolean = false,
     ): StatusBarNotification {
         val b = Notification.Builder(context, "chats").setSmallIcon(android.R.drawable.ic_dialog_info).setWhen(5_000)
             .setVisibility(if (secret) Notification.VISIBILITY_SECRET else Notification.VISIBILITY_PRIVATE)
         title?.let(b::setContentTitle)
         text?.let(b::setContentText)
         big?.let { b.setStyle(Notification.BigTextStyle().bigText(it)) }
+        category?.let(b::setCategory)
+        if (progress > 0 || indeterminate) b.setProgress(progress, 0, indeterminate)
         val n = b.build().apply { this.flags = this.flags or flags }
         @Suppress("DEPRECATION")
         return StatusBarNotification(app, app, id, null, Process.myUid(), 0, 0, n, Process.myUserHandle(), 1_000)
@@ -70,5 +72,15 @@ class PlainChatReaderTest {
         assertFalse("marked secret for the lock screen", takes(plain(secret = true)))
         assertFalse("paused", takes(plain(), paused = true))
         assertFalse("removed again", ChatApps.takes(plain(), "com.avetero.seam", asked = true, paused = false, apps = apps.remove("com.chat")))
+    }
+
+    @Test fun whatNobodyWroteIsNoChat() {
+        assertNull("a download's progress", PlainChatReader.read(plain(progress = 100), "Chat", false))
+        assertNull("a backup still starting", PlainChatReader.read(plain(indeterminate = true), "Chat", false))
+        for (c in listOf(Notification.CATEGORY_CALL, Notification.CATEGORY_ALARM, Notification.CATEGORY_NAVIGATION, Notification.CATEGORY_TRANSPORT, Notification.CATEGORY_SYSTEM)) {
+            assertNull(c, PlainChatReader.read(plain(category = c), "Chat", false))
+        }
+        assertEquals("a message is still one", "Lunch Sunday?", PlainChatReader.read(plain(category = Notification.CATEGORY_MESSAGE), "Chat", false)!!.messages.single().text)
+        assertEquals("so is an email", "Lunch Sunday?", PlainChatReader.read(plain(category = Notification.CATEGORY_EMAIL), "Chat", false)!!.messages.single().text)
     }
 }

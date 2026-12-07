@@ -174,7 +174,7 @@ fun MessagesScreen(
 private fun AddChatAppSheet(listed: Set<String>, launchable: suspend () -> List<ChatApp>, onDismiss: () -> Unit, onPick: (ChatApp) -> Unit) {
     val apps = produceState<List<ChatApp>?>(null) { value = launchable() }.value
     var query by remember { mutableStateOf("") }
-    SeamSheet("Add an app", "Its notifications show as chats on your computer", onDismiss) { close ->
+    SeamSheet("Add an app", "Everything its notifications show is kept in Messages on your computer", onDismiss) { close ->
         SearchField(query, enabled = true) { query = it }
         Spacer(Modifier.height(12.dp))
         val shown = apps.orEmpty().filter { it.id !in listed && (query.isBlank() || it.name.contains(query.trim(), ignoreCase = true)) }
