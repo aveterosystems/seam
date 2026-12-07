@@ -88,6 +88,10 @@ class MessagesFeature(
     private val reads = ReadMarks({ prefs.getLong(READ + it, 0) }, { id, at -> prefs.edit().putLong(READ + id, at).apply() })
     private val partsDone = HashMap<String, Int>()
     private val requestCodes = AtomicInteger((System.currentTimeMillis() and 0xFFFFFF).toInt())
+    /** A text's temporary thread id → the conversation and number [place] moved it to, so a follow-up written there follows. */
+    private val moved = object : LinkedHashMap<Long, Pair<Long, String>>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, Pair<Long, String>>) = size > MAX_SENT
+    }
     private val names = HashMap<String, String?>()
     /** Each SMS conversation's newest date, count and read state, as last sent; null until read from [prefs]. */
     private var signatures: Map<Long, String>? = null
@@ -124,6 +128,7 @@ class MessagesFeature(
             chats.clear()
             pictures.clear()
             sent.clear()
+            moved.clear()
             replies.clear()
             reads.clear()
             names.clear()
@@ -210,8 +215,9 @@ class MessagesFeature(
         // storeChanged finds, never neither
         if (source.sms) keep(store.signatures(limits.threadsPerSync.toInt()))
         val (stored, more) = if (source.sms) store.threads(limits.threadsPerSync.toInt(), limits.messagesPerPage.toInt()) else emptyList<StoredThread>() to false
-        // Texts sent with no conversation yet keep theirs, so a Not sent among them isn't lost
-        val unplaced = sent.values.filter { it.threadId < 0 }.groupBy { it.threadId }
+        // Texts sent with no conversation yet keep theirs, so a Not sent among them isn't lost; only
+        // those resend shows, never one place may still move (it would show in both)
+        val unplaced = Threads.unplaced(sent.values, System.currentTimeMillis(), source.sms)
             .map { (id, texts) -> smsThread(StoredThread(id, texts.map { it.address }.distinct(), emptyList(), false)) }
         push(Threads.full(stored.map(::smsThread) + unplaced, chats.threads(::readThrough, notifications::sharesChats), more, source))
     }
@@ -262,7 +268,7 @@ class MessagesFeature(
         // A notification's reply takes words only: a picture can't go that way
         if (s.threadId.startsWith("app:")) return replies.send(s.threadId, s.clientId, text, picture = s.hasPicture())
         val source = source()
-        val (thread, address) = Threads.destination(Threads.smsId(s.threadId), s.addressesList, store::addresses, sent.values, ::threadFor) {
+        val (thread, address) = Threads.destination(Threads.smsId(s.threadId), s.addressesList, store::addresses, sent.values, ::threadFor, moved) {
             -requestCodes.incrementAndGet().toLong()
         }
         val ok = source.canSendSms && address != null && (text.isNotEmpty() || s.hasPicture()) && text.codePointCount(0, text.length) <= limits.maxText.toInt()
@@ -308,7 +314,7 @@ class MessagesFeature(
     private fun place() {
         val now = System.currentTimeMillis()
         val placed = Threads.place(session::pausedNow, sent.values.toList(), now, ::e164) { since -> store.sentSince(since) }
-        for ((id, thread) in placed) sent[id]?.let { sent[id] = it.copy(threadId = thread) }
+        for ((id, thread) in placed) sent[id]?.let { moved[it.threadId] = thread to it.address; sent[id] = it.copy(threadId = thread) }
         for (thread in placed.values.distinct()) resend(thread)
     }
 

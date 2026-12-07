@@ -72,6 +72,7 @@ object Threads {
      * can't go, as a group or with no number, so it's Failed). [thread] is the conversation it was
      * written in, null for a new one to [addresses]. A new one's conversation is [find]'s, or, with
      * none, [unplaced]'s number below zero until the store has it: it still goes, never dropped.
+     * One written where such a text has since been placed goes, by [moved], to its conversation and number.
      */
     fun destination(
         thread: Long?,
@@ -79,8 +80,10 @@ object Threads {
         inStore: (Long) -> List<String>,
         sent: Collection<SentText>,
         find: (String) -> Long?,
+        moved: Map<Long, Pair<Long, String>> = emptyMap(),
         unplaced: () -> Long,
     ): Pair<Long, String?> {
+        if (thread != null && thread < 0) moved[thread]?.let { return it }
         val address = when {
             thread == null -> addresses.singleOrNull()
             // Written where an earlier text with no conversation failed: to that text's number
@@ -124,6 +127,10 @@ object Threads {
         val texts = sent.filter { it.threadId == thread }
         return texts.isNotEmpty() && (!smsShared || texts.any { it.status == SendStatus.SEND_STATUS_FAILED || now - it.at > PLACE_MS })
     }
+
+    /** The conversations with no store id yet that a full sync includes, by id: those [shows] sends. */
+    fun unplaced(sent: Collection<SentText>, now: Long, smsShared: Boolean): Map<Long, List<SentText>> =
+        sent.filter { it.threadId < 0 }.groupBy { it.threadId }.filterKeys { shows(it, sent, now, smsShared) }
 
     /**
      * Texts sent with no conversation yet (a [SentText.threadId] below zero) that are now in the store,

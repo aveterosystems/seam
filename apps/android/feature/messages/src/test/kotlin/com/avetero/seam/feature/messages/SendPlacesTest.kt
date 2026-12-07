@@ -15,8 +15,10 @@ class SendPlacesTest {
     /** A UK phone's reading of a national number, as PhoneNumberUtils.formatNumberToE164 gives it. */
     private val uk: (String) -> String? = { n -> n.filter(Char::isDigit).let { d -> if (n.trim().startsWith("0") && !d.startsWith("00")) "+44" + d.drop(1) else null } }
     private val us: (String) -> String? = { n -> n.filter(Char::isDigit).let { d -> when { d.length == 10 -> "+1$d"; d.length == 11 && d.startsWith("1") -> "+$d"; else -> null } } }
-    private fun destination(thread: Long?, addresses: List<String>, find: (String) -> Long? = { null }, sent: List<SentText> = emptyList()) =
-        Threads.destination(thread, addresses, inStore = { emptyList() }, sent = sent, find = find, unplaced = { nextUnplaced-- })
+    private fun destination(
+        thread: Long?, addresses: List<String>, find: (String) -> Long? = { null }, sent: List<SentText> = emptyList(),
+        moved: Map<Long, Pair<Long, String>> = emptyMap(),
+    ) = Threads.destination(thread, addresses, inStore = { emptyList() }, sent = sent, find = find, moved = moved, unplaced = { nextUnplaced-- })
 
     @Test fun aNewNumberWithNoConversationStillGoesWithAThreadOfItsOwn() {
         val (thread, address) = destination(null, listOf(me))
@@ -38,6 +40,12 @@ class SendPlacesTest {
         val failed = SentText("c1", -5, me, "Hi", 1_000, SendStatus.SEND_STATUS_FAILED)
         assertEquals(-5L to me, destination(-5, emptyList(), sent = listOf(failed)))
         assertEquals(42L to me, destination(-5, emptyList(), find = { 42 }, sent = listOf(failed)))
+    }
+
+    @Test fun aFollowUpWhereATextWasSincePlacedGoesToItsConversationAndNumber() {
+        // The text written in sms:-5 now sits in conversation 42, so nothing in -5 has a number
+        val placed = SentText("c1", 42, me, "Hi", 1_000, SendStatus.SEND_STATUS_SENT)
+        assertEquals(42L to me, destination(-5, emptyList(), sent = listOf(placed), moved = mapOf(-5L to (42L to me))))
     }
 
     @Test fun theAddressFallbackFindsTheOneToOneConversationNotAGroup() {
@@ -87,6 +95,14 @@ class SendPlacesTest {
         assertTrue("failed", Threads.shows(-1, listOf(sent.copy(status = SendStatus.SEND_STATUS_FAILED)), soon, smsShared = true))
         assertFalse("nothing in it", Threads.shows(-2, listOf(sent), soon, smsShared = false))
         assertTrue(Threads.shows(42, emptyList(), soon, smsShared = true))
+    }
+
+    @Test fun aFullSyncHasOnlyTheTextsWithNoThreadThatPlaceWontMove() {
+        val failed = waiting.copy(clientId = "c2", threadId = -2, status = SendStatus.SEND_STATUS_FAILED)
+        val placed = waiting.copy(clientId = "c3", threadId = 7)
+        val now = waiting.at + 1_000
+        assertEquals(mapOf(-2L to listOf(failed)), Threads.unplaced(listOf(waiting, failed, placed), now, smsShared = true))
+        assertEquals(setOf(-1L, -2L), Threads.unplaced(listOf(waiting, failed, placed), now, smsShared = false).keys)
     }
 
     @Test fun twoNationalNumbersWrittenDifferentlyAreOnePerson() {
