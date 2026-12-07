@@ -38,10 +38,7 @@ class ChatAppsTest {
     }
 
     private fun takes(sbn: StatusBarNotification, asked: Boolean = true, paused: Boolean = false, apps: ChatApps = ChatApps()) =
-        NotificationsFeature.isConversation(sbn.notification) && ChatApps.takes(
-            sbn.packageName, own = "com.avetero.seam", secret = sbn.notification.visibility == Notification.VISIBILITY_SECRET,
-            asked = asked, paused = paused, apps = apps,
-        )
+        NotificationsFeature.isConversation(sbn.notification) && ChatApps.takes(sbn, own = "com.avetero.seam", asked = asked, paused = paused, apps = apps)
 
     @Test fun aChatFromAnAppOffForComputerNotificationsIsStillTaken() {
         // Computer notifications: off altogether, this app Off, Quiet while unlocked on. None of it is an input
@@ -84,6 +81,27 @@ class ChatAppsTest {
         assertTrue(log.has(signal))
         assertNull(cache.get("p1"))
         assertEquals(20, cache.bytes)
+    }
+
+    @Test fun switchingAnAppOffTellsTheComputerToDropItsChats() {
+        val log = ChatLog()
+        val wa = log.add(ChatEvent("com.whatsapp", "WhatsApp", "jo", "Jo", false, "k1", true, listOf(ChatMessage("Jo", "Hi", 1_000)))).single()
+        val held = Held()
+        held.removed(log.drop("com.whatsapp"))
+        var sync: com.avetero.seam.protocol.v1.MessageSync? = null
+        held.flush(paused = false, log::has, { log.thread(it, 0) }) { sync = it }
+        assertEquals(listOf(wa), sync!!.removedThreadsList)
+    }
+
+    @Test fun aReplyGoesAsATextOnlyFromTheDefaultAppOnAndAllowedToText() {
+        val sms = "com.google.android.apps.messaging"
+        fun may(app: String = sms, on: Boolean = true, canSendSms: Boolean = true) =
+            ChatApps.mayText(app, "+447700900123", group = false, defaultSms = sms, on = on, canSendSms = canSendSms) { true }
+        assertTrue(may())
+        assertFalse("not the default texting app", may(app = "com.whatsapp"))
+        assertFalse("switched off in Messages", may(on = false))
+        assertFalse("no permission to send texts", may(canSendSms = false))
+        assertFalse("the default changed since", ChatApps.mayText(sms, "+447700900123", false, "com.other.sms", true, true) { true })
     }
 
     @Test fun switchesSurviveSavingAndStartOn() {

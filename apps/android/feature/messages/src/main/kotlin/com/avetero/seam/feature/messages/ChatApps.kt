@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.avetero.seam.feature.messages
 
+import android.app.Notification
 import android.content.Context
+import android.service.notification.StatusBarNotification
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
@@ -47,6 +49,10 @@ data class ChatApps(val seen: List<ChatApp> = emptyList(), val off: Set<String> 
          */
         fun takes(app: String, own: String, secret: Boolean, asked: Boolean, paused: Boolean, apps: ChatApps) =
             app != own && !secret && asked && !paused && apps.on(app)
+
+        /** [takes] for a notification: what Messages applies to every chat it reads, and to the one a reply goes through. */
+        fun takes(sbn: StatusBarNotification, own: String, asked: Boolean, paused: Boolean, apps: ChatApps) =
+            takes(sbn.packageName, own, secret = sbn.notification.visibility == Notification.VISIBILITY_SECRET, asked, paused, apps)
 
         /**
          * A chat's [number] may take a reply as a text once its notification is gone: a one-to-one chat

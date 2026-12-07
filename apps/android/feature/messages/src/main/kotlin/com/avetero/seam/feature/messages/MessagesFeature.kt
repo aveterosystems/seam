@@ -4,7 +4,6 @@ package com.avetero.seam.feature.messages
 import android.Manifest
 import android.app.Activity
 import android.app.Application
-import android.app.Notification
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -199,10 +198,8 @@ class MessagesFeature(
     }
 
     /** Messages' own rules for a conversation's notification; Computer notifications' settings play no part. */
-    private fun takes(sbn: StatusBarNotification) = ChatApps.takes(
-        sbn.packageName, app.packageName, secret = sbn.notification.visibility == Notification.VISIBILITY_SECRET,
-        asked = prefs.getBoolean(ASKED, false), paused = session.pausedNow(), apps = appSwitches.state.value,
-    )
+    private fun takes(sbn: StatusBarNotification) =
+        ChatApps.takes(sbn, app.packageName, asked = prefs.getBoolean(ASKED, false), paused = session.pausedNow(), apps = appSwitches.state.value)
 
     private fun chatsOn(appId: String) = appSwitches.state.value.on(appId)
 

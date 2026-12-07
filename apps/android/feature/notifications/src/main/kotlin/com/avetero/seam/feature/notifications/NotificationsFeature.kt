@@ -232,12 +232,8 @@ class NotificationsFeature(context: Context, private val session: SessionApi) : 
      * takes it as the conversation replied to ([isFor]: Messages' own rules, and an app can reuse
      * one notification for another), and only through its own reply action. False when it couldn't go. Main thread.
      */
-    fun replyTo(key: String, text: String, isFor: (StatusBarNotification) -> Boolean): Boolean {
-        val sbn = runCatching { MirrorService.active?.getActiveNotifications(arrayOf(key)) }.getOrNull()?.firstOrNull() ?: return false
-        if (!isFor(sbn)) return false
-        val action = replyAction(sbn.notification) ?: return false
-        return reply(action, text)
-    }
+    fun replyTo(key: String, text: String, isFor: (StatusBarNotification) -> Boolean): Boolean =
+        replyThrough(runCatching { MirrorService.active?.getActiveNotifications(arrayOf(key)) }.getOrNull()?.firstOrNull(), isFor) { reply(it, text) }
 
     /** Fires the app's own reply action, as if typed into the phone's notification shade. */
     private fun reply(action: Notification.Action, text: String): Boolean {
@@ -246,11 +242,6 @@ class NotificationsFeature(context: Context, private val session: SessionApi) : 
         RemoteInput.addResultsToIntent(arrayOf(input), intent, Bundle().apply { putCharSequence(input.resultKey, text) })
         RemoteInput.setResultsSource(intent, RemoteInput.SOURCE_FREE_FORM_INPUT)
         return runCatching { action.actionIntent.send(app, 0, intent) }.isSuccess
-    }
-
-    private fun replyAction(n: Notification): Notification.Action? {
-        val candidates = n.actions.orEmpty().filter { a -> a.remoteInputs.orEmpty().any { it.allowFreeFormInput } }
-        return candidates.firstOrNull { it.semanticAction == Notification.Action.SEMANTIC_ACTION_REPLY } ?: candidates.firstOrNull()
     }
 
     private fun label(pkg: String): String = labels.getOrPut(pkg) {
@@ -267,6 +258,17 @@ class NotificationsFeature(context: Context, private val session: SessionApi) : 
         private const val ICON_PX = 64
         /** Icons per settings message: keeps each message well under the size limit. */
         private const val MAX_ICONS = 40
+
+        /** [replyTo]'s rule: [fire] runs only for a notification that's up and that [isFor] accepts, through its reply action. */
+        internal fun replyThrough(sbn: StatusBarNotification?, isFor: (StatusBarNotification) -> Boolean, fire: (Notification.Action) -> Boolean): Boolean {
+            if (sbn == null || !isFor(sbn)) return false
+            return fire(replyAction(sbn.notification) ?: return false)
+        }
+
+        private fun replyAction(n: Notification): Notification.Action? {
+            val candidates = n.actions.orEmpty().filter { a -> a.remoteInputs.orEmpty().any { it.allowFreeFormInput } }
+            return candidates.firstOrNull { it.semanticAction == Notification.Action.SEMANTIC_ACTION_REPLY } ?: candidates.firstOrNull()
+        }
 
         /** A conversation, as a messaging app posts one (MessagingStyle), and not a group's summary. */
         fun isConversation(n: Notification): Boolean =
