@@ -80,6 +80,15 @@ import Testing
         #expect(MessageLooks.note(.with { $0.smsAvailable = false }) == .notificationsOnly)
     }
 
+    @Test func newMessageSaysWhyTextsCantStartHere() {
+        #expect(MessageLooks.cantSend(.with { $0.smsAvailable = true; $0.sms = true; $0.canSendSms = true }) == nil)
+        // The full app, not allowed to send yet: asks for it
+        #expect(MessageLooks.cantSend(.with { $0.smsAvailable = true; $0.sms = true })?.contains("Allow") == true)
+        // The Play build can't send at all: no permission to ask for
+        let play = MessageLooks.cantSend(.with { $0.smsAvailable = false })
+        #expect(play != nil && play?.contains("Allow") == false)
+    }
+
     @Test func itemsSeparateHoursAndShowStatusOnLastOutgoingOnly() {
         let bubbles = [
             text("a", at(3, 9, 14)), text("b", at(3, 9, 15), out: true, status: .delivered),
