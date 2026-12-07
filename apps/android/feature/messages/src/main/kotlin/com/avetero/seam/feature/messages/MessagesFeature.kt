@@ -109,6 +109,11 @@ class MessagesFeature(
         worker.execute { storeChanged() }
     }
 
+    /** Resumed with the computer still connected: the same look, since [onConnected] won't come again. */
+    override fun onResumed(session: SessionApi) {
+        worker.execute { storeChanged() }
+    }
+
     override fun reset() {
         worker.execute {
             chats.clear()
@@ -196,18 +201,18 @@ class MessagesFeature(
     /** The SMS store changed: what's new goes to the computer as a change. */
     private fun storeChanged() {
         if (!source().sms || !prefs.getBoolean(ASKED, false)) return
-        // Paused: nothing goes, and nothing is marked as sent, so the first change after the pause
-        // carries every conversation that moved during it
-        if (session.pausedNow()) return
-        val now = store.signatures(limits.threadsPerSync.toInt())
-        val old = baseline()
-        keep(now)
-        val ids = Threads.moved(old, now)
-        val gone = if (old.isEmpty() || now.size >= limits.threadsPerSync.toInt()) emptyList() else (old.keys - now.keys).map { "sms:$it" }
-        val threads = ids.mapNotNull { store.thread(it, perPage = limits.messagesPerPage.toInt())?.let(::smsThread) }
-        if (threads.isEmpty() && gone.isEmpty()) return
-        push(MessageSync.newBuilder().addAllThreads(threads).addAllRemovedThreads(gone).build())
+        smsChanges.look()
     }
+
+    private val smsChanges = SmsChanges(
+        paused = session::pausedNow,
+        signatures = store::signatures,
+        baseline = ::baseline,
+        keep = ::keep,
+        thread = { id -> store.thread(id, perPage = limits.messagesPerPage.toInt())?.let(::smsThread) },
+        push = ::push,
+        max = limits.threadsPerSync.toInt(),
+    )
 
     private fun changed(thread: MessageThread?): Unit = changed(listOfNotNull(thread))
 

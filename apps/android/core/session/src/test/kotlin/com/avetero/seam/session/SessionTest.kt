@@ -766,6 +766,26 @@ class SessionTest {
         assertEquals(listOf(false, false), pausedAtConnect)
     }
 
+    // A resume with the link still open brings no onConnected, so Messages looks for missed texts here
+    @Test fun featuresAreToldOfAResumeWhileStillConnectedAndUnpaused() = runTest {
+        val s = session()
+        val pausedAtResume = mutableListOf<Boolean>()
+        s.register(object : Feature {
+            override fun onResumed(session: SessionApi) { pausedAtResume += session.pausedNow() }
+        })
+        s.pair(qr)
+        advanceUntilIdle()
+        s.pause(Long.MAX_VALUE)
+        advanceUntilIdle()
+        assertEquals(emptyList<Boolean>(), pausedAtResume)
+        s.resume()
+        advanceUntilIdle()
+        assertEquals(listOf(false), pausedAtResume)
+        s.resume() // not paused: nothing to tell
+        advanceUntilIdle()
+        assertEquals(listOf(false), pausedAtResume)
+    }
+
     @Test fun aPauseSurvivesARestart() = runTest {
         val settings = MemorySettingsStore()
         val s = session(settings = settings).also { it.pair(qr); advanceUntilIdle() }
