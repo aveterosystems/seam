@@ -23,6 +23,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.shadows.ShadowLog
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -69,6 +70,21 @@ class PhonePicturesTest {
         var asked = false
         assertFalse(MmsSender(context).send("BANK", "hi", ByteArray(10), "image/jpeg") { asked = true; error("not reached") })
         assertFalse(asked)
+    }
+
+    @Test
+    fun a_picture_send_that_fails_logs_only_its_kind_deletes_its_pdu_and_says_so() {
+        val number = "+447700900123"
+        ShadowLog.clear()
+        val ok = MmsSender(context).send(number, "On my way", ByteArray(10), "image/jpeg") { name ->
+            throw IllegalStateException("$number On my way $name")
+        }
+        assertFalse(ok)
+        assertTrue("the PDU is deleted", File(context.cacheDir, MmsSender.DIR).listFiles().orEmpty().none { it.name.endsWith(".pdu") })
+        val logs = ShadowLog.getLogsForTag("SeamMessages")
+        assertEquals(listOf("picture send failed: IllegalStateException"), logs.map { it.msg })
+        assertTrue("no stack trace", logs.all { it.throwable == null })
+        for (secret in listOf("7700", "On my way", ".pdu")) assertTrue(secret, logs.none { secret in it.msg })
     }
 
     @Test
