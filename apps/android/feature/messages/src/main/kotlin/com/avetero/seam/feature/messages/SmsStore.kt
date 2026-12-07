@@ -6,6 +6,8 @@ import android.database.Cursor
 import android.net.Uri
 import android.provider.ContactsContract
 import android.provider.Telephony
+import com.avetero.seam.protocol.v1.MessagePicture
+import com.google.protobuf.ByteString
 
 /**
  * The phone's SMS and MMS store, read only (Seam isn't the default SMS app, so it can't write).
@@ -86,7 +88,12 @@ internal class SmsStore(private val resolver: ContentResolver) {
         listOfNotNull(thread.toString(), before.takeIf { it > 0 }?.let { Threads.mmsBefore(it).toString() }).toTypedArray(),
     ) { c -> listOf(c.getLong(0), c.getLong(1), c.getLong(2), c.getLong(3)) }.map { (id, date, box, read) ->
         val outgoing = box.toInt() != Telephony.Mms.MESSAGE_BOX_INBOX
-        val parts = query(Uri.parse("content://mms/part"), arrayOf("ct", "text"), "mid = ?", null, arrayOf(id.toString())) { it.getString(0).orEmpty() to it.getString(1) }
+        val parts = query(Uri.parse("content://mms/part"), arrayOf("ct", "text", "_id"), "mid = ?", null, arrayOf(id.toString())) {
+            Triple(it.getString(0).orEmpty(), it.getString(1), it.getLong(2))
+        }
+        // Image parts are pictures; one that won't read stays its label
+        val pictures = parts.filter { it.first.startsWith("image/") }.mapNotNull { picture(it.third, it.first) }
+        val labelled = parts.filter { !it.first.startsWith("image/") || pictures.none { p -> p.id == Threads.mmsPictureId(it.third) } }
         StoredText(
             id = "m$id",
             address = if (outgoing) "" else sender(id),
@@ -94,12 +101,55 @@ internal class SmsStore(private val resolver: ContentResolver) {
             at = Threads.mmsMs(date),
             outgoing = outgoing,
             read = read != 0L,
-            attachment = parts.firstNotNullOfOrNull { Threads.attachment(it.first) }.orEmpty(),
+            attachment = labelled.firstNotNullOfOrNull { Threads.attachment(it.first) }.orEmpty(),
+            pictures = pictures,
+            // MMS boxes are numbered as SMS types are: a send in the failed box is Failed
+            status = Threads.status(box.toInt(), -1),
         )
     }
 
+    /** Previews already made, by part id: a part never changes, so each is decoded once. */
+    private val previews = object : LinkedHashMap<Long, MessagePicture>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, MessagePicture>) = size > MAX_PREVIEWS
+    }
+
+    /** An image part as a sync carries it: its size and a small preview, made once. */
+    private fun picture(part: Long, mime: String): MessagePicture? = synchronized(previews) {
+        previews[part]?.let { return it }
+        val bytes = readPart(part) ?: return null
+        val (w, h) = Pictures.size(bytes) ?: return null
+        val small = Pictures.decode(bytes, Pictures.limits.previewSide.toInt())
+        val preview = small?.let { try { Pictures.preview(it) } finally { it.recycle() } } ?: ByteArray(0)
+        // The type it goes as: as it is, or a JPEG (what Pictures.full makes of it)
+        val asIs = PictureFit.keepAsIs(mime, bytes.size, w, h, Pictures.limits.maxFullBytes.toInt(), Pictures.limits.fullSide.toInt())
+        // shortcut: a re-encoded one's size is what it would be at most, not re-encoded to know; exact only once asked for
+        val size = minOf(bytes.size.toLong(), Pictures.limits.maxFullBytes.toLong())
+        MessagePicture.newBuilder().setId(Threads.mmsPictureId(part)).setMime(if (asIs) mime else "image/jpeg").setWidth(w).setHeight(h).setSize(size)
+            .setPreview(ByteString.copyFrom(preview)).build().also { previews[part] = it }
+    }
+
+    /** An MMS's image part whole, only when it belongs to that message: [mid] from its "m<id>". */
+    fun part(mid: Long, part: Long): Pair<ByteArray, String>? {
+        val mime = query(Uri.parse("content://mms/part"), arrayOf("ct"), "_id = ? AND mid = ?", null, arrayOf(part.toString(), mid.toString())) {
+            it.getString(0).orEmpty()
+        }.firstOrNull()?.takeIf { it.startsWith("image/") } ?: return null
+        return readPart(part)?.let { it to mime }
+    }
+
+    private fun readPart(part: Long): ByteArray? = runCatching {
+        resolver.openInputStream(Uri.parse("content://mms/part/$part"))?.use { readBounded(it, MAX_PART_BYTES) }
+    }.getOrNull()
+
+    fun dropPreviews() = synchronized(previews) { previews.clear() }
+
     private fun sender(mms: Long): String =
         query(Uri.parse("content://mms/$mms/addr"), arrayOf("address"), "type = 137", null) { it.getString(0).orEmpty() }.firstOrNull().orEmpty()
+
+    private companion object {
+        const val MAX_PREVIEWS = 300
+        /** Bigger than any MMS a carrier carries; anything past it isn't read. */
+        const val MAX_PART_BYTES = 20 * 1024 * 1024
+    }
 
     private fun <T> query(uri: Uri, projection: Array<String>, where: String?, sort: String?, args: Array<String>? = null, row: (Cursor) -> T): List<T> =
         runCatching {

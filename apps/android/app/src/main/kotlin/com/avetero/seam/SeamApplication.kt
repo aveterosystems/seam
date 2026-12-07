@@ -83,6 +83,10 @@ class SeamApplication : Application() {
                 ui.edit().putLong(PAIRED_AT, _pairedAt.value!!).apply()
             }
         }
+        // Pausing drops every picture Messages kept, at the moment it starts
+        CoroutineScope(Dispatchers.Main).launch {
+            session.settings.collect { if (it.pausedUntil > System.currentTimeMillis()) messages.paused() }
+        }
         // Forgetting the Mac forgets its last copy too (SR-11-09), and when it was paired
         CoroutineScope(Dispatchers.Main).launch {
             session.state.collect {

@@ -48,11 +48,57 @@ public enum MessageLooks {
         return Int(h % UInt32(max(count, 1)))
     }
 
-    /// A message as one line: its attachment's word ("Photo"), then its text.
+    /// A message as one line: its picture or attachment's word ("Photo"), then its text.
     public static func body(_ m: Seam_V1_TextMessage) -> String {
         let text = m.text.split(whereSeparator: \.isNewline).joined(separator: " ")
-        if m.attachment.isEmpty { return text }
-        return text.isEmpty ? m.attachment : "\(m.attachment) · \(text)"
+        let label = m.attachment.isEmpty && !m.pictures.isEmpty ? "Photo" : m.attachment
+        if label.isEmpty { return text }
+        return text.isEmpty ? label : "\(label) · \(text)"
+    }
+
+    // MARK: Pictures
+
+    /// The composer offers a picture: the phone sends them (messages.pictures.v1) and this is a text
+    /// to one number, an SMS conversation's or a new message's.
+    public static func canAttach(_ thread: Seam_V1_MessageThread?, to typed: String = "", phoneSendsPictures: Bool) -> Bool {
+        guard phoneSendsPictures else { return false }
+        guard let thread else { return addresses(typed).count == 1 }
+        return thread.reply == .sms && !thread.group
+    }
+
+    /// Send is on with words, or with a picture ready.
+    public static func canSend(text: String, attachment: Attachment?) -> Bool {
+        if attachment == .preparing || attachment == .unusable { return false }
+        return !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || attachment?.picture != nil
+    }
+
+    /// The chip's words: what's attached, or why it can't go.
+    public static func chipWords(_ a: Attachment) -> String {
+        switch a {
+        case .preparing: "Getting the picture ready"
+        case .ready(let p): "Photo · \(ByteCountFormatter.string(fromByteCount: Int64(p.data.count), countStyle: .file))"
+        case .unusable: "This picture can't be sent"
+        }
+    }
+
+    /// Under a chat's attachment that the phone couldn't read: where to see it.
+    public static func attachmentDetail(_ m: Seam_V1_TextMessage, chat: Bool, phone: String) -> String {
+        chat && m.attachment == "Photo" ? "Only on \(phone)" : "On \(phone)"
+    }
+
+    /// VoiceOver's words for a picture: "Photo from Sam", "Your photo".
+    public static func pictureLabel(_ m: Seam_V1_TextMessage, from name: String) -> String {
+        if m.outgoing { return "Your photo" }
+        let who = m.from.isEmpty ? name : m.from
+        return who.isEmpty ? "Photo" : "Photo from \(firstName(who))"
+    }
+
+    /// A picture's drawn size: its aspect kept, its longest side [maxSide] points, and neither side
+    /// under 48 (a very long one keeps a sliver); a square when its size is unknown.
+    public static func pictureSize(width: UInt32, height: UInt32, side: Double = 240) -> CGSize {
+        // One width for every picture; the height follows its shape, within reason (the rest is cropped)
+        guard width > 0, height > 0 else { return CGSize(width: side, height: side * 0.75) }
+        return CGSize(width: side, height: min(max((side * Double(height) / Double(width)).rounded(), side / 2), side * 7 / 6))
     }
 
     /// The row's preview: "You: …" for yours, "Priya: …" in a group, else just the text.
@@ -67,7 +113,8 @@ public enum MessageLooks {
     public static func subtitle(_ t: Seam_V1_MessageThread) -> String {
         switch t.reply {
         case .sms: "Text message · sent from your phone's number"
-        case .notification: "\(t.appName.isEmpty ? "Chat" : t.appName) · replies through its notification"
+        // A picture can't go this way: said in the header, where it's seen, rather than by a greyed attach button
+        case .notification: "\(t.appName.isEmpty ? "Chat" : t.appName) · replies are text only"
         default: t.group && t.appID.isEmpty ? "Group text" : "\(t.appName.isEmpty ? "Text message" : t.appName) · reply on your phone"
         }
     }
@@ -75,28 +122,38 @@ public enum MessageLooks {
     /// A text written here that isn't sent yet, in words.
     public static func words(_ local: LocalText) -> String {
         switch local {
-        case .sending: "Sending…"
+        case .sending: "Sending"
         case .waiting: "Will send when your phone is back"
         case .notSentTimedOut: "Not sent: your phone wasn't back within an hour"
         case .notSentOff: "Not sent: Seam was paused on your phone"
         case .notSentTooLong: "Not sent: longer than \(messageLimits().maxText.formatted()) characters"
         case .notSentGroup: "Not sent: group texts go from your phone"
+        case .notSentTooBig: "Not sent: too big to send as a text"
+        case .notSentNoPictures: "Not sent: pictures can't be sent here"
         }
     }
 
     /// The short form a list row shows.
     public static func rowWords(_ local: LocalText) -> String {
         switch local {
-        case .sending: "Sending…"
+        case .sending: "Sending"
         case .waiting: "Waiting to send"
         case .notSentOff: "Not sent · Seam was paused"
-        case .notSentTimedOut, .notSentTooLong, .notSentGroup: "Not sent"
+        case .notSentTimedOut, .notSentTooLong, .notSentGroup, .notSentTooBig, .notSentNoPictures: "Not sent"
         }
     }
 
     public static func notSent(_ local: LocalText?) -> Bool {
         switch local {
-        case .notSentTimedOut?, .notSentOff?, .notSentTooLong?, .notSentGroup?: true
+        case .notSentTimedOut?, .notSentOff?, .notSentTooLong?, .notSentGroup?, .notSentTooBig?, .notSentNoPictures?: true
+        default: false
+        }
+    }
+
+    /// Not sent, and sending it again could work: not too long, a group, too big or a picture where none goes.
+    public static func canRetry(_ local: LocalText?) -> Bool {
+        switch local {
+        case .notSentTimedOut?, .notSentOff?: true
         default: false
         }
     }
@@ -106,7 +163,7 @@ public enum MessageLooks {
         switch m.status {
         case .delivered: "Delivered"
         case .sent: "Sent"
-        case .sending: "Sending…"
+        case .sending: "Sending"
         case .failed: "Not sent"
         default: nil
         }

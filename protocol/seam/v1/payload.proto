@@ -44,6 +44,8 @@ message Payload {
     MessageSend message_send = 41;
     MessageRequest message_request = 42;
     MessageRead message_read = 43;
+    PictureRequest picture_request = 44;
+    PicturePiece picture_piece = 45;
     Status status = 50; // 50–59: status
     StatusRequest status_request = 51;
     FindPhone find_phone = 60; // 60–69: find my phone

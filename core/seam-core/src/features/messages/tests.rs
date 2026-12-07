@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 use super::*;
-use crate::proto::v1::{MessageRequest, MessageSource, TextMessage};
+use crate::proto::v1::{MessagePicture, MessageRequest, MessageSource, TextMessage};
 
 fn thread(id: &str, messages: usize, size: usize) -> MessageThread {
     MessageThread {
@@ -15,6 +15,17 @@ fn thread(id: &str, messages: usize, size: usize) -> MessageThread {
             })
             .collect(),
         ..Default::default()
+    }
+}
+
+fn picture(id: &str, preview: usize) -> MessagePicture {
+    MessagePicture {
+        id: id.into(),
+        mime: "image/jpeg".into(),
+        width: 4000,
+        height: 3000,
+        size: 3_000_000,
+        preview: vec![1; preview],
     }
 }
 
@@ -61,6 +72,104 @@ fn a_big_sync_splits_into_pieces_that_each_fit_with_threads_whole_and_in_order()
             .iter()
             .all(|s| !s.more && s.answers.is_none())
     );
+}
+
+#[test]
+fn a_thread_too_big_for_one_piece_goes_in_several_and_keeps_every_message() {
+    let t = thread("a", 100, 5_000);
+    let p = pages(MessageSync {
+        threads: vec![thread("before", 1, 10), t.clone(), thread("after", 1, 10)],
+        ..Default::default()
+    });
+    assert!(p.len() > 1);
+    for piece in &p {
+        assert!(piece.encoded_len() <= MAX_SYNC_BYTES);
+    }
+    let parts: Vec<&MessageThread> = p
+        .iter()
+        .flat_map(|s| s.threads.iter())
+        .filter(|x| x.id == "a")
+        .collect();
+    assert!(parts.len() > 1);
+    for part in &parts {
+        assert_eq!(part.title, t.title, "the same thread fields in each");
+        assert!(!part.older, "nothing was dropped");
+    }
+    let messages: Vec<_> = parts.iter().flat_map(|x| x.messages.clone()).collect();
+    assert_eq!(messages, t.messages, "every message, in order");
+    let ids: Vec<_> = p
+        .iter()
+        .flat_map(|s| s.threads.iter().map(|x| x.id.as_str()))
+        .collect();
+    assert_eq!(ids.first(), Some(&"before"));
+    assert_eq!(ids.last(), Some(&"after"));
+}
+
+#[test]
+fn threads_with_previews_lose_none_of_them_when_they_fit_and_a_message_too_big_alone_loses_only_its_previews()
+ {
+    // Thirty messages with a full preview each: several pieces, every preview kept
+    let mut t = thread("a", 30, 10);
+    for (i, m) in t.messages.iter_mut().enumerate() {
+        m.pictures = vec![picture(&i.to_string(), 16_000)];
+    }
+    let p = pages(MessageSync {
+        threads: vec![t.clone()],
+        ..Default::default()
+    });
+    assert!(p.len() > 1);
+    let got: Vec<_> = p
+        .iter()
+        .flat_map(|s| s.threads[0].messages.clone())
+        .collect();
+    assert_eq!(got, t.messages);
+
+    // One message whose previews alone are more than a piece
+    let mut t = thread("b", 2, 10);
+    t.messages[1].pictures = (0..20).map(|i| picture(&i.to_string(), 25_000)).collect();
+    let p = pages(MessageSync {
+        threads: vec![t.clone()],
+        ..Default::default()
+    });
+    let got: Vec<_> = p
+        .iter()
+        .flat_map(|s| s.threads[0].messages.clone())
+        .collect();
+    assert_eq!(got.len(), 2);
+    assert_eq!(got[0], t.messages[0], "the other keeps everything");
+    assert_eq!(
+        got[1].pictures.len(),
+        MAX_PICTURES_PER_MESSAGE,
+        "as many pictures as the computer keeps stay, to open"
+    );
+    assert!(got[1].pictures.iter().all(|x| x.preview.is_empty()));
+    assert_eq!(got[1].text, t.messages[1].text);
+}
+
+#[test]
+fn a_message_whose_picture_details_alone_are_more_than_a_piece_still_fits_one() {
+    // No text to cut, and no preview to clear: only the details themselves can make it fit
+    let mut t = thread("a", 1, 0);
+    let mut huge = picture("x", 0);
+    huge.id = "i".repeat(MAX_SYNC_BYTES);
+    let mut long_mime = picture("y", 0);
+    long_mime.mime = "m".repeat(MAX_SYNC_BYTES);
+    t.messages[0].pictures = std::iter::once(huge)
+        .chain(std::iter::once(long_mime))
+        .chain((0..5_000).map(|i| picture(&format!("{i:0>190}"), 0)))
+        .collect();
+    let p = pages(MessageSync {
+        threads: vec![t],
+        ..Default::default()
+    });
+    assert!(p.iter().all(|s| s.encoded_len() <= MAX_SYNC_BYTES));
+    let got = &p[0].threads[0].messages[0];
+    assert_eq!(got.pictures.len(), MAX_PICTURES_PER_MESSAGE);
+    assert!(
+        got.pictures.iter().all(|x| x.id.len() <= MAX_NAME),
+        "a long id is left out, not cut"
+    );
+    assert_eq!(got.pictures[0].mime.chars().count(), MAX_NAME);
 }
 
 #[test]

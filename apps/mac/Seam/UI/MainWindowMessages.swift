@@ -213,7 +213,11 @@ private struct ConversationRow: View {
                 }
                 HStack(alignment: .top, spacing: 6) {
                     if let local = row.local {
-                        Label(MessageLooks.rowWords(local), systemImage: local == .notSentOff ? "pause.circle.fill" : MessageLooks.notSent(local) ? "exclamationmark.circle.fill" : "clock")
+                        // What's holding it, then what it is, so the row still says which text
+                        let what = row.last.map(MessageLooks.body) ?? ""
+                        Label { Text(MessageLooks.rowWords(local)) + Text(what.isEmpty ? "" : " · " + what).foregroundStyle(Color.secondary) } icon: {
+                            Image(systemName: local == .notSentOff ? "pause.circle.fill" : MessageLooks.notSent(local) ? "exclamationmark.triangle.fill" : "clock")
+                        }
                             .foregroundStyle(local == .notSentOff ? SeamStyle.paused : MessageLooks.notSent(local) ? SeamStyle.danger : .secondary)
                             // Two lines kept, as for the preview: the List keeps a row's first height, so a row whose
                             // text changed length was clipped or left a gap

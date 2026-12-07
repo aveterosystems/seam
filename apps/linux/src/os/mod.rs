@@ -8,5 +8,6 @@ pub mod battery;
 pub mod clipboard;
 pub mod doors;
 pub mod keys;
+pub mod pictures;
 pub mod same_wifi;
 pub mod system;

@@ -54,6 +54,8 @@ pub(super) enum Command {
 #[derive(Default)]
 pub(super) struct Shared {
     pub(super) icons: Mutex<HashMap<String, Vec<u8>>>,
+    /// Messages' whole pictures, in memory only; they share their bytes with the session's.
+    pub(super) pictures: Mutex<HashMap<String, crate::features::messages::FullPicture>>,
 }
 
 /// The session, its paths and its timers, once the store is open.
@@ -129,6 +131,7 @@ pub(super) struct Actor {
     pair_again: bool,
     last: Option<Snapshot>,
     icons_version: Option<u64>,
+    pictures_version: Option<u64>,
 }
 
 fn now_secs() -> u64 {
@@ -161,6 +164,7 @@ impl Actor {
             pair_again: false,
             last: None,
             icons_version: None,
+            pictures_version: None,
         }
     }
 
@@ -313,6 +317,15 @@ impl Actor {
         {
             self.icons_version = Some(f.notifications.icons_version);
             *lock(&self.shared.icons) = live.session.features.notifications.icons().clone();
+        }
+        // Whole pictures likewise; with no session, none stay
+        let pictures_version = features.as_ref().map(|f| f.messages.pictures_version);
+        if self.pictures_version != pictures_version {
+            self.pictures_version = pictures_version;
+            *lock(&self.shared.pictures) = match live {
+                Some(l) if pictures_version.is_some() => l.session.features.messages.all_pictures(),
+                _ => HashMap::new(),
+            };
         }
         Snapshot {
             health: self.health.clone(),

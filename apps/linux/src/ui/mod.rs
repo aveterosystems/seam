@@ -84,6 +84,8 @@ pub fn palette() -> Palette {
 pub mod motion {
     /// Colour and opacity changes (motion.md's `fade`).
     pub const FADE_MS: u32 = 350;
+    /// Something unfolding in place (catalogue 7), as long as motion.md's `spring` settles.
+    pub const SPRING_MS: u32 = 300;
 }
 
 /// Whether the desktop asks for less motion (GNOME's and KDE's "Animations" switch).
@@ -144,6 +146,7 @@ pub fn shot(window: &adw::ApplicationWindow, path: &std::path::Path) {
     let snapshot = gtk::Snapshot::new();
     paintable.snapshot(&snapshot, w as f64, h as f64);
     let Some(node) = snapshot.to_node() else {
+        eprintln!("seam: screenshot: nothing drawn");
         return;
     };
     let texture = window.renderer().map(|r| r.render_texture(&node, None));

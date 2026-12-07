@@ -14,7 +14,9 @@ use super::{Empty, Model, Page};
 pub use seam_core::features::messages::CAPABILITY;
 
 mod opening;
+pub mod pictures;
 pub use opening::Opening;
+pub use pictures::PictureLook;
 
 /// A clock that also names weekdays, for "Monday" in the list and between bubbles.
 pub trait Calendar: TimeWords {
@@ -51,7 +53,7 @@ pub struct RowLook {
     pub title: String,
     /// "09:40", "Yesterday", "Monday", or a date.
     pub time: String,
-    /// "You: On my way", "Photo".
+    /// "You: On my way", "Picture".
     pub preview: String,
     pub unread: u32,
     /// What was written here and is waiting or wasn't sent, in place of the preview.
@@ -112,11 +114,17 @@ pub struct BubbleLook {
     /// The message's id (a text written here: its client id).
     pub id: String,
     pub text: String,
-    /// "Photo" when the message had one (attachments themselves aren't sent).
+    /// "Photo" when the message had one the phone couldn't show (or a video, a file).
     pub attachment: Option<String>,
+    /// Under that: where to see it ("Open it on Pixel 9").
+    pub attachment_hint: Option<String>,
+    /// The pictures it carries, drawn above its words.
+    pub pictures: Vec<PictureLook>,
     pub outgoing: bool,
     /// Who sent it, over the first of their run in a group.
     pub sender: Option<String>,
+    /// Who sent it in a group, on every bubble (for what screen readers hear).
+    pub sender_name: Option<String>,
     /// The last of a run from one side: the bubble's corner points to its side.
     pub last_in_run: bool,
     /// The clock time, for the tooltip.
@@ -138,7 +146,7 @@ pub struct StatusLook {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StatusKind {
-    /// Delivered, Sent, Sending…
+    /// Delivered, Sent, Sending
     Quiet,
     /// Will send when your phone is back.
     Waiting,
@@ -217,7 +225,7 @@ impl Model {
             },
             Screen::Getting => Empty {
                 icon: "chat-message-new-symbolic",
-                title: "Getting Your Conversations…".into(),
+                title: "Getting Your Conversations".into(),
                 detail: format!("From {}. Nothing is saved on this computer.", self.phone_name(false)),
                 action: None,
             },
@@ -237,6 +245,40 @@ impl Model {
     /// The calm line over the list when some conversations can't be shown.
     pub fn messages_note(&self) -> Option<&'static str> {
         source_note(self.messages.source.as_ref()?)
+    }
+
+    /// The composer offers a picture: the phone sends pictures, and this is a text conversation
+    /// with one number (None: New Message, which is to one number). A chat app's reply takes
+    /// words only, and a group text goes from the phone.
+    pub fn can_attach(&self, t: Option<&MessageThread>) -> bool {
+        let phone_can = self
+            .phone_capabilities
+            .iter()
+            .any(|c| c == pictures::CAPABILITY)
+            && self.can_start_conversation();
+        phone_can
+            && t.is_none_or(|t| {
+                t.reply() == ReplyKind::Sms && t.app_id.is_empty() && t.addresses.len() <= 1
+            })
+    }
+
+    /// Where a whole picture is: asked for, here, or it couldn't come.
+    pub fn full_picture(&self, id: &str) -> pictures::Full {
+        pictures::full(self.messages.pictures.get(id).copied())
+    }
+
+    /// Why a whole picture didn't come, and what to do.
+    pub fn picture_failed_words(&self, now_ms: i64) -> (String, String) {
+        let name = self.phone_name(false);
+        let look = self.link(now_ms);
+        let detail = if look.kind == seam_looks::LinkKind::Paused {
+            format!("Seam is paused on {name}. Resume it there, then try again.")
+        } else if !look.connected {
+            format!("{name} isn't connected. Try again once it's back.")
+        } else {
+            format!("{name} didn't send it. Try again, or open it on {name}.")
+        };
+        ("Couldn't Get This Picture".into(), detail)
     }
 
     /// New Message needs the phone to send texts.
@@ -304,9 +346,9 @@ impl Model {
     /// The open conversation, oldest first, with times between bubbles.
     pub fn message_items(&self, now_ms: i64, time: &dyn Calendar) -> Vec<Item> {
         let group = self.open_thread().is_some_and(|t| t.group);
-        let mut out = items(&self.messages.bubbles, group, now_ms, time);
-        // An attachment isn't sent: it says where to see it
+        // An attachment isn't sent, nor a picture too big to: they say where to see or send it
         let phone = self.phone_name(false);
+        let mut out = items(&self.messages.bubbles, group, now_ms, time);
         // A chat starts where Seam first saw it: the rest is in the app
         if let Some(t) = self.open_thread()
             && !t.app_id.is_empty()
@@ -318,11 +360,22 @@ impl Model {
                 Item::Note(format!("Earlier messages are in {} on {phone}", app_or(t))),
             );
         }
+        let title = self
+            .open_thread()
+            .filter(|t| !t.group)
+            .map(|t| t.title.clone())
+            .unwrap_or_default();
         for i in &mut out {
-            if let Item::Bubble(b) = i
-                && let Some(a) = &mut b.attachment
-            {
-                *a = format!("{a} · on {phone}");
+            if let Item::Bubble(b) = i {
+                if b.attachment.is_some() {
+                    b.attachment_hint = Some(format!("Open it on {phone}"));
+                }
+                // "Picture from Sam": the sender in a group, the conversation's name otherwise
+                let from = b.sender_name.clone().unwrap_or_else(|| title.clone());
+                let count = b.pictures.len();
+                for (n, p) in b.pictures.iter_mut().enumerate() {
+                    p.label = pictures::label(b.outgoing, &from, n, count);
+                }
             }
         }
         // Still paused, Retry would only stop again: it comes back once Seam is resumed
@@ -444,8 +497,12 @@ pub fn separator(at: i64, now_ms: i64, time: &dyn Calendar) -> String {
 /// A message in one line: its words, or what it carried.
 pub fn preview(m: &TextMessage) -> String {
     let text: String = m.text.split_whitespace().collect::<Vec<_>>().join(" ");
+    // A picture Seam shows is a "Picture", though the phone also names its kind ("Photo") for
+    // computers older than pictures; a chat app's attachment keeps the app's word
+    let shown = !m.pictures.is_empty() && (m.attachment.is_empty() || m.attachment == "Photo");
     let what = match (text.is_empty(), m.attachment.is_empty()) {
         (false, _) => text,
+        (true, _) if shown => "Picture".into(),
         (true, false) => m.attachment.clone(),
         (true, true) => String::new(),
     };
@@ -535,6 +592,7 @@ fn row(s: &Summary, now_ms: i64, time: &dyn Calendar) -> RowLook {
 /// A new run of bubbles starts with a time when an hour has passed, or a new day.
 const GAP_MS: i64 = 60 * 60_000;
 
+/// `phone` is its name, for the words that say what to do there.
 pub fn items(bubbles: &[Bubble], group: bool, now_ms: i64, time: &dyn Calendar) -> Vec<Item> {
     let last_synced_outgoing = bubbles
         .iter()
@@ -568,10 +626,31 @@ pub fn items(bubbles: &[Bubble], group: bool, now_ms: i64, time: &dyn Calendar) 
             None if Some(i) == last_synced_outgoing => sent_status(m.status()),
             None => None,
         };
+        // The phone names a picture's kind too, for computers older than pictures: shown, the
+        // picture says it
+        let shown_pictures = !m.pictures.is_empty();
+        let attachment = (!m.attachment.is_empty() && !(shown_pictures && m.attachment == "Photo"))
+            .then(|| m.attachment.clone());
         out.push(Item::Bubble(Box::new(BubbleLook {
             id: m.id.clone(),
             text: m.text.clone(),
-            attachment: (!m.attachment.is_empty()).then(|| m.attachment.clone()),
+            attachment,
+            attachment_hint: None,
+            pictures: m
+                .pictures
+                .iter()
+                .map(|p| PictureLook {
+                    id: p.id.clone(),
+                    message_id: m.id.clone(),
+                    width: p.width,
+                    height: p.height,
+                    preview: p.preview.clone(),
+                    // Written here and not synced back yet: its bytes are here, keyed by its client id
+                    from_here: !m.client_id.is_empty() && p.id == m.client_id,
+                    label: String::new(),
+                })
+                .collect(),
+            sender_name: (group && !m.outgoing && !m.from.is_empty()).then(|| m.from.clone()),
             outgoing: m.outgoing,
             sender: (group && !m.outgoing && starts_run && !m.from.is_empty())
                 .then(|| m.from.clone()),
@@ -588,7 +667,7 @@ fn sent_status(s: SendStatus) -> Option<StatusLook> {
     let (words, kind) = match s {
         SendStatus::Delivered => ("Delivered", StatusKind::Quiet),
         SendStatus::Sent => ("Sent", StatusKind::Quiet),
-        SendStatus::Sending => ("Sending…", StatusKind::Quiet),
+        SendStatus::Sending => ("Sending", StatusKind::Quiet),
         SendStatus::Failed => ("Not sent", StatusKind::NotSent),
         SendStatus::Unspecified => return None,
     };
@@ -600,11 +679,12 @@ fn sent_status(s: SendStatus) -> Option<StatusLook> {
     })
 }
 
+/// A text written here, not on the phone yet. `phone` is its name ("Pixel 9", or "your phone").
 pub fn local_status(l: Local, client_id: &str) -> StatusLook {
     let id = Some(client_id.to_string());
     match l {
         Local::Sending => StatusLook {
-            words: "Sending…".into(),
+            words: "Sending".into(),
             kind: StatusKind::Quiet,
             retry: None,
             delete: None,
@@ -623,15 +703,22 @@ pub fn local_status(l: Local, client_id: &str) -> StatusLook {
                     format!("Not sent: longer than {} characters", thousands(MAX_TEXT))
                 }
                 NotSent::Group => "Not sent: group texts go from your phone".into(),
+                // What to do, not what went wrong: the phone sends what a text can't carry
+                NotSent::TooBig => "Not sent: too big for a text. Try a smaller picture".into(),
+                NotSent::NoPictures => "Not sent: pictures can't be sent here".into(),
             },
             kind: if why == NotSent::Off {
                 StatusKind::Paused
             } else {
                 StatusKind::NotSent
             },
-            // Too long, or to a group, fails the same way again: it can only go
-            retry: (!matches!(why, NotSent::TooLong | NotSent::Group))
-                .then(|| client_id.to_string()),
+            // Too long, to a group, too big or a picture where none can go fails the same way
+            // again: it can only go
+            retry: (!matches!(
+                why,
+                NotSent::TooLong | NotSent::Group | NotSent::TooBig | NotSent::NoPictures
+            ))
+            .then(|| client_id.to_string()),
             delete: id,
         },
     }

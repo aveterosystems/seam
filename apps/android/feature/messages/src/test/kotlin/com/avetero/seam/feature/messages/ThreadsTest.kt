@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.avetero.seam.feature.messages
 
+import com.avetero.seam.protocol.v1.MessagePicture
 import com.avetero.seam.protocol.v1.MessageSource
 import com.avetero.seam.protocol.v1.MessageThread
 import com.avetero.seam.protocol.v1.ReplyKind
@@ -162,12 +163,40 @@ class ThreadsTest {
         assertEquals(source, sync.source)
     }
 
+    @Test fun anMmsCarriesItsPicturesAndASentPictureShowsUntilTheStoreHasIt() {
+        val pic = MessagePicture.newBuilder().setId("mp9").setMime("image/jpeg").setWidth(320).setHeight(240).build()
+        val mms = StoredText("m3", sam, "Look", 10, outgoing = false, pictures = listOf(pic))
+        assertEquals(listOf(pic), Threads.sms(thread(mms), names = { null }, readThrough = 0, canSend = true).messagesList.single().picturesList)
+        val mine = MessagePicture.newBuilder().setId("c1").setMime("image/jpeg").build()
+        val sent = SentText("c1", 7, sam, "", 20, SendStatus.SEND_STATUS_SENDING, picture = mine)
+        val shown = Threads.sms(thread(mms), names = { null }, readThrough = 0, canSend = true, sent = listOf(sent)).messagesList.last()
+        assertEquals("c:c1", shown.id)
+        assertEquals(listOf(mine), shown.picturesList)
+    }
+
+    @Test fun pictureAndMessageIdsRoundTripAndNothingElseParses() {
+        assertEquals("mp42", Threads.mmsPictureId(42))
+        assertEquals(42L, Threads.mmsPart("mp42"))
+        assertEquals(null, Threads.mmsPart("n:1:abc:ff"))
+        assertEquals(null, Threads.mmsPart("mpx"))
+        assertEquals(7L, Threads.mmsId("m7"))
+        assertEquals(null, Threads.mmsId("s7"))
+    }
+
     @Test fun aSentTextIsNeverMatchedToAnMmsWithTheSameCaption() {
         val mms = StoredText("m3", "", "OK", 1_000_100, outgoing = true, attachment = "Photo")
         val sms = StoredText("s9", sam, "OK", 1_000_900, outgoing = true, status = SendStatus.SEND_STATUS_DELIVERED)
         val sent = SentText("c-1", 7, sam, "OK", 1_000_000, SendStatus.SEND_STATUS_SENT)
         val t = Threads.sms(thread(mms, sms), { null }, 0, true, listOf(sent))
         assertEquals("the SMS, though the MMS is nearer", listOf("", "c-1"), t.messagesList.map { it.clientId })
+    }
+
+    @Test fun aSentPictureIsMatchedToTheStoresMmsNeverAnSms() {
+        val sms = StoredText("s9", sam, "Look", 1_000_100, outgoing = true)
+        val mms = StoredText("m3", sam, "Look", 1_000_900, outgoing = true)
+        val sent = SentText("c-1", 7, sam, "Look", 1_000_000, SendStatus.SEND_STATUS_SENT, mms = true)
+        val t = Threads.sms(thread(sms, mms), { null }, 0, true, listOf(sent))
+        assertEquals("the MMS, though the SMS is nearer", listOf("s9" to "", "m3" to "c-1"), t.messagesList.map { it.id to it.clientId })
     }
 
     @Test fun aPermanentDeliveryFailureInTheStoreIsFailedAsItsReportSaid() {

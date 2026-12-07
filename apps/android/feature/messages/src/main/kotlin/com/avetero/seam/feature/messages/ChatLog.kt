@@ -1,14 +1,29 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.avetero.seam.feature.messages
 
+import com.avetero.seam.protocol.v1.MessagePicture
 import com.avetero.seam.protocol.v1.MessageThread
+import com.google.protobuf.ByteString
 import com.avetero.seam.protocol.v1.ReplyKind
 import com.avetero.seam.protocol.v1.SendStatus
 import com.avetero.seam.protocol.v1.TextMessage
 
 /** One message from a chat app's MessagingStyle notification. [from] is empty for the phone's owner. */
-data class ChatMessage(val from: String, val text: String, val at: Long, val attachment: String = "") {
+data class ChatMessage(
+    val from: String,
+    val text: String,
+    val at: Long,
+    val attachment: String = "",
+    /** The app's own image for it (MessagingStyle's data URI), readable only while the notification is up. */
+    val pictureUri: android.net.Uri? = null,
+    val pictureMime: String = "",
+    /** The picture read from it, made ready to travel. */
+    val picture: Picture? = null,
+) {
     val outgoing get() = from.isEmpty()
+
+    /** Its id in the conversation: when, and a hash of who and what. */
+    val id get() = "n:$at:${Integer.toHexString((from + "\u0000" + text).hashCode())}"
 }
 
 /** A chat app's notification, read down to its conversation (by an app that's On in Seam's settings). */
@@ -23,6 +38,8 @@ data class ChatEvent(
     val key: String,
     val canReply: Boolean,
     val messages: List<ChatMessage>,
+    /** The notification's own big picture (a Bitmap or an Icon), for its newest incoming message. */
+    val bigPicture: Any? = null,
 ) {
     /** The conversation's id on the computer: one app's, one conversation's. */
     val threadId get() = "app:$appId:$conversation"
@@ -52,15 +69,29 @@ class ChatLog(private val maxThreads: Int = 50, private val maxMessages: Int = 2
         // one, so no other conversation may reply through it, and the computer hears so
         val revoked = chats.filter { (other, o) -> other != id && o.meta.key == e.key && o.meta.canReply }.keys.toList()
         for (other in revoked) chats.getValue(other).let { it.meta = it.meta.copy(canReply = false) }
-        val fresh = e.messages.filter { (it.text.isNotBlank() || it.attachment.isNotEmpty()) && !inSms(it) }
+        val fresh = e.messages.filter { (it.text.isNotBlank() || it.attachment.isNotEmpty() || it.picture != null) && !inSms(it) }
         val chat = chats[id]
         if (chat == null && fresh.isEmpty()) return revoked
-        val c = chat ?: Chat(e).also { chats[id] = it }
+        // Only how to reply: its messages (and their pictures) live in [Chat.messages], where pausing drops them
+        val meta = e.copy(messages = emptyList(), bigPicture = null)
+        val c = chat ?: Chat(meta).also { chats[id] = it }
         var changed = chat == null || c.meta.canReply != e.canReply || c.meta.key != e.key || c.meta.title != e.title
-        c.meta = e
+        c.meta = meta
         for (m in fresh) {
-            val mid = "n:${m.at}:${Integer.toHexString((m.from + "\u0000" + m.text).hashCode())}"
-            if (c.messages.any { it.id == mid } || mid in c.echoes.values) continue
+            val mid = m.id
+            val at = c.messages.indexOfFirst { it.id == mid }
+            if (at >= 0) {
+                // Posted again with its picture (downloaded since): the picture joins the message
+                val old = c.messages[at]
+                val p = m.picture
+                if (p != null && old.picturesList.none { it.id == p.id }) {
+                    c.messages[at] = old.toBuilder().addPictures(picture(p)).setAttachment("").setText(caption(old.text)).build()
+                    changed = true
+                }
+                continue
+            }
+            // The echo of a reply from here: hidden for good, picture or not
+            if (mid in c.echoes.values) continue
             // The app echoes a reply sent from here as its owner's message: the one from here already shows it.
             // A reply that failed never went, so a text typed on the phone is its own
             val echoOf = if (!m.outgoing) null else c.messages.filter {
@@ -71,8 +102,12 @@ class ChatLog(private val maxThreads: Int = 50, private val maxMessages: Int = 2
                 c.echoes[echoOf.clientId] = mid
                 continue
             }
-            c.messages += TextMessage.newBuilder().setId(mid).setFrom(m.from).setText(m.text).setAt(m.at).setOutgoing(m.outgoing)
-                .setAttachment(m.attachment).build()
+            c.messages += TextMessage.newBuilder().setId(mid).setFrom(m.from).setText(if (m.picture != null) caption(m.text) else m.text)
+                .setAt(m.at).setOutgoing(m.outgoing)
+                // A picture read is shown; one that couldn't be stays its label ("Photo")
+                .setAttachment(if (m.picture != null) "" else m.attachment)
+                .apply { m.picture?.let { addPictures(picture(it)) } }
+                .build()
             changed = true
         }
         c.messages.sortWith(compareBy({ it.at }, { it.id }))
@@ -137,7 +172,24 @@ class ChatLog(private val maxThreads: Int = 50, private val maxMessages: Int = 2
 
     fun clear() = chats.clear()
 
-    private companion object {
+    /** Drops every picture kept in the chats (paused): their messages stay as their label. */
+    fun dropPictures() {
+        for (c in chats.values) c.messages.replaceAll { m ->
+            if (m.picturesCount == 0) m else m.toBuilder().clearPictures().setAttachment(m.attachment.ifEmpty { "Photo" }).build()
+        }
+    }
+
+    internal companion object {
         const val ECHO_MS = 120_000L
+
+        /**
+         * A shown picture's text, less the app's own word for it: WhatsApp and others write "📷 Photo"
+         * (or "Photo") as the text of a picture, which isn't a caption. Dropped here, so it never travels.
+         */
+        fun caption(text: String): String =
+            if (text.trim().removePrefix("\uD83D\uDCF7").trim().let { it.isEmpty() || it.equals("Photo", ignoreCase = true) }) "" else text
+
+        private fun picture(p: Picture): MessagePicture = MessagePicture.newBuilder().setId(p.id).setMime(p.mime)
+            .setWidth(p.width).setHeight(p.height).setSize(p.full.size.toLong()).setPreview(ByteString.copyFrom(p.preview)).build()
     }
 }

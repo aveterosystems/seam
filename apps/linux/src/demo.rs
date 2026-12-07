@@ -5,7 +5,9 @@
 //! States: connected (default), tor, offline, paused, connecting, empty, off, unpaired, confirm,
 //! error, automatic (the clipboard door open). Messages: msg-getting, msg-sms-off, msg-play,
 //! msg-empty, msg-unsupported, msg-waiting (the phone idle, texts waiting), msg-notsent,
-//! msg-older (older messages loading). Otherwise the door is as this desktop has it
+//! msg-older (older messages loading); pictures: msg-pic-loading (a whole picture that never
+//! comes), msg-pic-failed (one that can't), msg-pic-toobig (one sent here too big to go).
+//! Otherwise the door is as this desktop has it
 //! before one opens; SEAM_DEMO_DOOR=refused shows the extension refusing Seam.
 
 use seam_computer::computer::Health;
@@ -22,8 +24,11 @@ use seam_looks::link::{self, LinkInput, Pause};
 use crate::model::{Icons, Model};
 
 mod messages;
+mod pictures;
 use crate::os::doors::ClipboardDoor;
 pub use messages::command as messages;
+pub use messages::{picture, picture_arrives};
+pub use pictures::{Scene, file as picture_file};
 
 const MIN: i64 = 60_000;
 
@@ -52,7 +57,11 @@ pub fn model(state: &str) -> Model {
             ..Default::default()
         }),
         status_at: Some(now - 12 * MIN),
-        phone_capabilities: vec!["notifications.v1".into(), messages::CAPABILITY.into()],
+        phone_capabilities: vec![
+            "notifications.v1".into(),
+            messages::CAPABILITY.into(),
+            seam_core::features::messages::pictures::CAPABILITY.into(),
+        ],
         messages: messages::view(state, now),
         ..Model::default()
     };

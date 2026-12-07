@@ -147,7 +147,7 @@ final class SeamController {
         clipboard.show(s.features?.clipboard)
         notifications.show(s.features?.notifications)
         status.show(s.features?.status)
-        messages.show(s.features?.messages, capabilities: session?.phoneCapabilities ?? [])
+        messages.show(s.features?.messages, capabilities: session?.phoneCapabilities ?? [], phone: session?.phone?.id)
         refreshLink()
         if let whenOpen, s.opens >= waitingFor.opens {
             self.whenOpen = nil

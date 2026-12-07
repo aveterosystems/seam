@@ -10,6 +10,15 @@ struct ThreadView: View {
     let controller: SeamController
     let row: ThreadRow
     @Environment(\.accessibilityReduceMotion) private var reduce
+    /// The picture clicked, shown once it's whole here.
+    @State private var wanted: String?
+    @State private var viewing: Viewing?
+    private var phoneName: String { controller.phone.map { $0.name.isEmpty ? "your phone" : $0.name } ?? "your phone" }
+
+    private struct Viewing: Identifiable {
+        let id: String
+        let title: String
+    }
 
     var body: some View {
         let messages = controller.messages
@@ -39,7 +48,7 @@ struct ThreadView: View {
                         }
                         let items = MessageLooks.items(messages.bubbles, group: t.group)
                         ForEach(items) { item in
-                            ItemView(item: item, messages: messages).id(item.id)
+                            ItemView(item: item, thread: t, messages: messages, phoneName: phoneName, open: open).id(item.id)
                                 .transition(.asymmetric(insertion: reduce ? .opacity : .move(edge: .bottom).combined(with: .opacity), removal: .leave))
                         }
                     }
@@ -47,6 +56,11 @@ struct ThreadView: View {
                     .animation(Motion.spatial(reduce), value: messages.bubbles.map(\.id))
                 }
                 .defaultScrollAnchor(.bottom)
+                // A picture being fetched, or that couldn't be, is kept in view
+                .onChange(of: busy, initial: true) { _, id in
+                    guard let id else { return }
+                    DispatchQueue.main.async { withAnimation(Motion.spatial(reduce)) { proxy.scrollTo(id) } }
+                }
                 // Bubbles fade under the header instead of being cut through
                 .mask(VStack(spacing: 0) { LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 40); Color.black })
                 .onChange(of: messages.bubbles.last?.id) { _, id in
@@ -54,11 +68,55 @@ struct ThreadView: View {
                     withAnimation(Motion.spatial(reduce)) { proxy.scrollTo(id, anchor: .bottom) }
                 }
             }
-            Composer(controller: controller, thread: t, placeholder: placeholder(t)) { text in
-                messages.send(text, thread: t.id)
+            Composer(controller: controller, thread: t, placeholder: placeholder(t)) { text, picture in
+                if let picture { messages.send(picture, text: text, thread: t.id) } else { messages.send(text, thread: t.id) }
                 return true
             }
         }
+        // Asked for and now whole: it opens
+        .onChange(of: wanted.flatMap { messages.full[$0] }) { _, full in
+            guard full != nil, let id = wanted else { return }
+            wanted = nil
+            viewing = Viewing(id: id, title: title(of: id))
+        }
+        .onAppear {
+            #if DEBUG
+            if ProcessInfo.processInfo.environment["SEAM_DEMO_MESSAGES"] == "pictureviewer",
+               let id = messages.bubbles.flatMap(\.message.pictures).last?.id { open(id) }
+            #endif
+        }
+        .sheet(item: $viewing) { v in
+            if let full = messages.full[v.id] {
+                PictureViewer(full: full, title: v.title) { viewing = nil }
+            }
+        }
+        // Its picture gone from here (the phone forgotten): the viewer closes, and a click asks again
+        .onChange(of: viewing != nil && viewing.flatMap { messages.full[$0.id] } == nil) { _, gone in
+            if gone { viewing = nil }
+        }
+    }
+
+    /// The latest message with a picture being fetched, or that couldn't be.
+    private var busy: String? {
+        let m = controller.messages
+        return m.bubbles.last { $0.message.pictures.contains { m.pictures[$0.id] == .loading || m.pictures[$0.id] == .failed } }?.id
+    }
+
+    /// A picture clicked: shown at once when it's here whole, else asked of the phone.
+    private func open(_ id: String) {
+        let messages = controller.messages
+        // The last click wins: one asked for before never opens over it
+        wanted = nil
+        if messages.full[id] != nil { return viewing = Viewing(id: id, title: title(of: id)) }
+        guard let m = controller.messages.bubbles.first(where: { $0.message.pictures.contains { $0.id == id } })?.message else { return }
+        wanted = id
+        messages.openPicture(thread: row.thread.id, message: m.id, picture: id)
+    }
+
+    private func title(of id: String) -> String {
+        guard let m = controller.messages.bubbles.first(where: { $0.message.pictures.contains { $0.id == id } })?.message else { return "Photo" }
+        let who = MessageLooks.pictureLabel(m, from: row.thread.group ? "" : row.thread.title)
+        return "\(who) · \(MessageLooks.separator(m.at))"
     }
 
     private func placeholder(_ t: Seam_V1_MessageThread) -> String {
@@ -69,7 +127,10 @@ struct ThreadView: View {
 /// A time separator, or one bubble with its sender above and its status under.
 private struct ItemView: View {
     let item: MessageLooks.Item
+    let thread: Seam_V1_MessageThread
     let messages: MessagesFeature
+    let phoneName: String
+    let open: (String) -> Void
 
     var body: some View {
         switch item {
@@ -84,14 +145,7 @@ private struct ItemView: View {
                 }
                 HStack(alignment: .center, spacing: 6) {
                     if m.outgoing { Spacer(minLength: 60) }
-                    BubbleShape(message: m, waiting: b.local != nil && !MessageLooks.notSent(b.local))
-                        .overlay(alignment: .leading) {
-                            if MessageLooks.notSent(b.local) {
-                                Image(systemName: b.local == .notSentOff ? "pause.circle.fill" : "exclamationmark.circle.fill")
-                                    .foregroundStyle(b.local == .notSentOff ? SeamStyle.paused : SeamStyle.danger)
-                                    .offset(x: -22).accessibilityHidden(true)
-                            }
-                        }
+                    BubbleShape(message: m, pending: b.local != nil, thread: thread, messages: messages, phone: phoneName, open: open)
                     if !m.outgoing { Spacer(minLength: 60) }
                 }
                 if let status {
@@ -99,6 +153,8 @@ private struct ItemView: View {
                 }
             }
             .padding(.bottom, tail ? 8 : 0)
+            // A picture and its caption are one message: room around it, so a caption never seems the next one's
+            .padding(.vertical, m.pictures.isEmpty && m.attachment != "Photo" ? 0 : 4)
             .frame(maxWidth: .infinity, alignment: m.outgoing ? .trailing : .leading)
         }
     }
@@ -108,27 +164,62 @@ private struct ItemView: View {
 /// here is lighter, with its words under it.
 private struct BubbleShape: View {
     let message: Seam_V1_TextMessage
-    let waiting: Bool
+    /// Written here and not gone yet (waiting, or not sent): the picture lighter, the words pale teal.
+    var pending = false
+    let thread: Seam_V1_MessageThread
+    let messages: MessagesFeature
+    /// The phone's own name, for where a picture is.
+    let phone: String
+    let open: (String) -> Void
 
     var body: some View {
+        // A caption sits as close to its picture as the next message does to it
+        VStack(alignment: message.outgoing ? .trailing : .leading, spacing: 2) {
+            ForEach(message.pictures, id: \.id) { p in
+                PictureTile(picture: p, message: message, thread: thread, messages: messages, phone: phone,
+                            joined: p.id == message.pictures.last?.id && !message.text.isEmpty, open: open)
+                    .opacity(pending ? 0.85 : 1)
+            }
+            // A photo that stayed on the phone: a picture-sized card like one with no preview
+            if photoOnPhone {
+                PicturePlaceholder(detail: MessageLooks.attachmentDetail(message, chat: !thread.appID.isEmpty, phone: phone))
+                    .clipShape(PictureShape.make(joined: !message.text.isEmpty, outgoing: message.outgoing))
+                    .accessibilityElement(children: .combine)
+            }
+            if !message.text.isEmpty || (!message.attachment.isEmpty && !photoOnPhone) { words }
+        }
+    }
+
+    /// Under a picture, the corner meeting it is tighter, as the picture's is.
+    private var captionShape: UnevenRoundedRectangle {
+        let tight: CGFloat = message.pictures.isEmpty && !photoOnPhone ? 17 : 6
+        return UnevenRoundedRectangle(topLeadingRadius: message.outgoing ? 17 : tight, bottomLeadingRadius: 17,
+                                      bottomTrailingRadius: 17, topTrailingRadius: message.outgoing ? tight : 17, style: .continuous)
+    }
+
+    private var photoOnPhone: Bool { message.attachment == "Photo" && message.pictures.isEmpty }
+
+    private var words: some View {
         MaxWidth(max: 460) { VStack(alignment: .leading, spacing: 4) {
-            if !message.attachment.isEmpty {
+            if !message.attachment.isEmpty && !photoOnPhone {
                 // Attachments stay on the phone: a placeholder the size of a picture, saying so
                 HStack(spacing: 8) {
                     Image(systemName: symbol).font(.system(size: 18, weight: .light))
-                    Text("\(message.attachment) · on your phone").font(.callout)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(message.attachment).font(.callout.weight(.medium))
+                        Text(MessageLooks.attachmentDetail(message, chat: !thread.appID.isEmpty, phone: phone)).font(.caption)
+                    }
                 }
                 .foregroundStyle(message.outgoing ? AnyShapeStyle(SeamStyle.onTeal) : AnyShapeStyle(SeamStyle.Win.fg2))
-                .frame(height: 30)
+                .frame(minHeight: 30)
             }
             if !message.text.isEmpty {
                 Text(message.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 7)
-        .foregroundStyle(message.outgoing ? SeamStyle.onTeal : SeamStyle.Win.fg)
-        .background(RoundedRectangle(cornerRadius: 17, style: .continuous)
-            .fill(message.outgoing ? AnyShapeStyle(SeamStyle.teal) : AnyShapeStyle(SeamStyle.Win.fill2)))
+        .foregroundStyle(pending ? SeamStyle.tealInk : message.outgoing ? SeamStyle.onTeal : SeamStyle.Win.fg)
+        .background(captionShape.fill(pending ? AnyShapeStyle(SeamStyle.teal.opacity(0.15)) : message.outgoing ? AnyShapeStyle(SeamStyle.teal) : AnyShapeStyle(SeamStyle.Win.fill2)))
         }
         .contextMenu {
             Button("Copy") { copyText(message.text) }
@@ -153,13 +244,18 @@ private struct BubbleShape: View {
     }
 }
 
-/// Under the last of your texts: Delivered, Sent, Sending…, or what's holding a text written here.
+/// Under the last of your texts: Delivered, Sent, Sending, or what's holding a text written here.
 /// Not sent offers Retry and Delete.
 private struct StatusLine: View {
     let status: String
     let bubble: MessageBubble
     let messages: MessagesFeature
     @State private var copied = false
+
+    private func statusWords(_ colour: Color) -> Text {
+        guard let colon = status.range(of: ": ") else { return Text(status).foregroundStyle(colour) }
+        return Text(status[..<colon.lowerBound]).foregroundStyle(colour) + Text(status[colon.lowerBound...]).foregroundStyle(Color.secondary)
+    }
 
     var body: some View {
         let notSent = MessageLooks.notSent(bubble.local) || bubble.message.status == .failed
@@ -168,7 +264,13 @@ private struct StatusLine: View {
         VStack(alignment: .trailing, spacing: 4) {
             HStack(spacing: 4) {
                 if bubble.local == .waiting { Image(systemName: "clock").accessibilityHidden(true) }
-                Text(status).foregroundStyle(colour)
+                // The mark sits with the words that explain it, under the message it's about
+                if notSent {
+                    Image(systemName: bubble.local == .notSentOff ? "pause.circle.fill" : "exclamationmark.triangle.fill")
+                        .foregroundStyle(colour).accessibilityHidden(true)
+                }
+                // Only the state takes the colour; the reason after it stays calm
+                    statusWords(colour)
                     .id(status)
                     .transition(.push(from: .bottom).combined(with: .opacity))
             }
@@ -185,12 +287,12 @@ private struct StatusLine: View {
                         } label: { SwapText(copied ? "✓ Copied" : "Copy", pane: true) }
                         .accessibilityValue(copied ? "Copied" : "")
                     }
-                    Button("Delete") { messages.discard(bubble.message.clientID) }
-                    if bubble.local != .notSentTooLong && bubble.local != .notSentGroup {
+                    Button { messages.discard(bubble.message.clientID) } label: { Text("Delete").foregroundStyle(SeamStyle.danger) }
+                    if MessageLooks.canRetry(bubble.local) {
                         Button("Retry") { messages.retry(bubble.message.clientID) }.buttonStyle(.borderedProminent)
                     }
                 }
-                .padding(.top, 2)
+                .buttonBorderShape(.capsule)
                 .transition(.unfold(false))
             }
         }

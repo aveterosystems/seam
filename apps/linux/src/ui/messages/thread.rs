@@ -7,10 +7,13 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use adw::prelude::*;
-use gtk::glib;
+use std::collections::HashMap;
 
-use crate::model::messages::{BubbleLook, Item, StatusKind, StatusLook};
+use adw::prelude::*;
+use gtk::{gdk, glib};
+
+use crate::model::messages::pictures::{bubble_size, picture_tooltip, shown_ids};
+use crate::model::messages::{BubbleLook, Item, PictureLook, StatusKind, StatusLook};
 use crate::ui::widgets::arrive;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -30,6 +33,8 @@ pub enum Act {
 
 type OnAct = Box<dyn Fn(Act)>;
 type OnTop = Box<dyn Fn()>;
+type OnPicture = Box<dyn Fn(&PictureLook, Option<gdk::Texture>)>;
+type Draw = Box<dyn Fn(&PictureLook) -> Option<gdk::Texture>>;
 
 pub struct Thread {
     pub widget: gtk::ScrolledWindow,
@@ -47,6 +52,11 @@ pub struct Thread {
     loading: Cell<bool>,
     on_act: RefCell<Option<OnAct>>,
     on_top: RefCell<Option<OnTop>>,
+    on_picture: RefCell<Option<OnPicture>>,
+    /// Draws a bubble's picture: its preview, or (written here) its own bytes.
+    draw: RefCell<Option<Draw>>,
+    /// This conversation's pictures, drawn once (None: nothing to draw, a placeholder shows).
+    textures: RefCell<HashMap<String, Option<gdk::Texture>>>,
 }
 
 impl Thread {
@@ -104,6 +114,9 @@ impl Thread {
             loading: Cell::new(false),
             on_act: RefCell::default(),
             on_top: RefCell::default(),
+            on_picture: RefCell::default(),
+            draw: RefCell::default(),
+            textures: RefCell::default(),
         });
         let adj = t.widget.vadjustment();
         let weak = Rc::downgrade(&t);
@@ -142,6 +155,39 @@ impl Thread {
         *self.on_act.borrow_mut() = Some(Box::new(f));
     }
 
+    /// A picture was clicked, with what its bubble drew (for the viewer while it loads).
+    pub fn connect_picture(&self, f: impl Fn(&PictureLook, Option<gdk::Texture>) + 'static) {
+        *self.on_picture.borrow_mut() = Some(Box::new(f));
+    }
+
+    pub fn set_draw(&self, f: impl Fn(&PictureLook) -> Option<gdk::Texture> + 'static) {
+        *self.draw.borrow_mut() = Some(Box::new(f));
+    }
+
+    /// A picture's drawing, made the first time it's shown in this conversation.
+    fn texture(&self, p: &PictureLook) -> Option<gdk::Texture> {
+        if let Some(t) = self.textures.borrow().get(&p.id) {
+            return t.clone();
+        }
+        let t = self.draw.borrow().as_ref().and_then(|f| f(p));
+        // A picture written here whose bytes aren't in yet is drawn again next time
+        if t.is_some() || !p.from_here {
+            self.textures.borrow_mut().insert(p.id.clone(), t.clone());
+        }
+        t
+    }
+
+    /// The picture with this id in the conversation showing, for opening it from code.
+    pub fn find_picture(&self, id: &str) -> Option<(PictureLook, Option<gdk::Texture>)> {
+        let items = self.items.borrow();
+        let p = items.iter().find_map(|i| match i {
+            Item::Bubble(b) => b.pictures.iter().find(|p| p.id == id).cloned(),
+            _ => None,
+        })?;
+        let t = self.texture(&p);
+        Some((p, t))
+    }
+
     /// Scrolled to the top with older messages on the phone.
     pub fn connect_top(&self, f: impl Fn() + 'static) {
         *self.on_top.borrow_mut() = Some(Box::new(f));
@@ -174,8 +220,18 @@ impl Thread {
         if !same {
             *self.id.borrow_mut() = Some(id.to_string());
             self.pin.set(Pin::Bottom);
-        } else if let (Some(old_first), Some(new_first)) =
-            (before.first(), items.iter().find_map(bubble_id))
+            // Only this conversation's pictures stay drawn
+            self.textures.borrow_mut().clear();
+        } else {
+            // Nor one that's left it
+            let shown = shown_ids(&items);
+            self.textures
+                .borrow_mut()
+                .retain(|id, _| shown.contains(id.as_str()));
+        }
+        if same
+            && let (Some(old_first), Some(new_first)) =
+                (before.first(), items.iter().find_map(bubble_id))
             && *old_first != new_first
             && items.iter().filter_map(bubble_id).any(|b| b == *old_first)
         {
@@ -260,6 +316,7 @@ impl Thread {
     pub fn reset(&self) {
         self.id.borrow_mut().take();
         self.items.borrow_mut().clear();
+        self.textures.borrow_mut().clear();
     }
 
     fn bubble(self: &Rc<Self>, b: &BubbleLook) -> gtk::Box {
@@ -286,6 +343,12 @@ impl Thread {
             l.add_css_class("secondary");
             column.append(&l);
         }
+        let alone = b.text.is_empty() && b.attachment.is_none();
+        for p in &b.pictures {
+            let button = self.picture(p, side, alone && b.last_in_run, b.unsent.is_some());
+            button.set_tooltip_text(Some(&picture_tooltip(alone, &b.time)));
+            column.append(&button);
+        }
         let inner = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(4)
@@ -300,14 +363,34 @@ impl Thread {
             inner.add_css_class("unsent");
         }
         if let Some(kind) = &b.attachment {
-            let row = gtk::Box::builder().spacing(6).build();
+            // What the phone had and couldn't show here: its kind, and where to see it. Words
+            // with a plain glyph, as a fact in the text, so nothing about it looks pressable
+            let info = gtk::Box::builder()
+                .orientation(gtk::Orientation::Vertical)
+                .spacing(2)
+                .build();
+            info.add_css_class("attachment");
+            let kind_row = gtk::Box::builder().spacing(6).build();
             let icon = gtk::Image::from_icon_name(attachment_icon(kind));
+            icon.set_pixel_size(16);
+            icon.set_valign(gtk::Align::Center);
+            icon.add_css_class("attachment-icon");
             icon.set_accessible_role(gtk::AccessibleRole::Presentation);
-            row.append(&icon);
-            let l = gtk::Label::new(Some(kind));
-            l.add_css_class("attachment");
-            row.append(&l);
-            inner.append(&row);
+            kind_row.append(&icon);
+            let l = gtk::Label::builder().label(kind).xalign(0.0).build();
+            kind_row.append(&l);
+            info.append(&kind_row);
+            if let Some(hint) = &b.attachment_hint {
+                let h = gtk::Label::builder()
+                    .label(hint)
+                    .xalign(0.0)
+                    .wrap(true)
+                    .build();
+                h.add_css_class("caption");
+                h.add_css_class("attachment-hint");
+                info.append(&h);
+            }
+            inner.append(&info);
         }
         if !b.text.is_empty() {
             let l = gtk::Label::builder()
@@ -329,8 +412,14 @@ impl Thread {
             b.sender.clone().unwrap_or_default()
         };
         let mut spoken = format!("{who}, {}", b.time);
+        for p in &b.pictures {
+            spoken.push_str(&format!(", {}", p.label));
+        }
         if let Some(a) = &b.attachment {
             spoken.push_str(&format!(", {a}"));
+            if let Some(h) = &b.attachment_hint {
+                spoken.push_str(&format!(", {h}"));
+            }
         }
         if !b.text.is_empty() {
             spoken.push_str(&format!(", {}", b.text));
@@ -341,11 +430,107 @@ impl Thread {
         column.update_property(&[gtk::accessible::Property::Label(
             spoken.trim_start_matches(", "),
         )]);
-        column.append(&inner);
+        if inner.first_child().is_some() {
+            column.append(&inner);
+        }
         if let Some(s) = &b.status {
             column.append(&self.status(s));
         }
         column
+    }
+
+    /// A picture in a bubble: its shape kept, about 240 wide, rounded; a click opens it whole.
+    /// With no preview (the phone couldn't make one), a quiet placeholder of the same shape.
+    fn picture(
+        self: &Rc<Self>,
+        p: &PictureLook,
+        side: gtk::Align,
+        tail: bool,
+        unsent: bool,
+    ) -> gtk::Button {
+        let (w, h) = bubble_size(p.width, p.height);
+        let texture = self.texture(p);
+        let content: gtk::Widget = match &texture {
+            Some(t) => {
+                let pic = gtk::Picture::builder()
+                    .paintable(t)
+                    .content_fit(gtk::ContentFit::Cover)
+                    .can_shrink(true)
+                    .width_request(w)
+                    .height_request(h)
+                    .build();
+                pic.set_accessible_role(gtk::AccessibleRole::Presentation);
+                pic.upcast()
+            }
+            None => {
+                let icon = gtk::Image::from_icon_name("image-x-generic-symbolic");
+                icon.set_pixel_size(32);
+                icon.set_accessible_role(gtk::AccessibleRole::Presentation);
+                let words = gtk::Label::new(Some("Open to see it"));
+                words.add_css_class("caption");
+                // Words keep 4.5:1; only the glyph is fainter
+                words.add_css_class("secondary");
+                let b = gtk::Box::builder()
+                    .orientation(gtk::Orientation::Vertical)
+                    .spacing(6)
+                    .halign(gtk::Align::Center)
+                    .valign(gtk::Align::Center)
+                    .build();
+                b.append(&icon);
+                b.append(&words);
+                let frame = gtk::Box::builder()
+                    .width_request(w)
+                    .height_request(h)
+                    .build();
+                b.set_hexpand(true);
+                frame.append(&b);
+                frame.add_css_class("picture-placeholder");
+                frame.upcast()
+            }
+        };
+        // The drawing's own size never widens the bubble: it's held to the box worked out above
+        let across = adw::Clamp::builder()
+            .maximum_size(w)
+            .tightening_threshold(w)
+            .child(&content)
+            .build();
+        let down = adw::Clamp::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .maximum_size(h)
+            .tightening_threshold(h)
+            .child(&across)
+            .build();
+        let button = gtk::Button::builder()
+            .child(&down)
+            .halign(side)
+            .overflow(gtk::Overflow::Hidden)
+            .build();
+        button.add_css_class("picture-bubble");
+        if tail {
+            button.add_css_class(if side == gtk::Align::End {
+                "tail-end"
+            } else {
+                "tail-start"
+            });
+        }
+        if unsent {
+            button.add_css_class("unsent");
+        }
+        button.update_property(&[
+            gtk::accessible::Property::Label(&p.label),
+            gtk::accessible::Property::Description("Opens it full size"),
+        ]);
+        let weak = Rc::downgrade(self);
+        let look = p.clone();
+        button.connect_clicked(move |_| {
+            if let Some(t) = weak.upgrade() {
+                let drawn = t.texture(&look);
+                if let Some(f) = t.on_picture.borrow().as_ref() {
+                    f(&look, drawn)
+                }
+            }
+        });
+        button
     }
 
     fn status(self: &Rc<Self>, s: &StatusLook) -> gtk::Box {

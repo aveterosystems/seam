@@ -198,6 +198,7 @@ impl Session {
                 self.features.messages.expired(&id);
                 self.core.drop_expired();
             }
+            Due::PictureOverdue(id, ask) => self.features.messages.picture_overdue(&id, ask),
         }
     }
 

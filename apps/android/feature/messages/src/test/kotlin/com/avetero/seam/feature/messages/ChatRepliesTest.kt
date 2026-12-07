@@ -88,4 +88,12 @@ class ChatRepliesTest {
         assertEquals("the retry replaces the failed one", 2, t.messagesCount)
         assertEquals(SendStatus.SEND_STATUS_SENT, t.messagesList.last().status)
     }
+
+    @Test fun aReplyWithAPictureIsFailedAndNothingGoes() {
+        live = jo
+        replies.send(id, "c-1", "Look", picture = true)
+        settle()
+        assertEquals(emptyList<String>(), replied)
+        assertEquals(SendStatus.SEND_STATUS_FAILED, log.thread(id, 0)!!.messagesList.last().status)
+    }
 }

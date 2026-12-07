@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 use seam_computer::computer::Health;
 use seam_computer::features::messages::{Bubble, Local, NotSent, Summary, View};
-use seam_core::proto::v1::{MessageSource, MessageThread, ReplyKind, SendStatus, TextMessage};
+use seam_core::proto::v1::{
+    MessagePicture, MessageSource, MessageThread, ReplyKind, SendStatus, TextMessage,
+};
 use seam_looks::TimeWords;
 
 use super::*;
@@ -109,7 +111,7 @@ fn before_the_first_sync_it_says_its_getting_them() {
     assert_eq!(m.messages_screen(), Screen::Getting);
     assert_eq!(
         m.messages_empty(NOW).unwrap().title,
-        "Getting Your Conversations…"
+        "Getting Your Conversations"
     );
     // Synced with nothing: no conversations, not "getting"
     let m = model(View {
@@ -169,6 +171,46 @@ fn previews_say_who_wrote_and_name_attachments() {
     assert_eq!(preview(&photo), "Photo");
     photo.outgoing = true;
     assert_eq!(preview(&photo), "You: Photo");
+}
+
+#[test]
+fn a_picture_seam_shows_is_previewed_as_a_picture() {
+    let mut m = text("1", 0, false, "");
+    m.pictures = vec![MessagePicture::default()];
+    assert_eq!(preview(&m), "Picture");
+    // The phone's own word for computers older than pictures gives way to Seam's
+    m.attachment = "Photo".into();
+    assert_eq!(preview(&m), "Picture");
+    m.text = "Look".into();
+    assert_eq!(preview(&m), "Look");
+}
+
+#[test]
+fn a_picture_too_big_says_to_send_it_from_the_phone_by_name() {
+    let mut mine = text("1", NOW, true, "");
+    mine.client_id = "c".into();
+    let m = model(View {
+        source: Some(source(true, true)),
+        threads: vec![summary(sms("1", "Ana", "1"), None)],
+        open: Some("sms:1".into()),
+        bubbles: vec![Bubble {
+            message: mine,
+            local: Some(Local::NotSent(NotSent::TooBig)),
+        }],
+        ..Default::default()
+    });
+    let status = m
+        .message_items(NOW, &Utc)
+        .into_iter()
+        .find_map(|i| match i {
+            Item::Bubble(b) => b.status,
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(
+        status.words,
+        "Not sent: too big for a text. Try a smaller picture"
+    );
 }
 
 #[test]
@@ -360,7 +402,7 @@ fn group_bubbles_name_the_sender_once_per_run() {
 
 #[test]
 fn texts_written_here_say_what_happens_to_them() {
-    assert_eq!(local_status(Local::Sending, "c").words, "Sending…");
+    assert_eq!(local_status(Local::Sending, "c").words, "Sending");
     let waiting = local_status(Local::Waiting, "c");
     assert_eq!(waiting.words, "Will send when your phone is back");
     assert_eq!(waiting.retry, None);
@@ -486,6 +528,22 @@ fn the_to_field_takes_one_number() {
         parse_recipient("+44 7700 900111, 72345").unwrap_err(),
         "One number at a time. Group texts go from your phone."
     );
+}
+
+#[test]
+fn a_picture_too_big_or_where_none_can_go_says_so_and_cant_be_tried_again() {
+    let big = local_status(Local::NotSent(NotSent::TooBig), "c");
+    assert_eq!(
+        big.words, "Not sent: too big for a text. Try a smaller picture",
+        "what to do, not what went wrong"
+    );
+    let none = local_status(Local::NotSent(NotSent::NoPictures), "c");
+    assert_eq!(none.words, "Not sent: pictures can't be sent here");
+    for l in [big, none] {
+        assert_eq!(l.kind, StatusKind::NotSent);
+        assert_eq!(l.retry, None, "it would fail the same way");
+        assert_eq!(l.delete.as_deref(), Some("c"));
+    }
 }
 
 #[test]
@@ -622,5 +680,16 @@ fn a_chat_says_where_its_earlier_messages_are() {
     assert_eq!(
         m.message_items(NOW, &Utc)[0],
         Item::Note("Earlier messages are in Chat on Pixel 9".into())
+    );
+}
+
+#[test]
+fn a_picture_that_didnt_come_says_what_to_do_without_guessing_why() {
+    let m = model(View::default());
+    let (title, detail) = m.picture_failed_words(NOW);
+    assert_eq!(title, "Couldn't Get This Picture");
+    assert_eq!(
+        detail,
+        "Pixel 9 didn't send it. Try again, or open it on Pixel 9."
     );
 }

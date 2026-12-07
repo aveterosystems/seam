@@ -258,18 +258,22 @@ struct InfoButton: View {
 /// the Settings bulk bar. The theme's own colours (dark in dark mode, never inverted) and one lift,
 /// so they always match. A new floating bar uses this rather than drawing its own.
 struct FloatingSurface: ViewModifier {
+    /// A capsule, or rounded by this much where it holds more than a line.
+    var corner: CGFloat?
+
     func body(content: Content) -> some View {
+        let shape = corner.map { AnyShape(RoundedRectangle(cornerRadius: $0, style: .continuous)) } ?? AnyShape(Capsule())
         content
             .foregroundStyle(SeamStyle.Pop.fg)
-            .background(.regularMaterial, in: Capsule())
-            .background(SeamStyle.Win.side, in: Capsule())
-            .overlay(Capsule().strokeBorder(SeamStyle.Win.line, lineWidth: 0.5))
+            .background(.regularMaterial, in: shape)
+            .background(SeamStyle.Win.side, in: shape)
+            .overlay(shape.stroke(SeamStyle.Win.line, lineWidth: 0.5))
             .shadow(color: .black.opacity(0.2), radius: 15, y: 8)
     }
 }
 
 extension View {
-    func floatingSurface() -> some View { modifier(FloatingSurface()) }
+    func floatingSurface(corner: CGFloat? = nil) -> some View { modifier(FloatingSurface(corner: corner)) }
 }
 
 /// Catalogue 8: when the result happens somewhere else, a small pill rises above the footer.

@@ -14,5 +14,7 @@ class SendReportsTest {
             val i = SendReports.intent("com.avetero.seam.full", action, "c1f0e2", part)
             assertTrue("$action part $part", filter.match(i.action, i.type, i.scheme, i.data, i.categories, "test") >= 0)
         }
+        val mms = SendReports.mmsIntent("com.avetero.seam.full", "c1f0e2")
+        assertTrue("MMS sent", filter.match(mms.action, mms.type, mms.scheme, mms.data, mms.categories, "test") >= 0)
     }
 }

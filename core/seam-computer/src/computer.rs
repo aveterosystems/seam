@@ -237,6 +237,12 @@ impl Computer {
     pub fn icons(&self) -> std::collections::HashMap<String, Vec<u8>> {
         crate::lock(&self.shared.icons).clone()
     }
+
+    /// A whole picture from Messages, by its id (a text written here: its client id), while it's
+    /// in memory; `View::pictures` says which are.
+    pub fn picture(&self, id: &str) -> Option<crate::features::messages::FullPicture> {
+        crate::lock(&self.shared.pictures).get(id).cloned()
+    }
 }
 
 impl Drop for Computer {

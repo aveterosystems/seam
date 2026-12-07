@@ -56,6 +56,17 @@ message TextMessage {
   SendStatus status = 6; // outgoing only
   string client_id = 7; // the computer's MessageSend.client_id it came from, when it did
   string attachment = 8; // "Photo", "Video", "Audio" or "File" when it has one; not sent
+  repeated MessagePicture pictures = 9; // the pictures it carries; `attachment` stays for the rest
+}
+
+// A picture in a text, as a sync carries it: a small preview, the whole one on request.
+message MessagePicture {
+  string id = 1; // the phone's part id, stable; what a PictureRequest asks for
+  string mime = 2; // of the whole picture
+  uint32 width = 3;
+  uint32 height = 4;
+  uint64 size = 5; // bytes, of the whole picture as the phone would send it
+  bytes preview = 6; // JPEG, longest side ≤ 320 px, ≤ 16 KB; empty when there's none
 }
 
 enum SendStatus {
@@ -72,6 +83,36 @@ message MessageSend {
   string text = 2;
   string client_id = 3; // lets the computer match the sent message when it syncs back
   repeated string addresses = 4; // a new conversation's numbers
+  PictureMeta picture = 5; // a picture goes with it: its PicturePieces (ref = client_id) went first
+}
+
+// The picture a MessageSend carries, so the phone can check every piece arrived whole.
+message PictureMeta {
+  string mime = 1;
+  uint32 width = 2;
+  uint32 height = 3;
+  uint64 size = 4;
+  bytes sha256 = 5; // of the whole picture
+  uint32 count = 6; // how many pieces
+}
+
+// Computer → phone: one picture whole, answered with its PicturePieces.
+message PictureRequest {
+  string thread_id = 1;
+  string message_id = 2;
+  string picture_id = 3;
+}
+
+// Either way: one piece of a picture, each under the 256 KB padding bucket. Phone → computer it
+// answers a PictureRequest (ref = picture_id), and `count` = 0 says the phone can't send it;
+// computer → phone it goes before the MessageSend it belongs to (ref = client_id).
+message PicturePiece {
+  string ref = 1;
+  uint32 index = 2;
+  uint32 count = 3;
+  bytes data = 4;
+  string mime = 5;
+  bytes sha256 = 6; // of the whole picture, on every piece
 }
 
 // Computer → phone: send everything again (no thread_id), or a thread's older messages.

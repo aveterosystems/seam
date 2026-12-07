@@ -34,6 +34,7 @@ internal object ChatReader {
             key = sbn.key,
             canReply = repliable(n.shortcutId, canReply),
             messages = messages,
+            bigPicture = bigPicture(extras),
         )
     }
 
@@ -90,9 +91,22 @@ internal object ChatReader {
         val from = senderOf(person != null || sender != null, person?.let(::identity), name, me.id, me.name, title)
         val type = b.getString("type").orEmpty()
         @Suppress("DEPRECATION")
-        val attachment = if (b.getParcelable<android.net.Uri>("uri") != null) Threads.attachment(type).orEmpty() else ""
-        return ChatMessage(from = from.take(MAX_TITLE), text = text.take(MAX_TEXT), at = at, attachment = attachment)
+        val uri = b.getParcelable<android.net.Uri>("uri")
+        val attachment = if (uri != null) Threads.attachment(type).orEmpty() else ""
+        return ChatMessage(
+            from = from.take(MAX_TITLE), text = text.take(MAX_TEXT), at = at, attachment = attachment,
+            pictureUri = uri.takeIf { type.startsWith("image/") }, pictureMime = type,
+        )
     }
+
+    /**
+     * The picture a notification shows big: WhatsApp puts a downloaded photo here, and a listener
+     * may read it with no URI grant. Android 12's picture icon is the same picture as an Icon.
+     */
+    @Suppress("DEPRECATION")
+    private fun bigPicture(extras: Bundle): Any? =
+        extras.getParcelable<android.graphics.Bitmap>(Notification.EXTRA_PICTURE)
+            ?: extras.getParcelable<android.graphics.drawable.Icon>(Notification.EXTRA_PICTURE_ICON)
 
     private const val MAX_TITLE = 200
     /** Bytes: with "app:", a package name (255 at most) and ":", well within the core's 1,000. */

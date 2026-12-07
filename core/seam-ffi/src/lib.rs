@@ -20,6 +20,7 @@ mod looks;
 mod messages;
 #[cfg(feature = "computer")]
 mod notifications;
+mod pictures;
 #[cfg(feature = "computer")]
 mod status;
 mod tor;
@@ -32,6 +33,7 @@ pub use looks::*;
 pub use messages::*;
 #[cfg(feature = "computer")]
 pub use notifications::*;
+pub use pictures::*;
 #[cfg(feature = "computer")]
 pub use status::*;
 pub use tor::*;

@@ -100,3 +100,21 @@ private struct SettingsCommand: View {
         .keyboardShortcut(",")
     }
 }
+
+extension NSApplication {
+    /// Comes to the front as a window opens, except in a quiet demo (`SEAM_DEMO_QUIET`), which is
+    /// captured while someone works in another app and must never take their keyboard.
+    func activateUnlessQuiet() {
+        if !quietDemo { activate() }
+    }
+
+    /// A debug demo captured in the background: it never activates, nor even gets a Dock icon (which
+    /// can bring a just-launched app forward).
+    var quietDemo: Bool {
+        #if DEBUG
+        ProcessInfo.processInfo.environment["SEAM_DEMO_QUIET"] != nil
+        #else
+        false
+        #endif
+    }
+}

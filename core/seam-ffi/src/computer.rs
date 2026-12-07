@@ -241,6 +241,26 @@ pub enum FeatureCommand {
     DiscardText {
         client_id: String,
     },
+    /// A picture, with or without words, into a thread or (with no thread) to one new number.
+    /// `picture`: already prepared by the app, a JPEG at most `PictureLimits.send_side` on its
+    /// longest side; over `max_send_bytes` it's NotSentTooBig. Anything that isn't what `mime`
+    /// says (JPEG, PNG or GIF) sends nothing.
+    SendPicture {
+        thread_id: Option<String>,
+        addresses: Vec<String>,
+        text: String,
+        picture: Vec<u8>,
+        mime: String,
+        width: u32,
+        height: u32,
+    },
+    /// The window shows this picture whole: from memory, or asked of the phone once. Watch
+    /// `MessagesView.pictures[picture_id]`.
+    OpenPicture {
+        thread_id: String,
+        message_id: String,
+        picture_id: String,
+    },
     /// The open conversation's older messages.
     LoadOlderMessages,
     /// Every conversation again, from the phone.
@@ -332,6 +352,16 @@ impl Computer {
     pub fn icons(&self) -> HashMap<String, Vec<u8>> {
         self.inner.icons()
     }
+    /// A whole picture from Messages while it's in memory (`MessagesView.pictures` says Ready),
+    /// by picture id; a picture written here, by its client id.
+    pub fn picture(&self, id: String) -> Option<crate::messages::FullPicture> {
+        self.inner
+            .picture(&id)
+            .map(|p| crate::messages::FullPicture {
+                mime: p.mime,
+                data: p.data.to_vec(),
+            })
+    }
 }
 
 fn feature_command(c: FeatureCommand) -> Option<seam_computer::features::Command> {
@@ -369,6 +399,34 @@ fn feature_command(c: FeatureCommand) -> Option<seam_computer::features::Command
         FeatureCommand::DiscardText { client_id } => {
             C::Messages(messages::Command::Discard(client_id))
         }
+        FeatureCommand::SendPicture {
+            thread_id,
+            addresses,
+            text,
+            picture,
+            mime,
+            width,
+            height,
+        } => C::Messages(messages::Command::SendPicture {
+            thread_id,
+            addresses,
+            text,
+            picture: messages::OutgoingPicture {
+                data: picture,
+                mime,
+                width,
+                height,
+            },
+        }),
+        FeatureCommand::OpenPicture {
+            thread_id,
+            message_id,
+            picture_id,
+        } => C::Messages(messages::Command::OpenPicture {
+            thread_id,
+            message_id,
+            picture_id,
+        }),
         FeatureCommand::LoadOlderMessages => C::Messages(messages::Command::LoadOlder),
         FeatureCommand::RefreshMessages => C::Messages(messages::Command::Refresh),
     })
