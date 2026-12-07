@@ -120,6 +120,11 @@ class PictureCache(private val maxBytes: Int = 32 * 1024 * 1024) {
         map.clear()
         bytes = 0
     }
+
+    /** An app switched off in Messages: its chats' pictures go at once. */
+    fun drop(app: String) {
+        map.values.removeAll { k -> (k.app == app).also { if (it) bytes -= k.data.size } }
+    }
 }
 
 /** All of [input] when it's at most [max] bytes; null past it, so nothing unbounded is read. */

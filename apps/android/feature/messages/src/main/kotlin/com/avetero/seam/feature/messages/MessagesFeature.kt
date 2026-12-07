@@ -4,6 +4,7 @@ package com.avetero.seam.feature.messages
 import android.Manifest
 import android.app.Activity
 import android.app.Application
+import android.app.Notification
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -35,7 +36,10 @@ import com.avetero.seam.protocol.v1.Payload
 import com.avetero.seam.protocol.v1.SendStatus
 import com.avetero.seam.session.Feature
 import com.avetero.seam.session.SessionApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import java.util.Locale
+import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -70,6 +74,8 @@ class MessagesFeature(
      */
     private val prefs = app.getSharedPreferences("messages", Context.MODE_PRIVATE)
     private val limits = messageLimits()
+    private val appSwitches = ChatAppsStore(app)
+    private val askedState = MutableStateFlow(prefs.getBoolean(ASKED, false))
     /** Texts from the computer, by client id, until they're well settled. */
     private val sent = object : LinkedHashMap<String, SentText>() {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, SentText>) = size > MAX_SENT
@@ -79,9 +85,10 @@ class MessagesFeature(
         onMain = { f -> main.post { f() } },
         onWorker = { f -> worker.execute { f() } },
         reply = { key, appName, text, isFor ->
-            notifications.replyTo(key, text) { sbn -> isFor(runCatching { ChatReader.read(sbn, appName, canReply = true) }.getOrNull()) }
+            notifications.replyTo(key, text) { sbn -> takes(sbn) && isFor(runCatching { ChatReader.read(sbn, appName, canReply = true) }.getOrNull()) }
         },
-        changed = { changed(chats.thread(it, readThrough(it), notifications::sharesChats)) },
+        textTo = ::textTo,
+        changed = { changed(chatThread(it)) },
         max = MAX_SENT,
     )
     /** Read marks: an SMS thread's on disk, a chat's (its id can hold a name) in memory only. */
@@ -105,7 +112,7 @@ class MessagesFeature(
             Payload.BodyCase.MESSAGE_SEND -> payload.messageSend.let { worker.execute { send(it) } }
             Payload.BodyCase.MESSAGE_READ -> payload.messageRead.let { worker.execute { read(it) } }
             // Paused: no picture is read or kept, and an ask goes unanswered
-            Payload.BodyCase.PICTURE_REQUEST -> payload.pictureRequest.let { worker.execute { if (!pausedNow()) pictures.request(it, notifications::sharesChats) } }
+            Payload.BodyCase.PICTURE_REQUEST -> payload.pictureRequest.let { worker.execute { if (!pausedNow()) pictures.request(it, ::chatsOn) } }
             Payload.BodyCase.PICTURE_PIECE -> payload.picturePiece.toByteArray().let { worker.execute { if (!pausedNow()) piece(it) } }
             else -> Unit
         }
@@ -135,6 +142,7 @@ class MessagesFeature(
             names.clear()
             signatures = emptyMap()
             prefs.edit().clear().apply()
+            askedState.value = false
         }
     }
 
@@ -159,10 +167,46 @@ class MessagesFeature(
 
     // MARK: Chats
 
+    /** For Messages' settings: the messaging apps seen so far, and which are switched off. */
+    val apps: StateFlow<ChatApps> = appSwitches.state
+
+    /** The computer has asked for conversations: Messages is set up. */
+    val asked: StateFlow<Boolean> = askedState
+
+    /** The default texting app, which carries RCS; null if there's none. */
+    fun defaultSmsApp(): String? = Telephony.Sms.getDefaultSmsPackage(app)
+
+    /**
+     * Switches one app's chats on or off in Messages. Off, what was kept of its chats and pictures
+     * goes at once, and the computer drops its conversations. Main thread.
+     */
+    fun setApp(id: String, on: Boolean) {
+        appSwitches.update { it.switched(id, on) }
+        if (!on) worker.execute {
+            val gone = chats.drop(id)
+            pictures.cache.drop(id)
+            if (gone.isNotEmpty() && prefs.getBoolean(ASKED, false)) push(MessageSync.newBuilder().addAllRemovedThreads(gone).build())
+        }
+    }
+
+    /** Messages' own rules for a conversation's notification; Computer notifications' settings play no part. */
+    private fun takes(sbn: StatusBarNotification) = ChatApps.takes(
+        sbn.packageName, app.packageName, secret = sbn.notification.visibility == Notification.VISIBILITY_SECRET,
+        asked = prefs.getBoolean(ASKED, false), paused = session.pausedNow(), apps = appSwitches.state.value,
+    )
+
+    private fun chatsOn(appId: String) = appSwitches.state.value.on(appId)
+
+    private fun chatThread(id: String) = chats.thread(id, readThrough(id), ::chatsOn, source().canSendSms)
+
     override fun posted(sbn: StatusBarNotification, appName: String, canReply: Boolean) {
+        // Listed in Messages' settings even before it's set up; never Seam's own, nor while paused
+        if (sbn.packageName != app.packageName && !session.pausedNow()) appSwitches.update { it.seen(sbn.packageName, appName) }
         // Paused means nothing is captured, not even kept here to send later
-        if (session.pausedNow()) return
-        val event = runCatching { ChatReader.read(sbn, appName, canReply) }.getOrNull() ?: return
+        if (!takes(sbn)) return
+        val read = runCatching { ChatReader.read(sbn, appName, canReply) }.getOrNull() ?: return
+        // Only the default texting app's number takes a text: another app's chat is never answered by SMS
+        val event = if (read.appId == defaultSmsApp()) read else read.copy(number = "")
         worker.execute {
             // Paused since it was posted: nothing is read or kept
             if (pausedNow()) return@execute
@@ -177,12 +221,12 @@ class MessagesFeature(
                 smsApp && store.partiesOf(m.text, m.at, m.outgoing).any { Threads.sameParty(it, if (m.outgoing) event.title else m.from, canName, ::name, ::e164) }
             }
             // Its own, and any that can no longer reply through this notification
-            changed(ids.mapNotNull { chats.thread(it, readThrough(it), notifications::sharesChats) })
+            changed(ids.mapNotNull(::chatThread))
         }
     }
 
     override fun removed(key: String) {
-        worker.execute { chats.removed(key)?.let { changed(chats.thread(it, readThrough(it), notifications::sharesChats)) } }
+        worker.execute { chats.removed(key)?.let { changed(chatThread(it)) } }
     }
 
     // MARK: Requests
@@ -200,8 +244,8 @@ class MessagesFeature(
                 }
             }
         } else {
-            // An app turned Off or Sender only since gives nothing more, even what was kept
-            chats.thread(r.threadId, readThrough(r.threadId), notifications::sharesChats)
+            // An app switched off in Messages since gives nothing more
+            chatThread(r.threadId)
         }
         push(MessageSync.newBuilder().apply { thread?.let { addThreads(it) } }.setAnswers(r).build())
     }
@@ -209,6 +253,7 @@ class MessagesFeature(
     /** Everything, for a computer that asked: the newest SMS conversations and the chats, newest first. */
     private fun full() {
         prefs.edit().putBoolean(ASKED, true).apply()
+        askedState.value = true
         val source = source()
         prefs.edit().putInt(SHARED, Threads.shareBits(source)).apply()
         names.clear()
@@ -220,7 +265,7 @@ class MessagesFeature(
         // those resend shows, never one place may still move (it would show in both)
         val unplaced = Threads.unplaced(sent.values, System.currentTimeMillis(), source.sms)
             .map { (id, texts) -> smsThread(StoredThread(id, texts.map { it.address }.distinct(), emptyList(), false)) }
-        push(Threads.full(stored.map(::smsThread) + unplaced, chats.threads(::readThrough, notifications::sharesChats), more, source))
+        push(Threads.full(stored.map(::smsThread) + unplaced, chats.threads(::readThrough, ::chatsOn, source.canSendSms), more, source))
     }
 
     /** The SMS store changed: what's new goes to the computer as a change. */
@@ -327,6 +372,20 @@ class MessagesFeature(
         val tm = app.getSystemService(TelephonyManager::class.java)
         val country = listOfNotNull(tm?.simCountryIso, tm?.networkCountryIso).firstOrNull { it.isNotBlank() } ?: return null
         return runCatching { PhoneNumberUtils.formatNumberToE164(number, country.uppercase(Locale.ROOT)) }.getOrNull()
+    }
+
+    /**
+     * A reply to the default SMS app's chat whose notification is gone: sent as a text to the number
+     * the notification named. Only while that app is still the default and this build may send texts.
+     * It goes into the phone's own SMS store, so the computer sees it there too.
+     */
+    private fun textTo(threadId: String, number: String, text: String): Boolean {
+        val appId = Threads.chatApp(threadId) ?: return false
+        if (!source().canSendSms || appId != defaultSmsApp() || !chatsOn(appId)) return false
+        // A new text to that number: the same thread, placement and Not sent rules as one from the computer
+        val clientId = "reply:${UUID.randomUUID()}"
+        send(MessageSend.newBuilder().setClientId(clientId).setText(text).addAddresses(number).build())
+        return sent[clientId].let { it != null && it.status != SendStatus.SEND_STATUS_FAILED }
     }
 
     /** The exception's kind only: never a number or a word of the text. */

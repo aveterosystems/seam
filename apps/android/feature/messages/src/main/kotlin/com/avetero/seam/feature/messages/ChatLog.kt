@@ -26,7 +26,7 @@ data class ChatMessage(
     val id get() = "n:$at:${Integer.toHexString((from + "\u0000" + text).hashCode())}"
 }
 
-/** A chat app's notification, read down to its conversation (by an app that's On in Seam's settings). */
+/** A chat app's notification, read down to its conversation (from an app switched on in Messages' settings). */
 data class ChatEvent(
     val appId: String,
     val appName: String,
@@ -40,6 +40,11 @@ data class ChatEvent(
     val messages: List<ChatMessage>,
     /** The notification's own big picture (a Bitmap or an Icon), for its newest incoming message. */
     val bigPicture: Any? = null,
+    /**
+     * The other person's phone number, as the notification names them (one-to-one only): set only
+     * for the default SMS app's chats, so a reply can go as a text once the notification is gone.
+     */
+    val number: String = "",
 ) {
     /** The conversation's id on the computer: one app's, one conversation's. */
     val threadId get() = "app:$appId:$conversation"
@@ -149,8 +154,18 @@ class ChatLog(private val maxThreads: Int = 50, private val maxMessages: Int = 2
 
     fun has(threadId: String) = threadId in chats
 
-    /** Null for an app that [shares] no longer allows (turned Off or Sender only since): what was kept stays here. */
-    fun thread(id: String, readThrough: Long, shares: (String) -> Boolean = { true }): MessageThread? {
+    /** The number a reply may go to as a text, once its notification is gone (the default SMS app's one-to-one chats). */
+    fun textTarget(threadId: String): String? = chats[threadId]?.meta?.number?.takeIf { it.isNotEmpty() }
+
+    /** An app switched off in Messages: its chats go, and their ids are returned for the computer to drop. */
+    fun drop(appId: String): List<String> =
+        chats.filterValues { it.meta.appId == appId }.keys.toList().onEach { chats.remove(it) }
+
+    /**
+     * Null for an app [shares] no longer allows. [canText]: replies can go as texts from this phone,
+     * so a chat with a known number stays answerable after its notification goes.
+     */
+    fun thread(id: String, readThrough: Long, shares: (String) -> Boolean = { true }, canText: Boolean = false): MessageThread? {
         val c = chats[id] ?: return null
         val m = c.meta
         if (!shares(m.appId)) return null
@@ -163,12 +178,16 @@ class ChatLog(private val maxThreads: Int = 50, private val maxMessages: Int = 2
             .setAppId(m.appId)
             .setAppName(m.appName)
             .setGroup(m.group)
-            .setReply(if (m.canReply) ReplyKind.REPLY_KIND_NOTIFICATION else ReplyKind.REPLY_KIND_UNSPECIFIED)
+            .setReply(when {
+                m.canReply -> ReplyKind.REPLY_KIND_NOTIFICATION
+                canText && m.number.isNotEmpty() -> ReplyKind.REPLY_KIND_SMS
+                else -> ReplyKind.REPLY_KIND_UNSPECIFIED
+            })
             .build()
     }
 
-    fun threads(readThrough: (String) -> Long, shares: (String) -> Boolean = { true }): List<MessageThread> =
-        chats.keys.mapNotNull { thread(it, readThrough(it), shares) }
+    fun threads(readThrough: (String) -> Long, shares: (String) -> Boolean = { true }, canText: Boolean = false): List<MessageThread> =
+        chats.keys.mapNotNull { thread(it, readThrough(it), shares, canText) }
 
     fun clear() = chats.clear()
 

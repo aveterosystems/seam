@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+package com.avetero.seam.feature.messages
+
+import android.content.Context
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** A messaging app Messages has seen a conversation from. */
+data class ChatApp(val id: String, val name: String)
+
+/**
+ * Messages' own switch per messaging app: every app is on until the user switches it off here.
+ * Computer notifications' per-app modes play no part (they're for banners).
+ */
+data class ChatApps(val seen: List<ChatApp> = emptyList(), val off: Set<String> = emptySet()) {
+    fun on(app: String) = app !in off
+
+    fun seen(id: String, name: String): ChatApps {
+        if (seen.any { it.id == id && it.name == name }) return this
+        return copy(seen = (seen.filter { it.id != id } + ChatApp(id, name)).sortedBy { it.name.lowercase() })
+    }
+
+    fun switched(id: String, on: Boolean) = copy(off = if (on) off - id else off + id)
+
+    fun toJson(): String = JSONObject()
+        .put("seen", JSONArray(seen.map { JSONObject().put("id", it.id).put("name", it.name) }))
+        .put("off", JSONArray(off.toList()))
+        .toString()
+
+    companion object {
+        fun fromJson(s: String): ChatApps = runCatching {
+            val o = JSONObject(s)
+            val seen = o.getJSONArray("seen")
+            val off = o.getJSONArray("off")
+            ChatApps(
+                (0 until seen.length()).map { seen.getJSONObject(it).let { a -> ChatApp(a.getString("id"), a.getString("name")) } },
+                (0 until off.length()).map { off.getString(it) }.toSet(),
+            )
+        }.getOrDefault(ChatApps())
+
+        /**
+         * Messages takes this conversation now: not Seam's own, not one the app marks secret (its
+         * words never become a chat), only once the computer has asked for conversations, never
+         * while Seam is paused, and only from an app switched on in Messages' settings.
+         */
+        fun takes(app: String, own: String, secret: Boolean, asked: Boolean, paused: Boolean, apps: ChatApps) =
+            app != own && !secret && asked && !paused && apps.on(app)
+    }
+}
+
+/** Saved apart from Messages' other prefs: forgetting the computer keeps the user's switches, as Computer notifications' are kept. */
+internal class ChatAppsStore(context: Context) {
+    private val prefs = context.getSharedPreferences("message-apps", Context.MODE_PRIVATE)
+    private val _state = MutableStateFlow(prefs.getString(KEY, null)?.let(ChatApps::fromJson) ?: ChatApps())
+    val state: StateFlow<ChatApps> = _state
+
+    @Synchronized
+    fun update(f: (ChatApps) -> ChatApps) {
+        val new = f(_state.value)
+        if (new == _state.value) return
+        prefs.edit().putString(KEY, new.toJson()).apply()
+        _state.value = new
+    }
+
+    private companion object {
+        const val KEY = "apps"
+    }
+}

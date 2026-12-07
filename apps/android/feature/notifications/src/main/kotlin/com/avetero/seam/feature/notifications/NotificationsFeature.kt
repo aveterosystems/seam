@@ -58,8 +58,9 @@ class NotificationsFeature(context: Context, private val session: SessionApi) : 
     private val iconsWanted = HashSet<String>()
 
     /**
-     * Messages' chat log: told of each notification from an app that's On (never Sender only or Off:
-     * the phone filters before anything leaves it), and of each that goes. Main thread.
+     * Messages: told of every conversation's notification (MessagingStyle), whatever this feature's
+     * own switch, per-app modes and Quiet while unlocked say (those are for banners; Messages has its
+     * own rules), and of each notification that goes. Main thread.
      */
     @Volatile var chats: ChatSink? = null
 
@@ -101,11 +102,7 @@ class NotificationsFeature(context: Context, private val session: SessionApi) : 
 
     internal fun posted(sbn: StatusBarNotification, rankingMap: RankingMap) {
         val n = sbn.notification
-        // A notification the app marks secret shows only its sender when mirrored: its words never become a chat.
-        // Quiet while unlocked holds chats back as it does banners
-        if (store.state.value.takesChat(sbn.packageName, System.currentTimeMillis(), secret = n.visibility == Notification.VISIBILITY_SECRET, phoneInUse = ::phoneInUse)) {
-            chats?.posted(sbn, label(sbn.packageName), replyAction(n) != null)
-        }
+        if (isConversation(n)) chats?.posted(sbn, label(sbn.packageName), replyAction(n) != null)
         val extras = n.extras
         val ranking = Ranking()
         val posted = Posted(
@@ -230,19 +227,13 @@ class NotificationsFeature(context: Context, private val session: SessionApi) : 
         }
     }
 
-    /** Whether Messages may share this app's chats now: it's On, and notifications aren't off or paused. */
-    fun sharesChats(app: String): Boolean = store.state.value.sharesChats(app, System.currentTimeMillis())
-
     /**
-     * Messages' reply through a chat's notification: only while it's up, from an app still On, only
-     * while it's still the conversation replied to ([isFor]: an app can reuse one notification for
-     * another), and only through its own reply action. False when it couldn't go. Main thread.
+     * Messages' reply through a chat's notification: only while it's up, only while Messages still
+     * takes it as the conversation replied to ([isFor]: Messages' own rules, and an app can reuse
+     * one notification for another), and only through its own reply action. False when it couldn't go. Main thread.
      */
     fun replyTo(key: String, text: String, isFor: (StatusBarNotification) -> Boolean): Boolean {
         val sbn = runCatching { MirrorService.active?.getActiveNotifications(arrayOf(key)) }.getOrNull()?.firstOrNull() ?: return false
-        // A secret notification is never a chat: one that replaced the conversation's takes no reply
-        val secret = sbn.notification.visibility == Notification.VISIBILITY_SECRET
-        if (!store.state.value.sharesChats(sbn.packageName, System.currentTimeMillis(), secret)) return false
         if (!isFor(sbn)) return false
         val action = replyAction(sbn.notification) ?: return false
         return reply(action, text)
@@ -276,6 +267,10 @@ class NotificationsFeature(context: Context, private val session: SessionApi) : 
         private const val ICON_PX = 64
         /** Icons per settings message: keeps each message well under the size limit. */
         private const val MAX_ICONS = 40
+
+        /** A conversation, as a messaging app posts one (MessagingStyle), and not a group's summary. */
+        fun isConversation(n: Notification): Boolean =
+            n.extras.containsKey(Notification.EXTRA_MESSAGES) && n.flags and Notification.FLAG_GROUP_SUMMARY == 0
 
         fun accessGranted(context: Context): Boolean =
             context.getSystemService(NotificationManager::class.java)

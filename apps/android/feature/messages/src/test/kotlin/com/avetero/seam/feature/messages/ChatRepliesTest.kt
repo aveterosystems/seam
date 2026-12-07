@@ -13,11 +13,13 @@ class ChatRepliesTest {
     private var live: ChatEvent? = null
     private val replied = ArrayList<String>()
     private val changed = ArrayList<String>()
+    private val texted = ArrayList<Pair<String, String>>()
     private val replies = ChatReplies(
         log,
         onMain = { main.addLast(it) },
         onWorker = { worker.addLast(it) },
         reply = { _, _, text, isFor -> isFor(live).also { if (it) replied += text } },
+        textTo = { _, number, text -> texted += number to text; true },
         changed = { changed += it },
         now = { 9_000 },
     )
@@ -94,6 +96,26 @@ class ChatRepliesTest {
         replies.send(id, "c-1", "Look", picture = true)
         settle()
         assertEquals(emptyList<String>(), replied)
+        assertEquals(SendStatus.SEND_STATUS_FAILED, log.thread(id, 0)!!.messagesList.last().status)
+    }
+
+    @Test fun anRcsChatWhoseNotificationIsGoneIsAnsweredByTextToItsNumber() {
+        val rcs = ChatEvent("com.google.android.apps.messaging", "Messages", "sam", "Sam", group = false, key = "rcs", canReply = true,
+            messages = listOf(ChatMessage("Sam", "Hi", 1_000)), number = "+447700900123")
+        val sam = log.add(rcs).single()
+        log.removed("rcs")
+        replies.send(sam, "c-1", "On my way")
+        settle()
+        assertEquals("nothing through a notification", emptyList<String>(), replied)
+        assertEquals(listOf("+447700900123" to "On my way"), texted)
+        assertEquals(SendStatus.SEND_STATUS_SENT, log.thread(sam, 0)!!.messagesList.last().status)
+    }
+
+    @Test fun aChatWithNoNumberStillFailsOnceItsNotificationIsGone() {
+        log.removed("shared")
+        replies.send(id, "c-1", "On my way")
+        settle()
+        assertEquals(emptyList<Pair<String, String>>(), texted)
         assertEquals(SendStatus.SEND_STATUS_FAILED, log.thread(id, 0)!!.messagesList.last().status)
     }
 }

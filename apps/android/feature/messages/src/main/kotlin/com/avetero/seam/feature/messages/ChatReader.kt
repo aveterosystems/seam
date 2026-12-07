@@ -35,8 +35,30 @@ internal object ChatReader {
             canReply = repliable(n.shortcutId, canReply),
             messages = messages,
             bigPicture = bigPicture(extras),
+            number = if (group) "" else others(bundles, me).let { p -> numberOf(p.map { it.uri }, p.map { it.key }) },
         )
     }
+
+    /** The people other than the owner who sent the messages, as their Person carries them. */
+    @Suppress("DEPRECATION")
+    private fun others(bundles: Array<Parcelable>, me: Me): List<Person> =
+        bundles.mapNotNull { (it as? Bundle)?.getParcelable<Person>("sender_person") }.filter { identity(it).let { id -> id != null && id != me.id } }
+
+    /**
+     * The one phone number the other person is named by: their `tel:` links, else keys that are
+     * numbers. "" when none, or more than one, is: a reply as a text never guesses.
+     */
+    fun numberOf(uris: List<String?>, keys: List<String?>): String {
+        val tel = uris.filterNotNull().filter { it.startsWith("tel:") }.map { it.removePrefix("tel:") }
+        return numbers(tel.ifEmpty { keys })
+    }
+
+    private fun numbers(ids: List<String?>): String =
+        ids.mapNotNull { it?.let(android.net.Uri::decode)?.trim()?.takeIf { n -> PHONE.matches(n) && n.count(Char::isDigit) >= 3 } }
+            .map { n -> n.filter { it.isDigit() || it == '+' } }.distinct().singleOrNull().orEmpty()
+
+    /** As people write a number: an optional +, then digits, spaces, dots, dashes and brackets. */
+    private val PHONE = Regex("""\+?[0-9 ().\-]+""")
 
     /**
      * The app's own id for the conversation (its shortcut). Without one, the title on this one
