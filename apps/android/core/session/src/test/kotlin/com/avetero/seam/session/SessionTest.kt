@@ -750,6 +750,22 @@ class SessionTest {
         assertTrue(tor.macReceived.any { it.hasClipboard() && it.clipboard.text == "after resume" })
     }
 
+    // Messages looks for texts that came during the pause when it hears this: it must, and unpaused
+    @Test fun featuresAreToldWhenConnectedAgainAfterAResume() = runTest {
+        val s = session()
+        val pausedAtConnect = mutableListOf<Boolean>()
+        s.register(object : Feature {
+            override fun onConnected(session: SessionApi) { pausedAtConnect += session.pausedNow() }
+        })
+        s.pair(qr)
+        advanceUntilIdle()
+        s.pause(Long.MAX_VALUE)
+        advanceUntilIdle()
+        s.resume()
+        advanceUntilIdle()
+        assertEquals(listOf(false, false), pausedAtConnect)
+    }
+
     @Test fun aPauseSurvivesARestart() = runTest {
         val settings = MemorySettingsStore()
         val s = session(settings = settings).also { it.pair(qr); advanceUntilIdle() }
