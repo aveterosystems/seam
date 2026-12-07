@@ -7,8 +7,11 @@ use crate::proto::v1::{Payload, payload::Body};
 
 /// A JPEG's first bytes, then `len` bytes in all that don't repeat in a way a piece could fake.
 fn jpeg(len: usize) -> Vec<u8> {
-    let mut d = vec![0xFF, 0xD8, 0xFF];
-    d.extend((0..len.saturating_sub(3)).map(|i| (i * 31 % 251) as u8));
+    // A start-of-frame for 1600 x 1200, so it has a size like any real one
+    let mut d = vec![
+        0xFF, 0xD8, 0xFF, 0xC0, 0x00, 0x11, 0x08, 0x04, 0xB0, 0x06, 0x40,
+    ];
+    d.extend((0..len.saturating_sub(11)).map(|i| (i * 31 % 251) as u8));
     d
 }
 
@@ -367,4 +370,108 @@ fn a_picture_never_prints_its_bytes() {
     };
     let printed = format!("{p:?}");
     assert!(!printed.contains("secret") && !printed.contains("171") && !printed.contains("AB"));
+}
+
+fn jpeg_sized(w: u16, h: u16, before_frame: &[u8]) -> Vec<u8> {
+    let mut d = vec![0xFF, 0xD8];
+    // An APP0 segment, then whatever a sender put between segments
+    d.extend([0xFF, 0xE0, 0x00, 0x04, 0x00, 0x00]);
+    d.extend(before_frame);
+    d.extend([0xFF, 0xC2, 0x00, 0x11, 0x08]);
+    d.extend(h.to_be_bytes());
+    d.extend(w.to_be_bytes());
+    d.extend([0x03; 64]);
+    d
+}
+
+fn png_sized(w: u32, h: u32) -> Vec<u8> {
+    let mut d = b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR".to_vec();
+    d.extend(w.to_be_bytes());
+    d.extend(h.to_be_bytes());
+    d.extend([0x08, 0x00, 0x00, 0x00, 0x00, 0, 0, 0, 0]);
+    d
+}
+
+/// A GIF with a 10 x 10 screen and one frame at (`left`, 0), `w` wide.
+fn gif_with_frame(left: u16, w: u16) -> Vec<u8> {
+    let mut d = b"GIF89a".to_vec();
+    d.extend([10, 0, 10, 0, 0x00, 0, 0]);
+    d.extend([0x21, 0xF9, 0x04, 0, 0, 0, 0, 0x00]);
+    d.push(0x2C);
+    d.extend(left.to_le_bytes());
+    d.extend([0, 0]);
+    d.extend(w.to_le_bytes());
+    d.extend([10, 0, 0x00, 0x02, 0x02, 0x4C, 0x01, 0x00, 0x3B]);
+    d
+}
+
+fn whole(mime: &str, data: &[u8]) -> Outcome {
+    let mut a = Assembler::for_requests();
+    assemble(&mut a, split("p", mime, data).unwrap())
+}
+
+#[test]
+fn a_whole_wider_or_taller_than_the_full_side_is_turned_away_before_anyone_decodes_it() {
+    let past = (FULL_SIDE + 1) as u16;
+    for (name, mime, data) in [
+        ("jpeg wide", "image/jpeg", jpeg_sized(past, 10, &[])),
+        ("jpeg tall", "image/jpeg", jpeg_sized(10, past, &[])),
+        // libjpeg skips bytes between segments, so they can't hide the frame
+        (
+            "jpeg behind junk",
+            "image/jpeg",
+            jpeg_sized(32_768, 32_768, b"junk\x00"),
+        ),
+        ("png", "image/png", png_sized(32_768, 32_768)),
+        (
+            "gif frame past its screen",
+            "image/gif",
+            gif_with_frame(2_000, 100),
+        ),
+        // Nothing a decoder could size: never handed over as a picture
+        (
+            "jpeg with no frame",
+            "image/jpeg",
+            vec![0xFF, 0xD8, 0xFF, 0xD9],
+        ),
+        (
+            "png with no header",
+            "image/png",
+            b"\x89PNG\r\n\x1a\nxx".to_vec(),
+        ),
+        ("jpeg with no size", "image/jpeg", jpeg_sized(0, 10, &[])),
+    ] {
+        assert_eq!(whole(mime, &data), Outcome::Failed(Fault::TooBig), "{name}");
+    }
+}
+
+#[test]
+fn a_whole_within_the_full_side_is_handed_over() {
+    let side = FULL_SIDE as u16;
+    for (mime, data) in [
+        ("image/jpeg", jpeg_sized(side, side, b"junk")),
+        ("image/png", png_sized(FULL_SIDE, 1)),
+        ("image/gif", gif_with_frame(0, 10)),
+    ] {
+        assert!(matches!(whole(mime, &data), Outcome::Ready(_)), "{mime}");
+    }
+    assert_eq!(
+        dimensions("image/gif", &gif_with_frame(5, 100)),
+        Some((105, 10))
+    );
+}
+
+#[test]
+fn reading_a_size_never_panics_on_a_cut_off_header() {
+    for data in [
+        jpeg_sized(100, 100, &[]),
+        png_sized(100, 100),
+        gif_with_frame(0, 10),
+    ] {
+        for end in 0..data.len() {
+            for mime in ["image/jpeg", "image/png", "image/gif"] {
+                let _ = dimensions(mime, &data[..end]);
+            }
+        }
+    }
 }

@@ -193,8 +193,10 @@ mod tests {
     use super::*;
 
     fn jpeg(len: usize) -> Vec<u8> {
-        let mut d = vec![0xFF, 0xD8, 0xFF];
-        d.extend((0..len - 3).map(|i| (i * 31 % 251) as u8));
+        let mut d = vec![
+            0xFF, 0xD8, 0xFF, 0xC0, 0x00, 0x11, 0x08, 0x04, 0xB0, 0x06, 0x40,
+        ];
+        d.extend((0..len.saturating_sub(11)).map(|i| (i * 31 % 251) as u8));
         d
     }
 
