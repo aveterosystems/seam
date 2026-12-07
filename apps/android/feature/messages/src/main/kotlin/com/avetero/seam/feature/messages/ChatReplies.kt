@@ -47,12 +47,13 @@ internal class ChatReplies(
         // Taken before the hand-off: a repeat while this one is on its way is a repeat too
         taken[clientId] = true
         val to = log.replyTarget(threadId)
-        val number = log.textTarget(threadId)
         onMain {
             // The notification may now be another conversation's (its app reused it, or one Seam doesn't
             // read, a secret one say, replaced it): the reply goes only if it still reads as this one
             val replied = !picture && to != null && text.isNotEmpty() && reply(to.key, to.appName, text) { live -> live?.threadId == threadId }
             onWorker {
+                // Read now, in the task that sends: a notification since may have made it a group
+                val number = log.textTarget(threadId)
                 // No notification to reply through: a chat with a known number goes as a text instead, Sending until the radio says
                 val sendId = if (replied || picture || text.isEmpty() || number == null) null else textTo(threadId, number, text)
                 val status = when {

@@ -134,7 +134,7 @@ class ChatLog(private val maxThreads: Int = 50, private val maxMessages: Int = 2
                 .build()
             changed = true
         }
-        c.messages.sortWith(compareBy({ it.at }, { it.id }))
+        c.messages.sortWith(ORDER)
         trim(c)
         // The most recent stay: re-inserting moves it to the end
         chats.remove(id)
@@ -150,6 +150,7 @@ class ChatLog(private val maxThreads: Int = 50, private val maxMessages: Int = 2
         c.messages.removeAll { it.id == "c:$clientId" }
         c.messages += TextMessage.newBuilder().setId("c:$clientId").setText(text).setAt(at).setOutgoing(true).setClientId(clientId)
             .setStatus(status).build()
+        c.messages.sortWith(ORDER) // a reply settled after a newer message still sits at its own time
         trim(c)
     }
 
@@ -221,6 +222,8 @@ class ChatLog(private val maxThreads: Int = 50, private val maxMessages: Int = 2
 
     internal companion object {
         const val ECHO_MS = 120_000L
+
+        private val ORDER = compareBy<TextMessage>({ it.at }, { it.id })
 
         /**
          * A shown picture's text, less the app's own word for it: WhatsApp and others write "📷 Photo"

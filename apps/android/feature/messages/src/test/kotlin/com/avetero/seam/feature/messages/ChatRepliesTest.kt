@@ -134,6 +134,31 @@ class ChatRepliesTest {
         assertEquals("another text's status changes nothing", SendStatus.SEND_STATUS_SENDING, log.thread(sam, 0)!!.messagesList.last().status)
     }
 
+    private fun rcs(from: String, at: Long) = ChatEvent("com.google.android.apps.messaging", "Messages", "sam", "Sam", group = false, key = "rcs",
+        canReply = false, messages = listOf(ChatMessage(from, "Hi", at)), number = "+447700900123")
+
+    @Test fun aChatThatBecameAGroupBeforeTheTextWentIsNeverTextedToOneOfThem() {
+        val sam = log.add(rcs("Sam", 1_000)).single()
+        replies.send(sam, "c-1", "On my way")
+        // Someone else writes in it while the reply is on its way to the main thread
+        log.add(rcs("Jo", 2_000))
+        settle()
+        assertEquals(emptyList<Pair<String, String>>(), texted)
+        assertEquals(SendStatus.SEND_STATUS_FAILED, log.thread(sam, 0)!!.messagesList.last { it.outgoing }.status)
+    }
+
+    @Test fun aTextsStatusLeavesItAtItsOwnTimeInTheChat() {
+        val sam = log.add(rcs("Sam", 1_000)).single()
+        replies.send(sam, "c-1", "On my way")
+        settle()
+        // Sam writes again before the radio says the reply (sent at 9,000) went
+        log.add(rcs("Sam", 10_000))
+        replies.status("reply:1", SendStatus.SEND_STATUS_DELIVERED)
+        val t = log.thread(sam, 0)!!
+        assertEquals(listOf(1_000L, 9_000L, 10_000L), t.messagesList.map { it.at })
+        assertEquals("the chat keeps its place in the list", 10_000L, t.updatedAt)
+    }
+
     @Test fun aChatWithNoNumberStillFailsOnceItsNotificationIsGone() {
         log.removed("shared")
         replies.send(id, "c-1", "On my way")
