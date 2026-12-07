@@ -188,4 +188,24 @@ class ChatAppsTest {
         assertFalse(ChatReader.isGroup(false, " ", listOf("Jo", "", "Jo")))
         assertTrue(ChatReader.isGroup(true, null, emptyList()))
     }
+
+    @Test fun theFirstLoadStartsAppsSetToSenderOnlyOffAndEveryOtherOn() {
+        val old = NotificationPrefs(apps = listOf(
+            AppEntry("com.whatsapp", "WhatsApp", AppMode.TitleOnly),
+            AppEntry("org.signal", "Signal", AppMode.Off),
+            AppEntry("com.slack", "Slack", AppMode.On),
+        ))
+        val apps = ChatApps.initial(null) { old }
+        assertFalse("Sender only: kept off the computer", apps.on("com.whatsapp"))
+        assertTrue("Off only meant no banners", apps.on("org.signal"))
+        assertTrue(apps.on("com.slack"))
+        assertTrue("an app never listed", apps.on("com.other"))
+    }
+
+    @Test fun savedSwitchesAreNeverOverwrittenByComputerNotifications() {
+        val saved = ChatApps().switched("org.signal", on = false).toJson()
+        val apps = ChatApps.initial(saved) { error("Computer notifications' modes are read on the first load only") }
+        assertTrue(apps.on("com.whatsapp"))
+        assertFalse(apps.on("org.signal"))
+    }
 }

@@ -73,7 +73,7 @@ class MessagesFeature(
      */
     private val prefs = app.getSharedPreferences("messages", Context.MODE_PRIVATE)
     private val limits = messageLimits()
-    private val appSwitches = ChatAppsStore(app)
+    private val appSwitches = ChatAppsStore(app) { notifications.prefs.value }
     private val askedState = MutableStateFlow(prefs.getBoolean(ASKED, false))
     /** Texts from the computer, by client id, until they're well settled. */
     private val sent = object : LinkedHashMap<String, SentText>() {

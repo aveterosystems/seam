@@ -4,6 +4,8 @@ package com.avetero.seam.feature.messages
 import android.app.Notification
 import android.content.Context
 import android.service.notification.StatusBarNotification
+import com.avetero.seam.feature.notifications.AppMode
+import com.avetero.seam.feature.notifications.NotificationPrefs
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
@@ -43,6 +45,14 @@ data class ChatApps(val seen: List<ChatApp> = emptyList(), val off: Set<String> 
         }.getOrDefault(ChatApps())
 
         /**
+         * The switches as saved, or on the first load (none saved yet) every app on except those the user
+         * set to Sender only in Computer notifications: they chose to keep its words off the computer.
+         * An app Off there was only kept from banners, so it starts on. [old] is read on that first load only.
+         */
+        fun initial(saved: String?, old: () -> NotificationPrefs): ChatApps =
+            saved?.let(::fromJson) ?: ChatApps(off = old().apps.filter { it.mode == AppMode.TitleOnly }.mapTo(HashSet()) { it.id })
+
+        /**
          * Messages takes this conversation now: not Seam's own, not one the app marks secret (its
          * words never become a chat), only once the computer has asked for conversations, never
          * while Seam is paused, and only from an app switched on in Messages' settings.
@@ -68,10 +78,17 @@ data class ChatApps(val seen: List<ChatApp> = emptyList(), val off: Set<String> 
     }
 }
 
-/** Saved apart from Messages' other prefs: forgetting the computer keeps the user's switches, as Computer notifications' are kept. */
-internal class ChatAppsStore(context: Context) {
+/**
+ * Saved apart from Messages' other prefs: forgetting the computer keeps the user's switches, as Computer
+ * notifications' are kept. The first load saves at once, so Computer notifications' modes are read only then.
+ */
+internal class ChatAppsStore(context: Context, old: () -> NotificationPrefs) {
     private val prefs = context.getSharedPreferences("message-apps", Context.MODE_PRIVATE)
-    private val _state = MutableStateFlow(prefs.getString(KEY, null)?.let(ChatApps::fromJson) ?: ChatApps())
+    private val _state = MutableStateFlow(
+        prefs.getString(KEY, null).let { saved ->
+            ChatApps.initial(saved, old).also { if (saved == null) prefs.edit().putString(KEY, it.toJson()).apply() }
+        },
+    )
     val state: StateFlow<ChatApps> = _state
 
     @Synchronized
