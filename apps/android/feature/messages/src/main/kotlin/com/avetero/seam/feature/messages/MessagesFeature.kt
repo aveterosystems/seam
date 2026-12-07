@@ -15,7 +15,6 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Telephony
 import android.service.notification.StatusBarNotification
-import android.net.Uri
 import android.telephony.SmsManager
 import android.telephony.SmsMessage
 import com.avetero.seam.crypto.PictureOutcome
@@ -273,7 +272,7 @@ class MessagesFeature(
     private fun sendMms(ready: PictureOutcome.Ready, address: String, text: String) {
         val id = ready.clientId
         val (ok, picture) = pictures.sendMms(id, address, text, ready.data, ready.mime) { pdu ->
-            val intent = Intent(ACTION_MMS_SENT, Uri.parse("seam-mms://$id")).setPackage(app.packageName)
+            val intent = SendReports.mmsIntent(app.packageName, id)
                 .putExtra(CLIENT_ID, id).putExtra(PDU, pdu)
             PendingIntent.getBroadcast(app, requestCodes.incrementAndGet(), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_ONE_SHOT)
         }
@@ -408,7 +407,7 @@ class MessagesFeature(
     // Last: it hands out the receiver and observer declared above
     init {
         notifications.chats = this
-        val filter = SendReports.filter().apply { addAction(ACTION_MMS_SENT) }
+        val filter = SendReports.filter()
         // Not exported from Android 13; before it, only holders of Seam's signature permission may send
         app.registerReceiver(statusReceiver, filter, "${app.packageName}.permission.MESSAGE_STATUS", null, Context.RECEIVER_NOT_EXPORTED)
         observe()
@@ -427,7 +426,6 @@ class MessagesFeature(
     private companion object {
         const val ACTION_SENT = SendReports.SENT
         const val ACTION_DELIVERED = SendReports.DELIVERED
-        const val ACTION_MMS_SENT = "com.avetero.seam.messages.MMS_SENT"
         const val PDU = "pdu_file"
         const val EXPIRE_CHECK_MS = 30_000L
         const val CLIENT_ID = "client_id"
