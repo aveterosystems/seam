@@ -104,7 +104,7 @@ import UniformTypeIdentifiers
     }
 
     @Test func pictureTextsSayWhyAndOfferNoRetry() {
-        #expect(MessageLooks.words(.notSentTooBig) == "Not sent: too big for a text, try a smaller picture")
+        #expect(MessageLooks.words(.notSentTooBig) == "Not sent: too big to send as a text")
         #expect(MessageLooks.words(.notSentNoPictures) == "Not sent: pictures can't be sent here")
         #expect(MessageLooks.notSent(.notSentTooBig) && MessageLooks.notSent(.notSentNoPictures))
         #expect(MessageLooks.rowWords(.notSentTooBig) == "Not sent")

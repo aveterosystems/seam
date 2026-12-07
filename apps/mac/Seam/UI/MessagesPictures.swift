@@ -106,8 +106,7 @@ struct PicturePlaceholder: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            // Quieter where nothing can be done here (a chat's photo that stays on the phone)
-            Image(systemName: symbol).font(.system(size: 19, weight: .light)).foregroundStyle(trailing == nil ? SeamStyle.Win.fg3 : SeamStyle.Win.fg2)
+            Image(systemName: symbol).font(.system(size: 19, weight: .light)).foregroundStyle(SeamStyle.Win.fg2)
                 .frame(width: 24).contentTransition(.symbolEffect(.replace))
             VStack(alignment: .leading, spacing: 1) {
                 Text("Photo").font(.body.weight(.medium)).foregroundStyle(SeamStyle.Win.fg)
@@ -174,11 +173,11 @@ private struct PictureState: View {
     private func line(_ words: String) -> some View {
         // What happened, plainly: a retry, not a warning (the triangle means "not sent")
         HStack(spacing: 6) {
-            Image(systemName: "photo.badge.exclamationmark").symbolRenderingMode(.hierarchical).foregroundStyle(SeamStyle.Win.fg2)
+            Image(systemName: "photo.badge.exclamationmark").symbolRenderingMode(.hierarchical).imageScale(.large).foregroundStyle(SeamStyle.Win.fg2)
             Text(words).lineLimit(1).fixedSize().padding(.trailing, 6)
             Button("Try again", action: retry).buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small)
         }
-        .padding(.leading, 12).padding(.trailing, 6).frame(height: 32)
+        .padding(.leading, 10).padding(.trailing, 6).frame(height: 32)
         .overPicture()
     }
 }
@@ -202,15 +201,6 @@ struct PictureViewer: View {
             HStack(spacing: 8) {
                 Text(title).font(.callout).foregroundStyle(.secondary).lineLimit(1)
                 Spacer(minLength: 16)
-                if let image {
-                    // Share as Quick Look and Photos have it: the symbol alone, named on hover and for VoiceOver
-                    ShareLink(item: Image(nsImage: image), preview: SharePreview(title, image: Image(nsImage: image))) {
-                        Image(systemName: "square.and.arrow.up").frame(width: 22)
-                    }
-                    .buttonStyle(.bordered)
-                    .help("Share").accessibilityLabel("Share")
-                    .padding(.trailing, 4)
-                }
                 Button {
                     PictureImages.copy(full)
                     copied = true
@@ -218,6 +208,15 @@ struct PictureViewer: View {
                 } label: { SwapText(copied ? "✓ Copied" : "Copy", pane: true) }
                 .accessibilityValue(copied ? "Copied" : "")
                 Button("Save") { PictureImages.save(full) }
+                if let image {
+                    // Share as Quick Look and Photos have it: the symbol alone, named on hover and for VoiceOver
+                    ShareLink(item: Image(nsImage: image), preview: SharePreview(title, image: Image(nsImage: image))) {
+                        Image(systemName: "square.and.arrow.up").frame(width: 22)
+                    }
+                    .buttonStyle(.bordered)
+                    .help("Share").accessibilityLabel("Share")
+                    .padding(.leading, 4)
+                }
                 Button("Done", action: close).keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent)
                     .padding(.leading, 12)
             }
