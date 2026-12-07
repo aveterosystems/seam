@@ -33,6 +33,8 @@ pub enum Error {
     NotConfirmed,
     #[error("already received")]
     Duplicate,
+    #[error("arrived after its deadline")]
+    Expired,
     #[error("pairing failed: {0}")]
     BadPairing(&'static str),
     #[error("saved state can't be opened (wrong key or damaged)")]

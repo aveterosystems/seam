@@ -4,8 +4,9 @@
 //! Sealing wraps the feature's Payload in an Inner that repeats the envelope's msg_id and
 //! sent_at, encrypts it with the peer's Signal session, and addresses it by relay keys. Opening
 //! checks, in order: the version, that it's for this device, that the sender is a paired peer,
-//! the Signal decryption (tamper, replay), and that the Inner matches the plaintext envelope, so
-//! a relay can't move a ciphertext under different routing.
+//! the Signal decryption (tamper, replay), that the Inner matches the plaintext envelope, so
+//! a relay can't move a ciphertext under different routing, and that one with a deadline
+//! (`catalogue::Rules::deadline`) isn't past it.
 
 use libsignal_protocol::SignalProtocolError;
 use prost::Message;
@@ -49,10 +50,19 @@ impl Device {
         payload: Payload,
         ttl_s: u32,
     ) -> Result<Envelope> {
+        self.seal_payload_at(peer_id, payload, ttl_s, now_millis() as i64)
+    }
+
+    pub(crate) fn seal_payload_at(
+        &mut self,
+        peer_id: &str,
+        payload: Payload,
+        ttl_s: u32,
+        sent_at: i64,
+    ) -> Result<Envelope> {
         let to = self.peers.get(peer_id).ok_or(Error::NotPaired)?.relay_key;
         let mut msg_id = vec![0u8; 16];
         rand::rng().fill_bytes(&mut msg_id);
-        let sent_at = now_millis() as i64;
         let ttl_s = if ttl_s == 0 {
             DEFAULT_TTL_S
         } else {
@@ -149,6 +159,11 @@ impl Device {
         let payload = inner
             .payload
             .ok_or(Error::Malformed("inner has no payload"))?;
+        // sent_at and ttl_s are bound above, so only the sender could have set them
+        let deadline = env.sent_at.saturating_add(i64::from(env.ttl_s) * 1000);
+        if crate::catalogue::rules(&payload).deadline && now_millis() as i64 > deadline {
+            return Err(Error::Expired);
+        }
         Ok(Opened {
             peer_id: peer_id.to_owned(),
             msg_id: env.msg_id.clone(),
