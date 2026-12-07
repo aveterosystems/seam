@@ -14,7 +14,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -225,7 +227,8 @@ class ScreensTest(private val dark: Boolean) {
         show { MessagesScreen(com.avetero.seam.feature.messages.ChatApps(), null, asked = false, { _, _ -> }, waiting = true, onAllow = { allowed = true }) {} }
         rule.onNodeWithText("Off · waiting for you to allow it").assertExists()
         shot("messages-waiting")
-        rule.onNodeWithText("Allow").performClick()
+        // The full build's texts row has its own Allow (for SMS access): this is the one in Show on your computer
+        rule.onNode(hasText("Allow") and hasAnyAncestor(hasText("Show on your computer"))).performClick()
         assertTrue(allowed)
     }
 
