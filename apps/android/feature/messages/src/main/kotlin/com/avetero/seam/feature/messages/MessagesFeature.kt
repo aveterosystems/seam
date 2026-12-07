@@ -163,9 +163,12 @@ class MessagesFeature(
         }
     }
 
-    /** Seam was paused on the phone: every picture kept here goes. */
+    /** Seam was paused on the phone: every picture kept here goes, and what was just sent may not have. */
     fun paused() {
-        worker.execute { dropPictures() }
+        worker.execute {
+            dropPictures()
+            held.paused()
+        }
     }
 
     /** Paused now, and nothing of a picture kept from before it. */
