@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.avetero.seam.feature.messages
 
+import com.avetero.seam.protocol.v1.SendStatus
+
 /**
  * Replies from the computer through chats' notifications. Each client id goes once (a Retry or a
  * resend after a lost ack goes again only if it failed), and only to the conversation it was written
@@ -19,9 +21,10 @@ internal class ChatReplies(
     private val reply: (key: String, appName: String, text: String, isFor: (ChatEvent?) -> Boolean) -> Boolean,
     /**
      * Sends [text] as a text message to [number], for a chat whose notification can't take it
-     * (the default SMS app's, gone since), and says whether it went. Worker thread.
+     * (the default SMS app's, gone since): the text's own send id, its status to come through
+     * [status], or null if it couldn't go. Worker thread.
      */
-    private val textTo: (threadId: String, number: String, text: String) -> Boolean = { _, _, _ -> false },
+    private val textTo: (threadId: String, number: String, text: String) -> String? = { _, _, _ -> null },
     /** A conversation changed: the computer hears so. */
     private val changed: (threadId: String) -> Unit,
     private val now: () -> Long = System::currentTimeMillis,
@@ -30,6 +33,13 @@ internal class ChatReplies(
     /** By client id: true once taken, false if it failed (a Retry may go again). */
     private val taken = object : LinkedHashMap<String, Boolean>() {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>) = size > max
+    }
+
+    /** A reply sent as a text, by its send id: the chat's message its status settles. */
+    private class Texted(val threadId: String, val clientId: String, val text: String, val at: Long)
+
+    private val texted = object : LinkedHashMap<String, Texted>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Texted>) = size > max
     }
 
     fun send(threadId: String, clientId: String, text: String, picture: Boolean = false) {
@@ -43,16 +53,38 @@ internal class ChatReplies(
             // read, a secret one say, replaced it): the reply goes only if it still reads as this one
             val replied = !picture && to != null && text.isNotEmpty() && reply(to.key, to.appName, text) { live -> live?.threadId == threadId }
             onWorker {
-                // No notification to reply through: a chat with a known number goes as a text instead
-                val ok = replied || (!picture && text.isNotEmpty() && number != null && textTo(threadId, number, text))
-                taken[clientId] = ok
-                if (log.has(threadId)) {
-                    log.sent(threadId, clientId, text, now(), ok)
-                    changed(threadId)
+                // No notification to reply through: a chat with a known number goes as a text instead, Sending until the radio says
+                val sendId = if (replied || picture || text.isEmpty() || number == null) null else textTo(threadId, number, text)
+                val status = when {
+                    replied -> SendStatus.SEND_STATUS_SENT
+                    sendId != null -> SendStatus.SEND_STATUS_SENDING
+                    else -> SendStatus.SEND_STATUS_FAILED
                 }
+                val at = now()
+                if (sendId != null) texted[sendId] = Texted(threadId, clientId, text, at)
+                settle(threadId, clientId, text, at, status)
             }
         }
     }
 
-    fun clear() = taken.clear()
+    /** A text's status from the radio ([send id][textTo]): the chat's reply it carried shows it, Failed with a Retry included. Worker thread. */
+    fun status(sendId: String, status: SendStatus) {
+        if (status == SendStatus.SEND_STATUS_SENDING) return
+        val t = texted[sendId] ?: return
+        // Delivered and Failed are final; Sent may still become either
+        if (status != SendStatus.SEND_STATUS_SENT) texted.remove(sendId)
+        settle(t.threadId, t.clientId, t.text, t.at, status)
+    }
+
+    private fun settle(threadId: String, clientId: String, text: String, at: Long, status: SendStatus) {
+        taken[clientId] = status != SendStatus.SEND_STATUS_FAILED
+        if (!log.has(threadId)) return
+        log.sent(threadId, clientId, text, at, status)
+        changed(threadId)
+    }
+
+    fun clear() {
+        taken.clear()
+        texted.clear()
+    }
 }

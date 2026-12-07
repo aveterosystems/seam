@@ -383,14 +383,14 @@ class MessagesFeature(
      * the notification named. Only while that app is still the default and this build may send texts.
      * It goes into the phone's own SMS store, so the computer sees it there too.
      */
-    private fun textTo(threadId: String, number: String, text: String): Boolean {
-        val appId = Threads.chatApp(threadId) ?: return false
+    private fun textTo(threadId: String, number: String, text: String): String? {
+        val appId = Threads.chatApp(threadId) ?: return null
         // group: false, as ChatLog gives a group no number to text
-        if (!ChatApps.mayText(appId, number, group = false, defaultSmsApp(), chatsOn(appId), source().canSendSms, ::hasSmsThread)) return false
+        if (!ChatApps.mayText(appId, number, group = false, defaultSmsApp(), chatsOn(appId), source().canSendSms, ::hasSmsThread)) return null
         // A new text to that number: the same thread, placement and Not sent rules as one from the computer
         val clientId = "reply:${UUID.randomUUID()}"
         send(MessageSend.newBuilder().setClientId(clientId).setText(text).addAddresses(number).build())
-        return sent[clientId].let { it != null && it.status != SendStatus.SEND_STATUS_FAILED }
+        return clientId.takeIf { sent[it].let { s -> s != null && s.status != SendStatus.SEND_STATUS_FAILED } }
     }
 
     /** The phone already has a one-to-one SMS conversation with [number]. Worker thread. */
@@ -482,6 +482,8 @@ class MessagesFeature(
         // Delivered and Failed are final; a late Sent never undoes Delivered
         if (s.status == SendStatus.SEND_STATUS_DELIVERED || s.status == SendStatus.SEND_STATUS_FAILED) return
         sent[clientId] = s.copy(status = status)
+        // A chat's reply sent as a text: the chat shows how it went too
+        replies.status(clientId, status)
         resend(s.threadId)
     }
 

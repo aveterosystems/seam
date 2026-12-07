@@ -19,7 +19,7 @@ class ChatRepliesTest {
         onMain = { main.addLast(it) },
         onWorker = { worker.addLast(it) },
         reply = { _, _, text, isFor -> isFor(live).also { if (it) replied += text } },
-        textTo = { _, number, text -> texted += number to text; true },
+        textTo = { _, number, text -> texted += number to text; "reply:${texted.size}" },
         changed = { changed += it },
         now = { 9_000 },
     )
@@ -108,7 +108,30 @@ class ChatRepliesTest {
         settle()
         assertEquals("nothing through a notification", emptyList<String>(), replied)
         assertEquals(listOf("+447700900123" to "On my way"), texted)
+        assertEquals("Sending until the radio says", SendStatus.SEND_STATUS_SENDING, log.thread(sam, 0)!!.messagesList.last().status)
+        replies.status("reply:1", SendStatus.SEND_STATUS_SENT)
         assertEquals(SendStatus.SEND_STATUS_SENT, log.thread(sam, 0)!!.messagesList.last().status)
+    }
+
+    @Test fun aTextReplyTheRadioFailsShowsFailedInTheChatAndCanBeRetried() {
+        val rcs = ChatEvent("com.google.android.apps.messaging", "Messages", "sam", "Sam", group = false, key = "rcs", canReply = false,
+            messages = listOf(ChatMessage("Sam", "Hi", 1_000)), number = "+447700900123")
+        val sam = log.add(rcs).single()
+        replies.send(sam, "c-1", "On my way")
+        settle()
+        changed.clear()
+        replies.status("reply:1", SendStatus.SEND_STATUS_FAILED)
+        val m = log.thread(sam, 0)!!.messagesList.last()
+        assertEquals("c-1", m.clientId)
+        assertEquals(SendStatus.SEND_STATUS_FAILED, m.status)
+        assertEquals("the computer hears", listOf(sam), changed)
+        replies.status("reply:1", SendStatus.SEND_STATUS_DELIVERED)
+        assertEquals("Failed is final", SendStatus.SEND_STATUS_FAILED, log.thread(sam, 0)!!.messagesList.last().status)
+        replies.send(sam, "c-1", "On my way")
+        settle()
+        assertEquals("a Retry goes again", 2, texted.size)
+        replies.status("someone-else", SendStatus.SEND_STATUS_FAILED)
+        assertEquals("another text's status changes nothing", SendStatus.SEND_STATUS_SENDING, log.thread(sam, 0)!!.messagesList.last().status)
     }
 
     @Test fun aChatWithNoNumberStillFailsOnceItsNotificationIsGone() {

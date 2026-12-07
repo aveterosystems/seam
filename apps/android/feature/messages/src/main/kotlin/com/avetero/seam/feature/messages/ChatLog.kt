@@ -128,12 +128,12 @@ class ChatLog(private val maxThreads: Int = 50, private val maxMessages: Int = 2
         return if (changed) listOf(id) + revoked else revoked
     }
 
-    /** A reply sent from the computer through the notification, as it went: a retry replaces the attempt before it. */
-    fun sent(threadId: String, clientId: String, text: String, at: Long, ok: Boolean) {
+    /** A reply from the computer, as it went (or, sent as a text, as it now stands): a retry replaces the attempt before it. */
+    fun sent(threadId: String, clientId: String, text: String, at: Long, status: SendStatus) {
         val c = chats[threadId] ?: return
         c.messages.removeAll { it.id == "c:$clientId" }
         c.messages += TextMessage.newBuilder().setId("c:$clientId").setText(text).setAt(at).setOutgoing(true).setClientId(clientId)
-            .setStatus(if (ok) SendStatus.SEND_STATUS_SENT else SendStatus.SEND_STATUS_FAILED).build()
+            .setStatus(status).build()
         trim(c)
     }
 
