@@ -43,9 +43,9 @@ Your phone's charge sits right on your desktop, so you know when it needs a char
 
 ### 💬 Texts on your computer
 
-Read and reply to your texts from your phone's number, in a full Messages window. Your SMS conversations come from the phone itself, and chats from apps like Google Messages (RCS), WhatsApp and Signal come from their notifications, for the apps you've turned on. A reply goes out from the phone at once; one written while the phone is asleep says it's waiting, and never leaves more than an hour late.
+Read and reply to your texts from your phone's number, in a full Messages window. Your SMS conversations come from the phone itself, and chats from apps like Google Messages (RCS), WhatsApp and Signal come from their notifications, for the apps you've turned on. A reply goes out from the phone at once while it's connected; one written while the phone is asleep or out of reach says it's waiting, and never leaves more than an hour late.
 
-Nothing is kept on your computer: conversations come from the phone each time Seam starts.
+Conversations are never saved on your computer: they come from the phone each time Seam starts. Only a reply still waiting for the phone is kept, encrypted, until it goes or its hour is up.
 
 <p align="center">
   <img src="assets/readme/messages.png" width="640" alt="Seam's Messages window, texting from the phone's number">
