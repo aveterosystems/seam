@@ -10,11 +10,16 @@ import com.avetero.seam.protocol.v1.MessageThread
  * longer reply through its notification). Sent with the next sync, or when the computer connects or
  * Seam resumes. Memory only; a full sync replaces it. Worker thread.
  */
-internal class Held(private val now: () -> Long = System::currentTimeMillis) {
+internal class Held {
     private val removed = LinkedHashSet<String>()
     private val changed = LinkedHashSet<String>()
-    /** Each recent flush's ids, and when: a pause just after any of them may have stopped it going ([paused]). */
-    private val flushed = ArrayDeque<Triple<Long, List<String>, List<String>>>()
+    /**
+     * What every flush since the last full sync sent. Nothing confirms the session queued it before a
+     * pause, so a pause owes it again ([paused]); sending it twice does no harm. A full sync ([clear])
+     * replaces it all. Bounded: past [MAX_OWED] the oldest go, and the next full sync covers them.
+     */
+    private val owedRemoved = LinkedHashSet<String>()
+    private val owedChanged = LinkedHashSet<String>()
 
     fun removed(ids: Collection<String>) {
         removed += ids
@@ -36,33 +41,34 @@ internal class Held(private val now: () -> Long = System::currentTimeMillis) {
         val ids = threads.map { it.id }
         removed.clear()
         changed.clear()
-        val at = now()
-        flushed.removeAll { at - it.first > RACE_MS }
-        flushed.addLast(Triple(at, gone, ids))
+        owe(owedRemoved, gone)
+        owe(owedChanged, ids)
         if (gone.isNotEmpty() || threads.isNotEmpty()) push(MessageSync.newBuilder().addAllRemovedThreads(gone).addAllThreads(threads).build())
     }
 
     /**
-     * Seam paused: a flush moments before may have reached the session only once it was paused, and so
-     * been dropped. It's held again, to go on resume; a second time does no harm.
+     * Seam paused: any flush since the last full sync may have reached the session only once it was
+     * paused, and so been dropped, however long ago it was. It's all held again, to go on resume.
      */
     fun paused() {
-        val at = now()
-        for ((sent, gone, ids) in flushed) if (at - sent <= RACE_MS) {
-            removed(gone)
-            ids.forEach(::changed)
-        }
-        flushed.clear()
+        removed(owedRemoved.toList())
+        owedChanged.forEach(::changed)
+    }
+
+    private fun owe(owed: LinkedHashSet<String>, ids: List<String>) {
+        owed -= ids.toSet()
+        owed += ids
+        while (owed.size > MAX_OWED) owed.remove(owed.first())
     }
 
     fun clear() {
         removed.clear()
         changed.clear()
-        flushed.clear()
+        owedRemoved.clear()
+        owedChanged.clear()
     }
 
     private companion object {
-        /** Ample for the hand-off to the session; a flush longer before a pause went. */
-        const val RACE_MS = 60_000L
+        const val MAX_OWED = 500
     }
 }

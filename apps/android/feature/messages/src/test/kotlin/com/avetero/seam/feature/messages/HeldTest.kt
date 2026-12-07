@@ -7,8 +7,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class HeldTest {
-    private var clock = 0L
-    private val held = Held { clock }
+    private val held = Held()
     private val pushed = ArrayList<MessageSync>()
     private val kept = HashSet<String>()
 
@@ -33,7 +32,6 @@ class HeldTest {
         held.changed("app:a:2")
         flush(paused = false)
         // Seam pauses before the session takes it, so the session drops it: held again
-        clock += 50
         held.paused()
         flush(paused = true)
         assertEquals(1, pushed.size)
@@ -45,20 +43,27 @@ class HeldTest {
     @Test fun twoRemovalsAQueuedPauseOvertookBothGoOnResume() {
         held.removed(listOf("app:a:1"))
         flush(paused = false)
-        clock += 10
         held.removed(listOf("app:b:1"))
         flush(paused = false)
         // The pause was queued before both: the session drops both pushes
-        clock += 10
         held.paused()
         flush(paused = false)
         assertEquals(listOf("app:a:1", "app:b:1"), pushed.last().removedThreadsList)
     }
 
-    @Test fun aFlushLongBeforeAPauseIsNotSentAgain() {
+    @Test fun aPauseHowEverLateStillOwesEveryRemovalSinceTheLastFullSync() {
         held.removed(listOf("app:a:1"))
         flush(paused = false)
-        clock += 120_000
+        // The pause's callback comes long after the flush: nothing is assumed to have gone
+        held.paused()
+        flush(paused = false)
+        assertEquals(listOf("app:a:1"), pushed.last().removedThreadsList)
+    }
+
+    @Test fun aFullSyncSettlesWhatWasOwed() {
+        held.removed(listOf("app:a:1"))
+        flush(paused = false)
+        held.clear() // a full sync went: the computer has exactly the phone's chats
         held.paused()
         flush(paused = false)
         assertEquals(1, pushed.size)
