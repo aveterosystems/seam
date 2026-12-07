@@ -14,7 +14,7 @@ class SendPlacesTest {
     private var nextUnplaced = -1L
     /** A UK phone's reading of a national number, as PhoneNumberUtils.formatNumberToE164 gives it. */
     private val uk: (String) -> String? = { n -> n.filter(Char::isDigit).let { d -> if (n.trim().startsWith("0") && !d.startsWith("00")) "+44" + d.drop(1) else null } }
-    private val us: (String) -> String? = { n -> n.filter(Char::isDigit).let { d -> if (d.length == 10) "+1$d" else null } }
+    private val us: (String) -> String? = { n -> n.filter(Char::isDigit).let { d -> when { d.length == 10 -> "+1$d"; d.length == 11 && d.startsWith("1") -> "+$d"; else -> null } } }
     private fun destination(thread: Long?, addresses: List<String>, find: (String) -> Long? = { null }, sent: List<SentText> = emptyList()) =
         Threads.destination(thread, addresses, inStore = { emptyList() }, sent = sent, find = find, unplaced = { nextUnplaced-- })
 
@@ -76,6 +76,12 @@ class SendPlacesTest {
         assertTrue(Threads.placed(listOf(waiting.copy(threadId = 7)), copy, 1_001_000).isEmpty())
         assertTrue(Threads.placed(listOf(waiting.copy(status = SendStatus.SEND_STATUS_FAILED)), copy, 1_001_000).isEmpty())
         assertTrue("given up on", Threads.placed(listOf(waiting), copy, 1_000_000 + Threads.PLACE_MS + 1).isEmpty())
+    }
+
+    @Test fun twoNationalNumbersWrittenDifferentlyAreOnePerson() {
+        assertTrue(Threads.sameNumber("1 202 555 0123", "(202) 555-0123", us))
+        assertFalse("never without the phone's country", Threads.sameNumber("1 202 555 0123", "(202) 555-0123"))
+        assertFalse(Threads.sameNumber("1 202 555 0123", "(302) 555-0123", us))
     }
 
     @Test fun numbersThatOnlyShareTheirLastDigitsAreTwoPeople() {

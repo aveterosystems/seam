@@ -315,7 +315,9 @@ object Threads {
         if (x.isEmpty() || y.isEmpty()) return a.equals(b, ignoreCase = true)
         val (xi, xn) = international(a, x)
         val (yi, yn) = international(b, y)
-        if (xi == yi) return xn == yn
+        // Both international, or the same national digits: compared whole. Two national ones written
+        // differently ("1 202 555 0123", "(202) 555-0123") are compared as from the phone's country
+        if (xi == yi && (xi || xn == yn)) return xn == yn
         val full = (if (xi) "+$xn" else null) ?: e164(a)?.let { "+" + it.filter(Char::isDigit) }
         val other = (if (yi) "+$yn" else null) ?: e164(b)?.let { "+" + it.filter(Char::isDigit) }
         return full != null && full == other
