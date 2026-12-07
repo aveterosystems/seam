@@ -56,7 +56,8 @@ object Threads {
         // Oldest first, each to the nearest copy: the same words sent twice keep their own ids and statuses
         for (s in mine.sortedBy { it.at }) {
             t.messages.filter { m ->
-                m.outgoing && m.id !in matched && m.body == s.text && abs(m.at - s.at) <= MATCH_MS &&
+                // Only an SMS: Seam sends no MMS, so an MMS with the same caption is never it
+                m.outgoing && m.id.startsWith("s") && m.id !in matched && m.body == s.text && abs(m.at - s.at) <= MATCH_MS &&
                     // One that failed may never have reached the store: only the store's own failed copy is it,
                     // never a text that went
                     (s.status != SendStatus.SEND_STATUS_FAILED || m.status == SendStatus.SEND_STATUS_FAILED)
@@ -124,6 +125,8 @@ object Threads {
      */
     fun sameParty(address: String, shown: String, canName: Boolean, names: (String) -> String?): Boolean = when {
         shown.count(Char::isDigit) >= MIN_NUMBER_DIGITS -> sameNumber(address, shown)
+        // A short code ("12345"), which no contact names: only the same digits are it
+        shown.any(Char::isDigit) && shown.all { it.isDigit() || it in " +-()" } -> address.filter(Char::isDigit) == shown.filter(Char::isDigit)
         !canName -> true
         else -> names(address)?.equals(shown.trim(), ignoreCase = true) == true
     }
@@ -153,14 +156,27 @@ object Threads {
         else -> false
     }
 
+    /**
+     * Where a computer's read leaves the conversation: through the newest message it saw ([through]),
+     * or, from a computer before that field (0), when the read arrives. Never back past [old].
+     */
+    fun readMark(old: Long, through: Long, now: Long): Long = maxOf(old, if (through > 0) through else now)
+
+    /** What the phone can share, as kept between runs: a change means the computer gets everything again. */
+    fun shareBits(s: MessageSource): Int =
+        (if (s.smsAvailable) 1 else 0) or (if (s.sms) 2 else 0) or (if (s.canSendSms) 4 else 0)
+
     /** Fewer digits than this is a name with a number in it, not a phone number. */
     private const val MIN_NUMBER_DIGITS = 6
 
-    /** A store row's send state: SMS type and status columns (Telephony.TextBasedSmsColumns). */
+    /**
+     * A store row's send state: SMS type and status columns (Telephony.TextBasedSmsColumns). The
+     * status can be a report's own TP-Status, so it's read as [deliveryReport] reads it.
+     */
     fun status(type: Int, status: Int): SendStatus = when {
-        type == 5 || status == 64 -> SendStatus.SEND_STATUS_FAILED // failed box, or delivery failed
+        type == 5 || status >= 0x40 -> SendStatus.SEND_STATUS_FAILED // failed box, or delivery failed
         type == 4 || type == 6 -> SendStatus.SEND_STATUS_SENDING // outbox, queued
-        type == 2 && status == 0 -> SendStatus.SEND_STATUS_DELIVERED
+        type == 2 && status in 0 until 0x20 -> SendStatus.SEND_STATUS_DELIVERED
         else -> SendStatus.SEND_STATUS_UNSPECIFIED // received, or sent long ago with no report
     }
 

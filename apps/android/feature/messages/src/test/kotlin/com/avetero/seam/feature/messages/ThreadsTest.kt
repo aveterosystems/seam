@@ -161,4 +161,47 @@ class ThreadsTest {
         assertEquals("", sync.answers.threadId)
         assertEquals(source, sync.source)
     }
+
+    @Test fun aSentTextIsNeverMatchedToAnMmsWithTheSameCaption() {
+        val mms = StoredText("m3", "", "OK", 1_000_100, outgoing = true, attachment = "Photo")
+        val sms = StoredText("s9", sam, "OK", 1_000_900, outgoing = true, status = SendStatus.SEND_STATUS_DELIVERED)
+        val sent = SentText("c-1", 7, sam, "OK", 1_000_000, SendStatus.SEND_STATUS_SENT)
+        val t = Threads.sms(thread(mms, sms), { null }, 0, true, listOf(sent))
+        assertEquals("the SMS, though the MMS is nearer", listOf("", "c-1"), t.messagesList.map { it.clientId })
+    }
+
+    @Test fun aPermanentDeliveryFailureInTheStoreIsFailedAsItsReportSaid() {
+        assertEquals(SendStatus.SEND_STATUS_FAILED, Threads.status(type = 2, status = 0x40))
+        assertEquals(SendStatus.SEND_STATUS_FAILED, Threads.status(type = 2, status = 0x45))
+        assertEquals(false, Threads.deliveryReport(0x45))
+        assertEquals("delivered, as a report below 0x20 says", SendStatus.SEND_STATUS_DELIVERED, Threads.status(type = 2, status = 0x02))
+        assertEquals("pending", SendStatus.SEND_STATUS_UNSPECIFIED, Threads.status(type = 2, status = 0x20))
+        val failed = SentText("c-4", 7, sam, "OK", 1_000_000, SendStatus.SEND_STATUS_FAILED)
+        val stored = StoredText("s7", sam, "OK", 1_000_200, outgoing = true, status = Threads.status(type = 2, status = 0x45))
+        assertEquals("the store's copy is the failed send, not a second message", listOf("c-4"),
+            Threads.sms(thread(stored), { null }, 0, true, listOf(failed)).messagesList.map { it.clientId })
+    }
+
+    @Test fun aShortCodeIsTheSameSenderOnlyByItsOwnDigits() {
+        val names = { _: String -> null }
+        assertTrue(Threads.sameParty("12345", "12345", canName = true, names = names))
+        assertFalse(Threads.sameParty("12345", "54321", canName = true, names = names))
+        assertFalse("not the end of a longer number", Threads.sameParty("+447700912345", "12345", canName = true, names = names))
+    }
+
+    @Test fun aReadCountsThroughWhatTheComputerSawNeverBack() {
+        assertEquals("through the newest it saw, however late the read arrives", 20L, Threads.readMark(old = 0, through = 20, now = 40))
+        assertEquals("a computer before the field: when it arrives", 40L, Threads.readMark(old = 0, through = 0, now = 40))
+        assertEquals("never back", 30L, Threads.readMark(old = 30, through = 20, now = 40))
+        val seen = incoming("s1", 20, read = false)
+        val newer = incoming("s2", 30, read = false)
+        assertEquals("the one that came after stays unread", 1, Threads.sms(thread(seen, newer), { null }, Threads.readMark(0, 20, 40), true).unread)
+    }
+
+    @Test fun whatThePhoneCanShareIsKeptAsDistinctBits() {
+        fun source(available: Boolean, sms: Boolean, send: Boolean) =
+            MessageSource.newBuilder().setSmsAvailable(available).setSms(sms).setCanSendSms(send).build()
+        val all = listOf(source(false, false, false), source(true, false, false), source(true, true, false), source(true, true, true), source(true, false, true))
+        assertEquals(all.size, all.map(Threads::shareBits).toSet().size)
+    }
 }

@@ -57,8 +57,9 @@ class MessagesFeature(
     private val store = SmsStore(app.contentResolver)
     private val chats = ChatLog()
     /**
-     * Read marks (thread ids and times only), whether the computer has asked for conversations, and
-     * each SMS conversation's signature as last sent (ids, dates and counts only).
+     * SMS read marks (thread ids and times only), whether the computer has asked for conversations,
+     * what the phone could share when it last sent everything, and each SMS conversation's signature
+     * as last sent (ids, dates and counts only).
      */
     private val prefs = app.getSharedPreferences("messages", Context.MODE_PRIVATE)
     private val limits = messageLimits()
@@ -66,17 +67,26 @@ class MessagesFeature(
     private val sent = object : LinkedHashMap<String, SentText>() {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, SentText>) = size > MAX_SENT
     }
-    /** Replies through a chat's notification, by client id: true once taken, false if it failed (a Retry may go again). */
-    private val chatSent = object : LinkedHashMap<String, Boolean>() {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>) = size > MAX_SENT
-    }
+    private val replies = ChatReplies(
+        chats,
+        onMain = { f -> main.post { f() } },
+        onWorker = { f -> worker.execute { f() } },
+        reply = { key, appName, text, isFor ->
+            notifications.replyTo(key, text) { sbn -> isFor(runCatching { ChatReader.read(sbn, appName, canReply = true) }.getOrNull()) }
+        },
+        changed = { changed(chats.thread(it, readThrough(it), notifications::sharesChats)) },
+        max = MAX_SENT,
+    )
+    /**
+     * Chats' read marks: in memory, like the chats. A chat's id can hold its title (a person's or a
+     * group's name), which never goes to disk.
+     */
+    private val chatReads = HashMap<String, Long>()
     private val partsDone = HashMap<String, Int>()
     private val requestCodes = AtomicInteger((System.currentTimeMillis() and 0xFFFFFF).toInt())
     private val names = HashMap<String, String?>()
     /** Each SMS conversation's newest date, count and read state, as last sent; null until read from [prefs]. */
     private var signatures: Map<Long, String>? = null
-    /** What the phone could share when it last sent everything; null before it did in this run. */
-    private var shared: MessageSource? = null
     private var observing = false
 
     override fun receive(payload: Payload, fromPeer: String) {
@@ -92,10 +102,10 @@ class MessagesFeature(
         worker.execute {
             chats.clear()
             sent.clear()
-            chatSent.clear()
+            replies.clear()
+            chatReads.clear()
             names.clear()
             signatures = emptyMap()
-            shared = null
             prefs.edit().clear().apply()
         }
     }
@@ -141,7 +151,7 @@ class MessagesFeature(
     private fun full() {
         prefs.edit().putBoolean(ASKED, true).apply()
         val source = source()
-        shared = source
+        prefs.edit().putInt(SHARED, Threads.shareBits(source)).apply()
         names.clear()
         // Signatures first: a text that lands between the two reads is then in the threads, or a change
         // storeChanged finds, never neither
@@ -191,7 +201,7 @@ class MessagesFeature(
         // Sent again (a Retry, or a resend after a lost ack): only a text that failed goes again
         sent[s.clientId]?.let { if (it.status != SendStatus.SEND_STATUS_FAILED) return resend(it.threadId) }
         val text = s.text.trim()
-        if (s.threadId.startsWith("app:")) return sendChat(s.threadId, s.clientId, text)
+        if (s.threadId.startsWith("app:")) return replies.send(s.threadId, s.clientId, text)
         val source = source()
         val existing = Threads.smsId(s.threadId)
         val thread = existing ?: s.addressesList.singleOrNull()?.let { runCatching { Telephony.Threads.getOrCreateThreadId(app, it) }.getOrNull() }
@@ -220,29 +230,6 @@ class MessagesFeature(
             )
         }.onFailure { setStatus(s.clientId, SendStatus.SEND_STATUS_FAILED) }
         resend(thread)
-    }
-
-    /**
-     * A reply through the chat's notification, while it's up and still this conversation's; Failed
-     * when it's gone. Sent again (a Retry, or a resend after a lost ack): only a reply that failed goes again.
-     */
-    private fun sendChat(threadId: String, clientId: String, text: String) {
-        if (chatSent[clientId] == true) return changed(chats.thread(threadId, readThrough(threadId), notifications::sharesChats))
-        chatSent[clientId] = true
-        val to = chats.replyTarget(threadId)
-        main.post {
-            // The notification may now be another conversation's (its app reused it, or one Seam doesn't
-            // read, a secret one say, replaced it): the reply goes only if it still reads as this one
-            val ok = to != null && text.isNotEmpty() && notifications.replyTo(to.key, text) { sbn ->
-                runCatching { ChatReader.read(sbn, to.appName, canReply = true) }.getOrNull()?.threadId == threadId
-            }
-            worker.execute {
-                chatSent[clientId] = ok
-                if (!chats.has(threadId)) return@execute
-                chats.sent(threadId, clientId, text, System.currentTimeMillis(), ok)
-                changed(chats.thread(threadId, readThrough(threadId), notifications::sharesChats))
-            }
-        }
     }
 
     private val statusReceiver = object : BroadcastReceiver() {
@@ -302,11 +289,14 @@ class MessagesFeature(
 
     // MARK: Read marks
 
+    /** Read on the computer through the newest message it saw there; a later read never moves that back. */
     private fun read(r: MessageRead) {
-        prefs.edit().putLong(READ + r.threadId, System.currentTimeMillis()).apply()
+        val mark = Threads.readMark(readThrough(r.threadId), r.through, System.currentTimeMillis())
+        if (r.threadId.startsWith("app:")) chatReads[r.threadId] = mark else prefs.edit().putLong(READ + r.threadId, mark).apply()
     }
 
-    private fun readThrough(threadId: String) = prefs.getLong(READ + threadId, 0)
+    private fun readThrough(threadId: String) =
+        if (threadId.startsWith("app:")) chatReads[threadId] ?: 0 else prefs.getLong(READ + threadId, 0)
 
     // MARK: Android
 
@@ -315,8 +305,10 @@ class MessagesFeature(
      * last sent everything, the store is watched and the computer gets everything again, with the new source.
      */
     private fun accessMayHaveChanged() = worker.execute {
-        val was = shared ?: return@execute // nothing sent yet in this run: the computer's next ask has it
-        if (session.pausedNow() || source() == was) return@execute
+        // Kept across restarts: access given while Seam wasn't running still reaches a computer that
+        // won't ask again. Nothing sent yet: the computer's first ask has it
+        val was = prefs.getInt(SHARED, -1).takeIf { it >= 0 } ?: return@execute
+        if (session.pausedNow() || Threads.shareBits(source()) == was) return@execute
         full()
     }
 
@@ -382,6 +374,7 @@ class MessagesFeature(
         const val ASKED = "asked"
         const val READ = "read:"
         const val SIGNATURES = "signatures"
+        const val SHARED = "shared"
         const val MAX_SENT = 200
         const val SETTLE_MS = 1_500L
     }

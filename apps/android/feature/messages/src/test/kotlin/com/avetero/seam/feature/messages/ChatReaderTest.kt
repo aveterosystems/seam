@@ -27,4 +27,29 @@ class ChatReaderTest {
         assertFalse(ChatReader.isOwner(sender = null, senderName = "Sam", me = null, meName = "Alex"))
         assertFalse("no owner named", ChatReader.isOwner(sender = null, senderName = "Sam", me = null, meName = null))
     }
+
+    @Test fun aLongTitleOrShortcutStaysWithinTheIdLimitAndApart() {
+        val long = "A".repeat(2_000)
+        val a = ChatReader.conversation(null, key = "k", title = long + "1")
+        val b = ChatReader.conversation(null, key = "k", title = long + "2")
+        assertTrue(a.toByteArray().size <= 500)
+        assertNotEquals("one start, two conversations", a, b)
+        assertEquals("the same one again", a, ChatReader.conversation(null, key = "k", title = long + "1"))
+        assertTrue(ChatReader.conversation(long, key = "k", title = "Jo").toByteArray().size <= 500)
+        assertTrue("the whole thread id is kept", "app:${"p".repeat(255)}:$a".toByteArray().size <= 1_000)
+    }
+
+    @Test fun onlyAConversationTheAppNamesCanBeRepliedTo() {
+        assertTrue(ChatReader.repliable("jo-42", hasReplyAction = true))
+        assertFalse("no shortcut: two people with one name could share it", ChatReader.repliable(null, hasReplyAction = true))
+        assertFalse(ChatReader.repliable(" ", hasReplyAction = true))
+        assertFalse(ChatReader.repliable("jo-42", hasReplyAction = false))
+    }
+
+    @Test fun someoneWithNoNameIsNeverThePhonesOwner() {
+        assertEquals("no sender: the owner", "", ChatReader.senderOf(hasSender = false, sender = null, senderName = "", me = "me", meName = null, title = "Jo"))
+        assertEquals("", ChatReader.senderOf(hasSender = true, sender = "me", senderName = "", me = "me", meName = null, title = "Jo"))
+        assertEquals("keyed, unnamed, not the owner", "Jo", ChatReader.senderOf(hasSender = true, sender = "x", senderName = "", me = "me", meName = null, title = "Jo"))
+        assertEquals("Sam", ChatReader.senderOf(hasSender = true, sender = "x", senderName = "Sam", me = "me", meName = null, title = "Jo"))
+    }
 }
