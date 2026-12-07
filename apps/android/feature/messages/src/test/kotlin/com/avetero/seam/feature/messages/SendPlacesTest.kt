@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+package com.avetero.seam.feature.messages
+
+import com.avetero.seam.protocol.v1.SendStatus
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Where a text from the computer goes when the phone has no conversation for it, as on a Galaxy that refuses getOrCreateThreadId. */
+class SendPlacesTest {
+    private val me = "+44 7700 900123"
+    private var nextUnplaced = -1L
+    private fun destination(thread: Long?, addresses: List<String>, find: (String) -> Long? = { null }, sent: List<SentText> = emptyList()) =
+        Threads.destination(thread, addresses, inStore = { emptyList() }, sent = sent, find = find, unplaced = { nextUnplaced-- })
+
+    @Test fun aNewNumberWithNoConversationStillGoesWithAThreadOfItsOwn() {
+        val (thread, address) = destination(null, listOf(me))
+        assertTrue("no store thread yet, never dropped", thread < 0)
+        assertEquals(me, address)
+    }
+
+    @Test fun aNewNumberWithAConversationGoesIntoIt() {
+        assertEquals(42L to me, destination(null, listOf(me), find = { if (Threads.sameAddress(it, "07700900123")) 42 else null }))
+    }
+
+    @Test fun aGroupCantGoAndHasAThreadToBeFailedIn() {
+        val (thread, address) = destination(null, listOf(me, "07700 900456"), find = { 42 })
+        assertNull("can't go: Failed", address)
+        assertTrue(thread < 0)
+    }
+
+    @Test fun aFollowUpWhereAFailedOneHadNoConversationGoesToItsNumber() {
+        val failed = SentText("c1", -5, me, "Hi", 1_000, SendStatus.SEND_STATUS_FAILED)
+        assertEquals(-5L to me, destination(-5, emptyList(), sent = listOf(failed)))
+        assertEquals(42L to me, destination(-5, emptyList(), find = { 42 }, sent = listOf(failed)))
+    }
+
+    @Test fun theAddressFallbackFindsTheOneToOneConversationNotAGroup() {
+        val conversations = listOf(9L to listOf("07700 900123", "07700 900456"), 7L to listOf("07700900123"), 3L to listOf("07700 900999"))
+        assertEquals(7L, Threads.threadFor(me, conversations))
+        assertNull(Threads.threadFor("07700 900000", conversations))
+    }
+
+    @Test fun aShortCodeIsOnlyItsOwnDigits() {
+        assertFalse(Threads.sameAddress("90123", me))
+        assertTrue(Threads.sameAddress("90123", "90123"))
+        assertTrue(Threads.sameAddress("BANK", "bank"))
+        assertFalse(Threads.sameAddress("BANK", "SHOP"))
+    }
+
+    private val waiting = SentText("c1", -1, me, "On my way", 1_000_000, SendStatus.SEND_STATUS_SENDING)
+
+    @Test fun aTextWithNoThreadIsMatchedToTheStoresCopyAndGetsItsThread() {
+        val copies = listOf(
+            StoredCopy("s1", "07700 900999", "On my way", 1_000_200, 11), // someone else
+            StoredCopy("s2", "07700900123", "Other words", 1_000_200, 12),
+            StoredCopy("m3", "07700900123", "On my way", 1_000_200, 13), // a picture, not this text
+            StoredCopy("s4", "07700900123", "On my way", 999_000 - 5_000, 14), // before it was sent
+            StoredCopy("s5", "07700900123", "On my way", 1_000_300, 15),
+        )
+        assertEquals(mapOf("c1" to 15L), Threads.placed(listOf(waiting), copies, now = 1_001_000))
+    }
+
+    @Test fun aPictureWithNoThreadIsMatchedToTheStoresMmsInWholeSeconds() {
+        val picture = waiting.copy(text = "", mms = true)
+        assertEquals(mapOf("c1" to 13L), Threads.placed(listOf(picture), listOf(StoredCopy("m3", "07700900123", "", 1_000_000 - 400, 13)), now = 1_001_000))
+    }
+
+    @Test fun onlyTextsWithNoThreadStillInTimeAndNotFailedAreLookedFor() {
+        val copy = listOf(StoredCopy("s5", me, "On my way", 1_000_300, 15))
+        assertTrue(Threads.placed(listOf(waiting.copy(threadId = 7)), copy, 1_001_000).isEmpty())
+        assertTrue(Threads.placed(listOf(waiting.copy(status = SendStatus.SEND_STATUS_FAILED)), copy, 1_001_000).isEmpty())
+        assertTrue("given up on", Threads.placed(listOf(waiting), copy, 1_000_000 + Threads.PLACE_MS + 1).isEmpty())
+    }
+}

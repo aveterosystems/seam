@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.telephony.CarrierConfigManager
 import android.telephony.SmsManager
+import android.util.Log
 import java.io.File
 import java.util.UUID
 
@@ -39,7 +40,10 @@ internal class MmsSender(private val app: Context) {
             file.writeBytes(pdu)
             val uri = Uri.Builder().scheme("content").authority(authority(app)).path(file.name).build()
             app.getSystemService(SmsManager::class.java).sendMultimediaMessage(app, uri, null, null, sent(file.name))
-        }.onFailure { file.delete() }.isSuccess
+        }.onFailure {
+            file.delete()
+            Log.w("SeamMessages", "picture send failed: ${it.javaClass.simpleName}") // the kind only: never the number or text
+        }.isSuccess
     }
 
     private fun pdu(txid: String, address: String, text: String, picture: ByteArray, mime: String): ByteArray? {

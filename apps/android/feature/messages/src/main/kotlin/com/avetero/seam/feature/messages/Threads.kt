@@ -34,20 +34,82 @@ data class StoredThread(val id: Long, val addresses: List<String>, val messages:
 /** A text sent from the computer that the store may not show yet. */
 data class SentText(
     val clientId: String,
+    /** Below zero while it has no conversation in the store yet: a number of its own, never a store id. */
     val threadId: Long,
     val address: String,
     val text: String,
     val at: Long,
     val status: SendStatus,
     /** Its picture once it arrived whole, shown until the store's copy is there; its id is the client id. */
-    val picture: MessagePicture? = null,    /** Sent with a picture, so as an MMS: the store's copy is an MMS, never an SMS. */
+    val picture: MessagePicture? = null,
+    /** Sent with a picture, so as an MMS: the store's copy is an MMS, never an SMS. */
     val mms: Boolean = false,
+)
+
+/** An outgoing text in the store, as found to place a text sent before it had a conversation. */
+data class StoredCopy(
+    /** "s<id>" for an SMS, "m<id>" for an MMS. */
+    val id: String,
+    val address: String,
+    val body: String,
+    val at: Long,
+    val threadId: Long,
 )
 
 /** Builds the protocol's threads from what the phone has: plain values in, so it's testable without Android. */
 object Threads {
     /** A sent text is matched to the store's copy within this much of when it was sent. */
     private const val MATCH_MS = 60_000L
+
+    /** How long a text sent with no conversation is looked for in the store; after that it keeps its status. */
+    const val PLACE_MS = 5 * 60_000L
+
+    /** The store's date can be a little before the send's: an MMS's is whole seconds. */
+    private const val SLACK_MS = 1_000L
+
+    /**
+     * Where a text from the computer goes: its conversation, and the one number it goes to (null: it
+     * can't go, as a group or with no number, so it's Failed). [thread] is the conversation it was
+     * written in, null for a new one to [addresses]. A new one's conversation is [find]'s, or, with
+     * none, [unplaced]'s number below zero until the store has it: it still goes, never dropped.
+     */
+    fun destination(
+        thread: Long?,
+        addresses: List<String>,
+        inStore: (Long) -> List<String>,
+        sent: Collection<SentText>,
+        find: (String) -> Long?,
+        unplaced: () -> Long,
+    ): Pair<Long, String?> {
+        val address = when {
+            thread == null -> addresses.singleOrNull()
+            // Written where an earlier text with no conversation failed: to that text's number
+            thread < 0 -> sent.firstOrNull { it.threadId == thread }?.address?.takeIf { it.isNotEmpty() }
+            else -> inStore(thread).singleOrNull()
+        }
+        return (thread?.takeIf { it > 0 } ?: address?.let(find) ?: thread ?: unplaced()) to address
+    }
+
+    /**
+     * The one-to-one conversation already held with [address], newest first in [conversations]
+     * (id and numbers): found here, as some phones refuse Telephony.Threads.getOrCreateThreadId.
+     */
+    fun threadFor(address: String, conversations: List<Pair<Long, List<String>>>): Long? =
+        conversations.firstOrNull { (_, to) -> to.size == 1 && sameAddress(to[0], address) }?.first
+
+    /**
+     * Texts sent with no conversation yet (a [SentText.threadId] below zero) that are now in the store,
+     * by client id, with their conversation: the store's outgoing copy to the same number, with the
+     * same words and kind, from the send's time on. One not found within [PLACE_MS] isn't looked for.
+     */
+    fun placed(sent: Collection<SentText>, copies: List<StoredCopy>, now: Long): Map<String, Long> =
+        sent.filter { it.threadId < 0 && it.status != SendStatus.SEND_STATUS_FAILED && now - it.at <= PLACE_MS }
+            .mapNotNull { s ->
+                copies.filter { c ->
+                    c.id.startsWith(if (s.mms) "m" else "s") && c.body == s.text && c.at >= s.at - SLACK_MS &&
+                        c.at - s.at <= MATCH_MS && sameAddress(c.address, s.address)
+                }.minByOrNull { it.at }?.let { s.clientId to it.threadId }
+            }.toMap()
 
     /**
      * An SMS conversation as the computer sees it. [names] gives a contact's name for a number (null
@@ -208,6 +270,14 @@ object Threads {
         contentType.startsWith("video/") -> "Video"
         contentType.startsWith("audio/") -> "Audio"
         else -> "File"
+    }
+
+    /** One party: the same number, or a short code's or name's exact same digits or letters. */
+    fun sameAddress(a: String, b: String): Boolean {
+        val x = a.filter(Char::isDigit)
+        val y = b.filter(Char::isDigit)
+        if (x.length >= MIN_NUMBER_DIGITS && y.length >= MIN_NUMBER_DIGITS) return sameNumber(a, b)
+        return x == y && (x.isNotEmpty() || a.trim().equals(b.trim(), ignoreCase = true))
     }
 
     /** The last digits of two numbers agree: "+44 7700 900123" and "07700900123" are one person. */

@@ -42,6 +42,36 @@ internal class SmsStore(private val resolver: ContentResolver) {
         return recipients.mapNotNull { numbers[it] }
     }
 
+    /** The one-to-one conversation already held with [address], if there is one. */
+    fun threadWith(address: String): Long? {
+        val numbers = canonicalAddresses()
+        return Threads.threadFor(address, conversationRows(Int.MAX_VALUE).map { (id, r) -> id to r.mapNotNull { numbers[it] } })
+    }
+
+    /**
+     * Outgoing texts and pictures stored since [since] (unix ms), drafts and received ones left out:
+     * Android stores what Seam sends itself, so a text sent with no conversation is found here.
+     */
+    fun sentSince(since: Long): List<StoredCopy> {
+        val sms = query(
+            Telephony.Sms.CONTENT_URI, arrayOf("_id", "address", "body", "date", "thread_id"),
+            "type != ${Telephony.Sms.MESSAGE_TYPE_INBOX} AND type != ${Telephony.Sms.MESSAGE_TYPE_DRAFT} AND date >= ?", null, arrayOf(since.toString()),
+        ) { c -> StoredCopy("s${c.getLong(0)}", c.getString(1).orEmpty(), c.getString(2).orEmpty(), c.getLong(3), c.getLong(4)) }
+        val mms = query(
+            Telephony.Mms.CONTENT_URI, arrayOf("_id", "date", "thread_id"),
+            "msg_box != ${Telephony.Mms.MESSAGE_BOX_INBOX} AND msg_box != ${Telephony.Mms.MESSAGE_BOX_DRAFTS} AND date >= ?", null,
+            arrayOf((since / 1000).toString()),
+        ) { c -> Triple(c.getLong(0), c.getLong(1), c.getLong(2)) }.map { (id, date, thread) ->
+            val to = query(Uri.parse("content://mms/$id/addr"), arrayOf("address"), "type = 151", null) { it.getString(0).orEmpty() }
+            val body = query(Uri.parse("content://mms/part"), arrayOf("text"), "mid = ? AND ct = 'text/plain'", null, arrayOf(id.toString())) {
+                it.getString(0)
+            }.filterNotNull().joinToString("\n")
+            // A group's picture has more than one: never a one-to-one send's
+            StoredCopy("m$id", to.singleOrNull().orEmpty(), body, Threads.mmsMs(date), thread)
+        }
+        return sms + mms
+    }
+
     /** What changed is found by comparing these: each conversation's newest date, count and read state. */
     fun signatures(limit: Int): Map<Long, String> = query(conversations, arrayOf("_id", "date", "message_count", "read"), null, "date DESC")
         { c -> c.getLong(0) to "${c.getLong(1)}/${c.getInt(2)}/${c.getInt(3)}" }.take(limit).toMap()

@@ -17,6 +17,7 @@ import android.provider.Telephony
 import android.service.notification.StatusBarNotification
 import android.telephony.SmsManager
 import android.telephony.SmsMessage
+import android.util.Log
 import com.avetero.seam.crypto.PictureOutcome
 import com.avetero.seam.crypto.messageLimits
 import com.avetero.seam.crypto.messageSyncPages
@@ -211,7 +212,9 @@ class MessagesFeature(
 
     /** The SMS store changed: what's new goes to the computer as a change. */
     private fun storeChanged() {
-        if (!source().sms || !prefs.getBoolean(ASKED, false)) return
+        if (!source().sms) return
+        place()
+        if (!prefs.getBoolean(ASKED, false)) return
         smsChanges.look()
     }
 
@@ -253,10 +256,9 @@ class MessagesFeature(
         // A notification's reply takes words only: a picture can't go that way
         if (s.threadId.startsWith("app:")) return replies.send(s.threadId, s.clientId, text, picture = s.hasPicture())
         val source = source()
-        val existing = Threads.smsId(s.threadId)
-        val thread = existing ?: s.addressesList.singleOrNull()?.let { runCatching { Telephony.Threads.getOrCreateThreadId(app, it) }.getOrNull() }
-            ?: return // a group, or nowhere to put it: the computer says Not sent when its hour is up
-        val address = (if (existing != null) store.addresses(thread) else s.addressesList).singleOrNull()
+        val (thread, address) = Threads.destination(Threads.smsId(s.threadId), s.addressesList, store::addresses, sent.values, ::threadFor) {
+            -requestCodes.incrementAndGet().toLong()
+        }
         val ok = source.canSendSms && address != null && (text.isNotEmpty() || s.hasPicture()) && text.codePointCount(0, text.length) <= limits.maxText.toInt()
         sent[s.clientId] = SentText(s.clientId, thread, address.orEmpty(), text, System.currentTimeMillis(),
             if (ok) SendStatus.SEND_STATUS_SENDING else SendStatus.SEND_STATUS_FAILED, mms = s.hasPicture())
@@ -283,8 +285,32 @@ class MessagesFeature(
                 // Still only ever Seam's own receiver: the package is set and fill-in can't change it
                 intents(ACTION_DELIVERED, PendingIntent.FLAG_MUTABLE),
             )
-        }.onFailure { setStatus(s.clientId, SendStatus.SEND_STATUS_FAILED) }
-        resend(thread)
+        }.onFailure { logFailure("send", it); setStatus(s.clientId, SendStatus.SEND_STATUS_FAILED) }
+        resend(thread, s.addressesList)
+    }
+
+    /**
+     * A new conversation's thread: one already held with the number, else Android's. Some phones
+     * refuse getOrCreateThreadId to an app that isn't the default SMS app; the text then goes with
+     * none, and [place] finds where the store put it.
+     */
+    private fun threadFor(address: String): Long? =
+        (if (source().sms) store.threadWith(address) else null)
+            ?: runCatching { Telephony.Threads.getOrCreateThreadId(app, address) }.onFailure { logFailure("thread", it) }.getOrNull()?.takeIf { it > 0 }
+
+    /** Texts sent with no conversation that the store now has go to the computer in theirs. */
+    private fun place() {
+        val waiting = sent.values.filter { it.threadId < 0 }
+        if (waiting.isEmpty()) return
+        val now = System.currentTimeMillis()
+        val placed = Threads.placed(waiting, store.sentSince(maxOf(waiting.minOf { it.at }, now - Threads.PLACE_MS) - 1_000), now)
+        for ((id, thread) in placed) sent[id]?.let { sent[id] = it.copy(threadId = thread) }
+        for (thread in placed.values.distinct()) resend(thread)
+    }
+
+    /** The exception's kind only: never a number or a word of the text. */
+    private fun logFailure(what: String, e: Throwable) {
+        Log.w(TAG, "$what failed: ${e.javaClass.simpleName}")
     }
 
     /** The last piece of a picture the computer is sending came: it goes now. */
@@ -368,11 +394,15 @@ class MessagesFeature(
         resend(s.threadId)
     }
 
-    private fun resend(thread: Long) {
+    /** [to]: the numbers a text with no conversation went to, as the store can't say. */
+    private fun resend(thread: Long, to: List<String> = emptyList()) {
         // Paused: nothing would go, and reading the store would keep its pictures' previews
         if (session.pausedNow()) return
-        val t = if (source().sms) store.thread(thread, perPage = limits.messagesPerPage.toInt()) else null
-        changed(smsThread(t ?: StoredThread(thread, sent.values.filter { it.threadId == thread }.map { it.address }.distinct(), emptyList(), false)))
+        // No conversation yet: the computer shows it Sending until the store has it; a failure goes at once
+        if (thread < 0 && sent.values.none { it.threadId == thread && it.status == SendStatus.SEND_STATUS_FAILED }) return
+        val t = if (thread > 0 && source().sms) store.thread(thread, perPage = limits.messagesPerPage.toInt()) else null
+        val numbers = to.ifEmpty { sent.values.filter { it.threadId == thread }.map { it.address }.filter(String::isNotEmpty).distinct() }
+        changed(smsThread(t ?: StoredThread(thread, numbers, emptyList(), false)))
     }
 
     // MARK: Read marks
@@ -463,5 +493,6 @@ class MessagesFeature(
         const val SHARED = "shared"
         const val MAX_SENT = 200
         const val SETTLE_MS = 1_500L
+        const val TAG = "SeamMessages"
     }
 }
