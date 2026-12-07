@@ -3,6 +3,10 @@ package com.avetero.seam
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -62,7 +66,7 @@ fun MessagesScreen(apps: ChatApps, defaultSms: ChatApp?, asked: Boolean, onSwitc
     val dim by animateFloatAsState(if (access) 1f else 0.4f, Motion.ease(400), label = "dim")
     SubScreen("Messages", onBack) {
         Section(null) {
-            Item("Show on your computer", messagesLine(asked, access, texts, list.count { apps.on(it.id) }), lead = painterResource(R.drawable.ic_message), highlighted = asked)
+            Item("Show on your computer", messagesLine(asked, access, texts, list.count { apps.on(it.id) }), lead = painterResource(R.drawable.ic_laptop), highlighted = asked && (access || texts))
         }
         Unfold(textsInThisBuild || !access) {
             Section("Where they come from") {
@@ -71,20 +75,23 @@ fun MessagesScreen(apps: ChatApps, defaultSms: ChatApp?, asked: Boolean, onSwitc
                 Unfold(!access) { NotificationAccessItem(false, "Chats from other apps", "RCS and WhatsApp need notification access", optional = true) }
             }
         }
-        Section(
+        if (list.isEmpty()) {
+            EmptyState(R.drawable.ic_app, "No chat apps yet", "Each app shows here once a chat arrives from it", Modifier.fillMaxWidth().padding(top = 8.dp))
+        } else Section(
             "Chat apps",
-            footnote = if (list.isEmpty()) null else "New apps start on. Switched off, an app's chats leave your computer. RCS messages you send from this phone don't show.",
+            footnote = "New apps start on. Switched off, an app's chats leave your computer. RCS messages you send from this phone don't show on your computer.",
         ) {
-            if (list.isEmpty()) Item("No chat apps yet", "Each app shows here once a chat arrives from it", lead = painterResource(R.drawable.ic_app))
             for (a in list) {
                 val icon = appIcon(a.id)
+                val on = apps.on(a.id)
+                // Under the dim a switch keeps its own colours, so an on switch still reads on; the row just can't be changed
                 Box(Modifier.graphicsLayer { alpha = dim }) {
-                    SwitchItem(
-                        a.name,
-                        if (a.id == defaultSms?.id) "Your texting app · RCS chats" else null,
-                        apps.on(a.id), { onSwitch(a.id, it) },
-                        lead = icon ?: painterResource(R.drawable.ic_app), leadIsImage = icon != null, enabled = access,
-                    )
+                    Item(
+                        a.name, if (a.id == defaultSms?.id) "Your texting app · RCS chats" else null,
+                        lead = icon ?: painterResource(R.drawable.ic_app), leadIsImage = icon != null,
+                        role = Role.Switch, checked = on, bounce = on,
+                        onClick = if (access) ({ onSwitch(a.id, !on) }) else null,
+                    ) { SeamSwitch(on, null) }
                 }
             }
         }
