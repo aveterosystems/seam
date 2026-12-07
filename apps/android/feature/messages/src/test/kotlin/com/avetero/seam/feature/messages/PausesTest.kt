@@ -98,4 +98,12 @@ class PausesTest {
         val after = Held(stored)
         assertEquals(true, Pauses.fullNow(paused = false, answerOwed = false, shared = true, held = after))
     }
+
+    @Test fun aFullSyncThatWentNowhereIsTriedAgainAtTheNextCatchUpWithoutARestart() {
+        held.paused()
+        assertEquals(true, Pauses.fullNow(paused = false, answerOwed = false, shared = true, held = held))
+        held.clear() // the full sync starts, then can't be paged
+        held.fullFailed()
+        assertEquals("the next reconnect tries again", true, Pauses.fullNow(paused = false, answerOwed = false, shared = true, held = held))
+    }
 }

@@ -331,7 +331,7 @@ class MessagesFeature(
             .map { (id, texts) -> smsThread(StoredThread(id, texts.map { it.address }.distinct(), emptyList(), false)) }
         val sent = push(Threads.full(stored.map(::smsThread) + unplaced, chats.threads(::readThrough, ::chatsOn, textsFrom()), more, source))
         // Only now is nothing owed: had Seam stopped before, or the sync not gone, the next catch-up sends everything
-        if (sent) prefs.edit().remove(ANSWER_OWED).remove(FULL_DUE).apply()
+        if (sent) prefs.edit().remove(ANSWER_OWED).remove(FULL_DUE).apply() else held.fullFailed()
     }
 
     /** The SMS store changed: what's new goes to the computer as a change. */

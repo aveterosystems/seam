@@ -67,6 +67,11 @@ internal class Held(
     /** Seam resumed: there was a pause, whether or not [paused] heard of it yet, so the same applies. */
     fun resumed() = paused()
 
+    /** A full sync went nowhere: still due, in this process as in the next (the caller kept it owed). */
+    fun fullFailed() {
+        fullDue = true
+    }
+
     /**
      * Whether the computer should get everything again now: once after any pause, when Seam isn't
      * paused. Nothing confirms what reached the session before a pause, a full sync or more than
