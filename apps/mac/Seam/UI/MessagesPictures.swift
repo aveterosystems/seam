@@ -83,11 +83,7 @@ extension PictureTile {
     @ViewBuilder fileprivate func cardEnd(_ load: PictureLoad?) -> some View {
         switch load {
         case .loading?: ProgressView().controlSize(.small).frame(width: 20, height: 20)
-        case .failed?:
-            // The card is narrow: the action as a symbol, named for VoiceOver and on hover
-            Button { open(picture.id) } label: { Image(systemName: "arrow.clockwise") }
-                .buttonStyle(.bordered).controlSize(.small)
-                .help("Try again").accessibilityLabel("Try again")
+        case .failed?: Button("Try again") { open(picture.id) }.buttonStyle(.bordered).controlSize(.small)
         default: Image(systemName: "arrow.down.circle").font(.system(size: 17)).foregroundStyle(SeamStyle.Win.fg2)
         }
     }
@@ -119,10 +115,10 @@ struct PicturePlaceholder: View {
     var symbol = "photo"
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             // Quieter where nothing can be done here (a chat's photo that stays on the phone)
             Image(systemName: symbol).font(.system(size: 19, weight: .light)).foregroundStyle(trailing == nil ? SeamStyle.Win.fg3 : SeamStyle.Win.fg2)
-                .frame(width: 28).contentTransition(.symbolEffect(.replace))
+                .frame(width: 24).contentTransition(.symbolEffect(.replace))
             VStack(alignment: .leading, spacing: 1) {
                 Text("Photo").font(.body.weight(.medium)).foregroundStyle(SeamStyle.Win.fg)
                 if let detail {
@@ -132,10 +128,10 @@ struct PicturePlaceholder: View {
                 }
             }
             .layoutPriority(1)
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
             trailing.fixedSize()
         }
-        .padding(.leading, 16).padding(.trailing, 12)
+        .padding(.leading, 14).padding(.trailing, 12)
         .frame(width: Self.size.width, height: Self.size.height)
         .background(SeamStyle.Win.fill2)
     }

@@ -139,9 +139,7 @@ private struct ItemView: View {
                 }
                 HStack(alignment: .center, spacing: 6) {
                     if m.outgoing { Spacer(minLength: 60) }
-                    // Written here and not gone yet (waiting, or not sent): lighter, words and picture alike
-                    BubbleShape(message: m, thread: thread, messages: messages, phone: phoneName, open: open)
-                        .opacity(b.local != nil ? 0.6 : 1)
+                    BubbleShape(message: m, pending: b.local != nil, thread: thread, messages: messages, phone: phoneName, open: open)
                     if !m.outgoing { Spacer(minLength: 60) }
                 }
                 if let status {
@@ -160,6 +158,8 @@ private struct ItemView: View {
 /// here is lighter, with its words under it.
 private struct BubbleShape: View {
     let message: Seam_V1_TextMessage
+    /// Written here and not gone yet (waiting, or not sent): the picture lighter, the words pale teal.
+    var pending = false
     let thread: Seam_V1_MessageThread
     let messages: MessagesFeature
     /// The phone's own name, for where a picture is.
@@ -172,6 +172,7 @@ private struct BubbleShape: View {
             ForEach(message.pictures, id: \.id) { p in
                 PictureTile(picture: p, message: message, thread: thread, messages: messages, phone: phone,
                             joined: p.id == message.pictures.last?.id && !message.text.isEmpty, open: open)
+                    .opacity(pending ? 0.55 : 1)
             }
             // A photo that stayed on the phone: a picture-sized card like one with no preview
             if photoOnPhone {
@@ -211,8 +212,8 @@ private struct BubbleShape: View {
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 7)
-        .foregroundStyle(message.outgoing ? SeamStyle.onTeal : SeamStyle.Win.fg)
-        .background(captionShape.fill(message.outgoing ? AnyShapeStyle(SeamStyle.teal) : AnyShapeStyle(SeamStyle.Win.fill2)))
+        .foregroundStyle(pending ? SeamStyle.tealInk : message.outgoing ? SeamStyle.onTeal : SeamStyle.Win.fg)
+        .background(captionShape.fill(pending ? AnyShapeStyle(SeamStyle.teal.opacity(0.15)) : message.outgoing ? AnyShapeStyle(SeamStyle.teal) : AnyShapeStyle(SeamStyle.Win.fill2)))
         }
         .contextMenu {
             Button("Copy") { copyText(message.text) }
