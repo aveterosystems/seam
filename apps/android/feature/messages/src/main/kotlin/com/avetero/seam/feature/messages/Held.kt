@@ -13,9 +13,8 @@ import com.avetero.seam.protocol.v1.MessageThread
 internal class Held(private val now: () -> Long = System::currentTimeMillis) {
     private val removed = LinkedHashSet<String>()
     private val changed = LinkedHashSet<String>()
-    /** The last flush's, and when: a pause just after it may have stopped it going ([paused]). */
-    private var flushed: Pair<List<String>, List<String>> = emptyList<String>() to emptyList()
-    private var flushedAt: Long? = null
+    /** Each recent flush's ids, and when: a pause just after any of them may have stopped it going ([paused]). */
+    private val flushed = ArrayDeque<Triple<Long, List<String>, List<String>>>()
 
     fun removed(ids: Collection<String>) {
         removed += ids
@@ -35,9 +34,11 @@ internal class Held(private val now: () -> Long = System::currentTimeMillis) {
         val gone = removed.filterNot(exists)
         val threads = changed.mapNotNull(thread)
         val ids = threads.map { it.id }
-        clear()
-        flushed = gone to ids
-        flushedAt = now()
+        removed.clear()
+        changed.clear()
+        val at = now()
+        flushed.removeAll { at - it.first > RACE_MS }
+        flushed.addLast(Triple(at, gone, ids))
         if (gone.isNotEmpty() || threads.isNotEmpty()) push(MessageSync.newBuilder().addAllRemovedThreads(gone).addAllThreads(threads).build())
     }
 
@@ -46,17 +47,18 @@ internal class Held(private val now: () -> Long = System::currentTimeMillis) {
      * been dropped. It's held again, to go on resume; a second time does no harm.
      */
     fun paused() {
-        val at = flushedAt ?: return
-        if (now() - at > RACE_MS) return
-        removed(flushed.first)
-        flushed.second.forEach(::changed)
+        val at = now()
+        for ((sent, gone, ids) in flushed) if (at - sent <= RACE_MS) {
+            removed(gone)
+            ids.forEach(::changed)
+        }
+        flushed.clear()
     }
 
     fun clear() {
         removed.clear()
         changed.clear()
-        flushed = emptyList<String>() to emptyList()
-        flushedAt = null
+        flushed.clear()
     }
 
     private companion object {

@@ -42,6 +42,19 @@ class HeldTest {
         assertEquals(listOf("app:a:2"), pushed.last().threadsList.map { it.id })
     }
 
+    @Test fun twoRemovalsAQueuedPauseOvertookBothGoOnResume() {
+        held.removed(listOf("app:a:1"))
+        flush(paused = false)
+        clock += 10
+        held.removed(listOf("app:b:1"))
+        flush(paused = false)
+        // The pause was queued before both: the session drops both pushes
+        clock += 10
+        held.paused()
+        flush(paused = false)
+        assertEquals(listOf("app:a:1", "app:b:1"), pushed.last().removedThreadsList)
+    }
+
     @Test fun aFlushLongBeforeAPauseIsNotSentAgain() {
         held.removed(listOf("app:a:1"))
         flush(paused = false)
