@@ -77,10 +77,14 @@ class ChatLog(private val maxThreads: Int = 50, private val maxMessages: Int = 2
         val fresh = e.messages.filter { (it.text.isNotBlank() || it.attachment.isNotEmpty() || it.picture != null) && !inSms(it) }
         val chat = chats[id]
         if (chat == null && fresh.isEmpty()) return revoked
-        // Only how to reply: its messages (and their pictures) live in [Chat.messages], where pausing drops them
-        val meta = e.copy(messages = emptyList(), bigPicture = null)
+        // A group once is a group for good: an app that drops its flag, or two people in the kept history, say so
+        val group = e.group || chat?.meta?.group == true ||
+            ChatReader.isGroup(false, null, chat?.messages.orEmpty().map { it.from } + fresh.map { it.from })
+        // Only how to reply: its messages (and their pictures) live in [Chat.messages], where pausing drops them.
+        // A group has no number to text
+        val meta = e.copy(messages = emptyList(), bigPicture = null, group = group, number = if (group) "" else e.number)
         val c = chat ?: Chat(meta).also { chats[id] = it }
-        var changed = chat == null || c.meta.canReply != e.canReply || c.meta.key != e.key || c.meta.title != e.title
+        var changed = chat == null || c.meta.canReply != e.canReply || c.meta.key != e.key || c.meta.title != e.title || c.meta.group != group
         c.meta = meta
         for (m in fresh) {
             val mid = m.id
@@ -155,7 +159,7 @@ class ChatLog(private val maxThreads: Int = 50, private val maxMessages: Int = 2
     fun has(threadId: String) = threadId in chats
 
     /** The number a reply may go to as a text, once its notification is gone (the default SMS app's one-to-one chats). */
-    fun textTarget(threadId: String): String? = chats[threadId]?.meta?.number?.takeIf { it.isNotEmpty() }
+    fun textTarget(threadId: String): String? = chats[threadId]?.meta?.takeIf { !it.group }?.number?.takeIf { it.isNotEmpty() }
 
     /** An app switched off in Messages: its chats go, and their ids are returned for the computer to drop. */
     fun drop(appId: String): List<String> =

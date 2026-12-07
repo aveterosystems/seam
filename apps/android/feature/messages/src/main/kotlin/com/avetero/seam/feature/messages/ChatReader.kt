@@ -25,7 +25,7 @@ internal object ChatReader {
             ?.toString().orEmpty().ifBlank { appName }
         val messages = bundles.mapNotNull { (it as? Bundle)?.let { b -> message(b, me, title) } }
         if (messages.isEmpty()) return null
-        val group = extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION)
+        val group = isGroup(extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION), extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE), messages.map { it.from })
         return ChatEvent(
             appId = sbn.packageName,
             appName = appName,
@@ -39,6 +39,13 @@ internal object ChatReader {
             number = if (group) "" else others(bundles, me).let { p -> numberOf(p.map { it.uri }, p.map { it.key }, e164) },
         )
     }
+
+    /**
+     * A group: the app says so, gives the conversation a title (MessagingStyle titles only groups), or
+     * more than one person other than the owner ("") wrote in it. Never answered as a one-to-one text.
+     */
+    fun isGroup(flagged: Boolean, conversationTitle: CharSequence?, senders: List<String>): Boolean =
+        flagged || !conversationTitle.isNullOrBlank() || senders.filter { it.isNotEmpty() }.distinct().size > 1
 
     /** The people other than the owner who sent the messages, as their Person carries them. */
     @Suppress("DEPRECATION")

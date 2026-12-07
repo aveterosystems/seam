@@ -132,4 +132,40 @@ class ChatAppsTest {
         assertFalse("another app's chat: its number is blanked", ChatApps.textable("com.whatsapp", "+447700900123", group = false, defaultSms = sms, hasSmsThread = known))
         assertFalse("no number", ChatApps.textable(sms, "", group = false, defaultSms = sms) { true })
     }
+
+    @Test fun aChatWithATitleOrTwoOtherPeopleIsAGroupAndNeverTexted() {
+        val sam = Person.Builder().setName("Sam").setUri("tel:+44 7700 900456").build()
+        fun read(style: Notification.MessagingStyle): ChatEvent {
+            val n = Notification.Builder(context, "chats").setSmallIcon(android.R.drawable.ic_dialog_info).setStyle(style).build()
+            @Suppress("DEPRECATION")
+            val sbn = StatusBarNotification("com.google.android.apps.messaging", "x", 7, null, Process.myUid(), 0, 0, n, Process.myUserHandle(), 1_000)
+            return ChatReader.read(sbn, "Messages", canReply = true)!!
+        }
+        val me = Person.Builder().setName("Me").build()
+        val titled = read(Notification.MessagingStyle(me).setConversationTitle("Family").setGroupConversation(false)
+            .addMessage(Notification.MessagingStyle.Message("Lunch Sunday?", 1_000, jo)))
+        assertTrue("a conversation title", titled.group)
+        assertEquals("", titled.number)
+        val two = read(Notification.MessagingStyle(me).addMessage(Notification.MessagingStyle.Message("Lunch Sunday?", 1_000, jo))
+            .addMessage(Notification.MessagingStyle.Message("I'm in", 2_000, sam)))
+        assertTrue("two other people wrote", two.group)
+        assertEquals("", two.number)
+    }
+
+    @Test fun aChatIsAGroupOnceItsKeptHistoryHasTwoOtherPeople() {
+        val sms = "com.google.android.apps.messaging"
+        fun from(who: String, at: Long) = ChatEvent(sms, "Messages", "c1", "Jo", group = false, key = "k", canReply = false,
+            messages = listOf(ChatMessage(who, "Hi", at)), number = "+447700900123")
+        val log = ChatLog()
+        val id = log.add(from("Jo", 1_000)).single()
+        assertEquals("+447700900123", log.textTarget(id))
+        log.add(from("Sam", 2_000))
+        assertNull("one notification each, two people in all: a group", log.textTarget(id))
+        assertTrue(log.thread(id, 0)!!.group)
+        assertEquals(ReplyKind.REPLY_KIND_UNSPECIFIED, log.thread(id, 0, canText = true)!!.reply)
+        log.add(from("Jo", 3_000))
+        assertNull("still a group, though this notification shows one person", log.textTarget(id))
+        assertFalse(ChatReader.isGroup(false, " ", listOf("Jo", "", "Jo")))
+        assertTrue(ChatReader.isGroup(true, null, emptyList()))
+    }
 }
