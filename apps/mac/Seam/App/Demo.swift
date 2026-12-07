@@ -90,16 +90,19 @@ enum Demo {
                 popover.contentViewController = NSHostingController(rootView: PopoverView(controller: controller))
             }
         }
+        // SEAM_DEMO_QUIET: never take focus from whatever the user is doing (captured by window number instead)
+        let quiet = env["SEAM_DEMO_QUIET"] != nil
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-            NSApp.activate(ignoringOtherApps: true) // captured active, as people see it
+            if !quiet { NSApp.activate(ignoringOtherApps: true) } // captured active, as people see it
             if env["SEAM_DEMO_MESSAGES"] != nil, let main = NSApp.windows.first(where: { $0.isVisible && ["Messages", "Notifications"].contains($0.title) }) {
                 main.setContentSize(NSSize(width: 1100, height: 700))
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                    if quiet { return }
                     NSApp.activate(ignoringOtherApps: true)
                     main.makeKeyAndOrderFront(nil)
                 }
             }
-            NSApp.windows.first { $0.isVisible && $0 !== popover && $0.frame.width > 400 }?.makeKeyAndOrderFront(nil)
+            if !quiet { NSApp.windows.first { $0.isVisible && $0 !== popover && $0.frame.width > 400 }?.makeKeyAndOrderFront(nil) }
             for w in NSApp.windows where w.isVisible && w !== popover && w.frame.width > 400 { print("SEAM_DEMO_WINDOW \(w.windowNumber) \(w.title)") }
             fflush(stdout)
         }
@@ -142,7 +145,7 @@ enum Demo {
         window.setFrameOrigin(origin)
         // SEAM_DEMO_FLOAT: above other windows, so macOS keeps drawing it while it's recorded
         if ProcessInfo.processInfo.environment["SEAM_DEMO_FLOAT"] != nil { window.level = .floating }
-        window.makeKeyAndOrderFront(nil)
+        if ProcessInfo.processInfo.environment["SEAM_DEMO_QUIET"] == nil { window.makeKeyAndOrderFront(nil) } else { window.orderFront(nil) }
         windows.append(window)
         return window
     }
