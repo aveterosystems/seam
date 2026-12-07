@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+package com.avetero.seam.feature.messages
+
+import com.avetero.seam.protocol.v1.MessageSync
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** The settings collector and the session's resume, both reaching Messages' pause handling. */
+class PausesTest {
+    private val held = Held()
+    private var paused = false
+    private var picturesDropped = 0
+    private val pushed = ArrayList<MessageSync>()
+    private var fullSyncs = 0
+    private val watch = PauseWatch()
+
+    private val pauses = Pauses(held, { paused }, { picturesDropped++ }) {
+        if (held.takeFullDue(paused)) fullSyncs++ else held.flush(paused, { false }, { null }) { pushed += it }
+    }
+
+    /** What SeamApplication's collector does with each settings value it sees. */
+    private fun collectorSees(pausedUntil: Long) {
+        if (watch.isNew(pausedUntil)) pauses.paused()
+    }
+
+    @Test fun aTimedPauseTheCollectorSeesOnlyAfterItRanOutStillDropsPicturesAndSendsEverything() {
+        held.removed(listOf("app:a:1"))
+        held.flush(false, { false }, { null }) { pushed += it } // overtaken by the pause, so dropped
+        // The pause came and ran out; no resume, and the collector runs only now
+        collectorSees(pausedUntil = 1_000)
+        assertEquals("pictures kept from before the pause go", 1, picturesDropped)
+        assertEquals("everything goes again at once", 1, fullSyncs)
+    }
+
+    @Test fun aQuickPauseAndResumeTheCollectorNeverSawStillDropsPicturesAndSendsEverything() {
+        // Conflated: the collector only ever sees no pause
+        collectorSees(pausedUntil = 0)
+        pauses.resumed()
+        assertEquals(1, picturesDropped)
+        assertEquals(1, fullSyncs)
+    }
+
+    @Test fun aCollectorRunningAfterTheResumeDropsPicturesAgainAndNothingIsLost() {
+        pauses.resumed()
+        collectorSees(pausedUntil = 5_000)
+        assertEquals(2, picturesDropped)
+        assertTrue("at least one full sync", fullSyncs >= 1)
+    }
+
+    @Test fun whileStillPausedPicturesGoButNothingIsSentUntilTheResume() {
+        paused = true
+        collectorSees(pausedUntil = Long.MAX_VALUE)
+        assertEquals(1, picturesDropped)
+        assertEquals(0, fullSyncs)
+        paused = false
+        pauses.resumed()
+        assertEquals(1, fullSyncs)
+    }
+
+    @Test fun oneLongPauseSeenInManySettingsDropsPicturesOnce() {
+        paused = true
+        collectorSees(Long.MAX_VALUE)
+        collectorSees(Long.MAX_VALUE)
+        assertEquals(1, picturesDropped)
+    }
+}

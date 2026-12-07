@@ -106,6 +106,7 @@ class MessagesFeature(
     }
     private val names = HashMap<String, String?>()
     private val held = Held()
+    private val pauses = Pauses(held, { session.pausedNow() }, ::dropPictures, ::catchUp)
     /** Each SMS conversation's newest date, count and read state, as last sent; null until read from [prefs]. */
     private var signatures: Map<Long, String>? = null
     private var observing = false
@@ -142,11 +143,7 @@ class MessagesFeature(
      * collector can run late, or miss a pause and resume close together altogether.
      */
     override fun onResumed(session: SessionApi) {
-        worker.execute {
-            dropPictures()
-            held.resumed()
-            catchUp()
-        }
+        worker.execute { pauses.resumed() }
     }
 
     /**
@@ -177,12 +174,7 @@ class MessagesFeature(
 
     /** Seam was paused on the phone: every picture kept here goes, and what was just sent may not have. */
     fun paused() {
-        worker.execute {
-            dropPictures()
-            held.paused()
-            // Heard of only once the pause was over (a timed one ended, say): nothing else will look
-            if (!session.pausedNow()) catchUp()
-        }
+        worker.execute { pauses.paused() }
     }
 
     /** Paused now, and nothing of a picture kept from before it. */
