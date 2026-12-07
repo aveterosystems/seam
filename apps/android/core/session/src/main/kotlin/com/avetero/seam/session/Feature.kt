@@ -23,6 +23,9 @@ interface Feature {
     /** Called each time the Mac becomes reachable. */
     fun onConnected(session: SessionApi) {}
 
+    /** Called when the user ends a pause, connected or not; [onConnected] doesn't come again if still connected. */
+    fun onResumed(session: SessionApi) {}
+
     fun receive(payload: Payload, fromPeer: String) {}
 
     /** The Mac was forgotten: drop anything kept from it. */

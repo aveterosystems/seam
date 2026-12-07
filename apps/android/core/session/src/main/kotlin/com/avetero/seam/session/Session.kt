@@ -247,6 +247,7 @@ class Session(
         val wasPaused = paused()
         switches.savePause(0)
         if (!wasPaused || mac == null) return@launch
+        features.forEach { runCatching { it.onResumed(this@Session) } } // a feature bug never stops a resume
         queueHello()
         reconsider()
         if (canSend() || canSendHello()) flush()
