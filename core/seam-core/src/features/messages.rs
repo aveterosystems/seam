@@ -37,6 +37,8 @@ pub const MAX_ID: usize = 1_000;
 /// Names and numbers, in characters, and a thread's numbers: what the computer keeps of them.
 pub const MAX_NAME: usize = 200;
 pub const MAX_ADDRESSES: usize = 50;
+/// Pictures in one text, as the computer keeps them; past this the rest are left out of a sync.
+pub const MAX_PICTURES_PER_MESSAGE: usize = 10;
 /// Each piece of a sync, encoded: under the 256 KB padding bucket with room for the envelope.
 pub const MAX_SYNC_BYTES: usize = 200_000;
 
@@ -137,12 +139,19 @@ fn split(mut t: MessageThread) -> Vec<MessageThread> {
 }
 
 /// One message that fits `room` bytes: one too big for a piece on its own loses its pictures'
-/// previews, then the end of its text.
+/// previews, then the end of its text. Its pictures are first held to what the computer keeps,
+/// so what's left once previews and text are gone always fits.
 fn fit(mut m: TextMessage, room: usize) -> TextMessage {
     m.from = cap(&m.from, MAX_NAME);
     m.attachment = cap(&m.attachment, MAX_NAME);
     if m.client_id.len() > MAX_ID {
         m.client_id.clear(); // it can't be one the computer wrote
+    }
+    // A picture whose id is too long is left out whole, never cut, so it can't ask for another
+    m.pictures.retain(|p| p.id.len() <= MAX_NAME);
+    m.pictures.truncate(MAX_PICTURES_PER_MESSAGE);
+    for p in &mut m.pictures {
+        p.mime = cap(&p.mime, MAX_NAME);
     }
     if m.encoded_len() > room {
         for p in &mut m.pictures {

@@ -9,8 +9,8 @@ use seam_core::features::messages::pictures::{
     self as picture_rules, MAX_PREVIEW_BYTES, MAX_SEND_BYTES, split,
 };
 use seam_core::features::messages::{
-    CAPABILITY, MAX_ADDRESSES, MAX_ID, MAX_MESSAGES_PER_THREAD, MAX_NAME, MAX_TEXT, MAX_THREADS,
-    SEND_WAIT_S, SYNC_WAIT_S, cap,
+    CAPABILITY, MAX_ADDRESSES, MAX_ID, MAX_MESSAGES_PER_THREAD, MAX_NAME, MAX_PICTURES_PER_MESSAGE,
+    MAX_TEXT, MAX_THREADS, SEND_WAIT_S, SYNC_WAIT_S, cap,
 };
 use seam_core::proto::v1::{
     MessagePicture, MessageRead, MessageRequest, MessageSend, MessageSource, MessageSync,
@@ -32,8 +32,6 @@ pub use pictures::{FullPicture, MAX_CACHE_BYTES, PictureState};
 const NEW_PREFIX: &str = "new:";
 /// A text from the phone, as kept here: a long MMS's words, not a document.
 const MAX_STORED_TEXT: usize = 10_000;
-/// Pictures in one text from the phone, as kept here.
-const MAX_PICTURES_PER_MESSAGE: usize = 10;
 /// Previews kept across every conversation: past this, the oldest conversations' go (their
 /// pictures still open whole).
 pub const MAX_PREVIEWS_BYTES: usize = 32 * 1024 * 1024;
