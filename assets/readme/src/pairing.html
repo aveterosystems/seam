@@ -39,8 +39,11 @@ body { font: 13px -apple-system, sans-serif; color: rgba(0,0,0,.85); }
     <div class="right">
       <div class="qr"><img src="qr.png"></div>
       <!-- PairingView.swift: the stitch's grey travelling dots over the line, never an amber warning -->
-      <div style="width:120px;height:0;border-top:2px dotted rgba(0,0,0,.4);margin-top:2px"></div>
-      <div class="sec" style="font-size:10px;font-variant-numeric:tabular-nums">Waiting for your phone · code expires in 4:32</div>
+      <div style="display:flex;flex-direction:column;align-items:center;gap:8px">
+        <div style="width:120px;height:0;border-top:2px dotted rgba(0,0,0,.4);margin-top:2px"></div>
+        <div class="sec" style="font-size:10px;font-variant-numeric:tabular-nums">Waiting for your phone · code expires in 4:32</div>
+      </div>
+      <div class="sec" style="font-size:10px">Keep this open. Pairing can take a few minutes.</div>
     </div>
   </div>
 </div>
