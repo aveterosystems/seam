@@ -2,8 +2,9 @@
 import SeamSession
 import SwiftUI
 
-/// The main window's menus: View switches tabs (⌘1–⌘3), Conversation starts one and moves between
-/// them (⌘N, ⌘↓, ⌘↑), and Edit › Find searches them (⌘F). Each opens the window if it's closed.
+/// The main window's menus: View switches tabs (⌘1–⌘3, opening the window if it's closed),
+/// Conversation starts one and moves between them (⌘N; ⌃Tab ⌃⇧Tab, as Messages has them, and ⌘↓ ⌘↑
+/// outside text fields, from ConversationKeys), and Edit › Find searches them (⌘F, on Messages).
 struct MainCommands: Commands {
     let controller: SeamController
 
@@ -36,22 +37,22 @@ private struct ConversationCommands: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        let ids = controller.messages.threads.map(\.id)
+        let ids = controller.messages.threads.filter { MessageLooks.matches($0, controller.main.search) }.map(\.id)
+        let open = controller.messages.lastOpen
         Button("New message") { controller.open(.newMessage(to: ""), openWindow) }
             .keyboardShortcut("n")
             .disabled(!controller.canCompose)
         Divider()
-        Button("Next conversation") { move(1, ids) }
-            .keyboardShortcut(.downArrow)
-            .disabled(WindowLooks.neighbour(of: controller.messages.open, in: ids, step: 1) == nil)
-        Button("Previous conversation") { move(-1, ids) }
-            .keyboardShortcut(.upArrow)
-            .disabled(controller.messages.open == nil || WindowLooks.neighbour(of: controller.messages.open, in: ids, step: -1) == nil)
+        Button("Next conversation") { move(1) }
+            .keyboardShortcut(.tab, modifiers: .control)
+            .disabled(WindowLooks.neighbour(of: open, in: ids, step: 1) == nil)
+        Button("Previous conversation") { move(-1) }
+            .keyboardShortcut(.tab, modifiers: [.control, .shift])
+            .disabled(open == nil || WindowLooks.neighbour(of: open, in: ids, step: -1) == nil)
     }
 
-    private func move(_ step: Int, _ ids: [String]) {
-        guard let id = WindowLooks.neighbour(of: controller.messages.open, in: ids, step: step) else { return }
-        controller.open(.thread(id), openWindow)
+    private func move(_ step: Int) {
+        if controller.moveConversation(step) { controller.open(nil, openWindow) }
     }
 }
 

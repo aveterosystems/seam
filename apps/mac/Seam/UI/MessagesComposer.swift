@@ -40,7 +40,7 @@ struct Composer: View {
     }
 
     /// Where this composer's unsent words are kept: its conversation, or "" for New Message.
-    private var draftKey: String { thread?.id ?? "" }
+    private var draftKey: String { thread?.id ?? DraftBook.newMessage }
 
     private var attachable: Bool {
         canAttach ?? MessageLooks.canAttach(thread, phoneSendsPictures: controller.messages.phoneSendsPictures)
@@ -142,10 +142,10 @@ struct Composer: View {
         .animation(Motion.fade, value: dropping)
         .animation(Motion.spatial(reduce), value: attachment == nil)
         .onChange(of: attachable) { _, can in if !can { slot.set(nil) } }
-        .onChange(of: text) { _, words in controller.main.drafts[draftKey] = words.isEmpty ? nil : words }
+        .onChange(of: text) { _, words in controller.main.book.setDraft(words, for: draftKey) }
         .onChange(of: attachable && reason == nil, initial: true) { _, can in pasteAttaches = can }
         .onAppear {
-            text = controller.main.drafts[draftKey] ?? ""
+            text = controller.main.book.draft(draftKey)
             watchPaste()
             #if DEBUG
             if thread != nil, ProcessInfo.processInfo.environment["SEAM_DEMO_MESSAGES"] == "attach" {
@@ -165,11 +165,11 @@ struct Composer: View {
             await focusAtEnd()
         }
         .onChange(of: controller.main.replyAsked) { if reason == nil { Task { await focusAtEnd() } } }
-        // Letters typed while the list has the keyboard: they start the reply
-        .onChange(of: controller.main.typed) { _, typed in
-            guard !typed.isEmpty, reason == nil else { return }
-            text += typed
-            controller.main.typed = ""
+        // Letters typed while the list has the keyboard: they start the reply, or go if it can't go
+        .onChange(of: controller.main.book.typed) { _, typed in
+            guard !typed.isEmpty else { return }
+            guard reason == nil else { return controller.main.book.dropTyped() }
+            text += controller.main.book.takeTyped()
             Task { await focusAtEnd() }
         }
     }
@@ -226,136 +226,13 @@ struct Composer: View {
     }
 
     /// Why a reply can't go from here, if it can't.
-    private var reason: String? {
-        let phone = controller.phone.map { $0.name.isEmpty ? "your phone" : $0.name } ?? "your phone"
-        if controller.paused { return "Resume Seam on \(phone) to reply" } // the bar above says what paused means
-        let sms = thread.map { $0.reply == .sms } ?? true
-        if let thread, thread.reply == .unspecified {
-            if thread.group && thread.appID.isEmpty { return "Group texts go from your phone" }
-            if !thread.appID.isEmpty { return "\(thread.appName.isEmpty ? "This app" : thread.appName) can be answered from here only while its notification is up" }
-            return "This conversation can't be answered from this Mac"
-        }
-        if sms, controller.messages.source?.canSendSms == false { return "Allow Seam to send texts on your phone to reply from here" }
-        return nil
-    }
+    private var reason: String? { controller.cantReply(thread) }
 
     private func submit() {
         guard sendable, reason == nil else { return }
         if send(trimmed, attachment?.picture) {
             text = ""
             slot.set(nil)
-        }
-    }
-}
-
-/// A new conversation: "To:" with suggestions from the phone's conversations, then the composer.
-struct NewMessageView: View {
-    let controller: SeamController
-    let close: () -> Void
-    @State private var to = ""
-    /// Return pressed in To: since it last changed; a name only turns red then, not mid-word
-    @State private var submitted = false
-    @FocusState private var focused: Bool
-
-    var body: some View {
-        let messages = controller.messages
-        let suggestions = MessageLooks.suggestions(messages.threads, to)
-        let problem = MessageLooks.toProblem(to, suggestions: suggestions.count)
-        let error = problem.flatMap { submitted || MessageLooks.isGroup(to) ? $0 : nil }
-        VStack(spacing: 0) {
-            HStack(spacing: 6) {
-                VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 6) {
-                Text("To:").fontWeight(.medium).foregroundStyle(SeamStyle.Win.fg2)
-                // An inline field, as Messages' own "To:" is: the destination, not a box
-                TextField("Name or number", text: $to)
-                    .textFieldStyle(.plain)
-                    .focused($focused)
-                    .onSubmit { submitted = true }
-                    .onChange(of: to) { submitted = false }
-                    .onExitCommand(perform: close)
-                    // A hint can be turned off; the value is always read, so the problem rides with the typed text
-                    .accessibilityLabel("To")
-                    .accessibilityValue(problem.map { "\(to), \($0)" } ?? to)
-                }
-                // Under the To: line, as a conversation's subtitle sits under its name; it says what's wrong with To:
-                SwapText(problem ?? "Text message · sent from your phone's number", symbol: error.map { _ in "exclamationmark.circle.fill" })
-                    .font(.callout)
-                    .foregroundStyle(error == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(SeamStyle.danger))
-                }
-                Spacer(minLength: 8)
-                Button("Cancel", action: close)
-            }
-            // The conversation header's height, so the rule under it doesn't jump between the two
-            .frame(minHeight: 32)
-            .padding(.horizontal, 16).padding(.vertical, 10)
-            Divider()
-            if !suggestions.isEmpty {
-                VStack(spacing: 0) {
-                    ForEach(suggestions) { row in
-                        Button { messages.openThread(row.id); close() } label: {
-                            HStack(spacing: 10) {
-                                Avatar(id: row.id, title: row.thread.title, size: 28)
-                                VStack(alignment: .leading, spacing: 0) {
-                                    Text(row.thread.title)
-                                    Text(row.thread.addresses.joined(separator: ", ")).font(.callout).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                            }
-                            .padding(.horizontal, 16).padding(.vertical, 6)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.vertical, 4)
-                .transition(.unfold(false))
-                Divider()
-            }
-            Spacer()
-            Composer(controller: controller, thread: nil, placeholder: "Text message", autofocus: false,
-                     ready: !MessageLooks.addresses(to).isEmpty,
-                     canAttach: MessageLooks.canAttach(nil, to: to, phoneSendsPictures: messages.phoneSendsPictures)) { text, picture in
-                let addresses = MessageLooks.addresses(to)
-                guard !addresses.isEmpty else {
-                    focused = true
-                    return false
-                }
-                // Nothing else is open while the new one is written, so the read marks go nowhere
-                messages.openThread(nil)
-                if let picture { messages.send(picture, text: text, thread: nil, to: addresses) } else { messages.send(text, thread: nil, to: addresses) }
-                close()
-                return true
-            }
-        }
-        .animation(Motion.spring, value: suggestions.map(\.id))
-        .onChange(of: error) { old, new in
-            if let new, new != old { AccessibilityNotification.Announcement(new).post() }
-        }
-        // Typed in the popover's search while New Message is already open: it goes to To: too
-        .onChange(of: controller.inbox.newMessageTo) { _, typed in
-            if let typed {
-                to = typed
-                controller.inbox.newMessageTo = nil
-            }
-        }
-        .onAppear {
-            // Typed in the popover's search: it starts here, to pick a number or contact
-            if let typed = controller.inbox.newMessageTo {
-                to = typed
-                controller.inbox.newMessageTo = nil
-            }
-            #if DEBUG
-            if let s = ProcessInfo.processInfo.environment["SEAM_DEMO_TO"] {
-                to = s
-                // Focusing selects the whole field; screenshots want the cursor at the end, as typed
-                Task {
-                    try? await Task.sleep(for: .seconds(0.3))
-                    (NSApp.keyWindow?.firstResponder as? NSTextView)?.moveToEndOfDocument(nil)
-                }
-            }
-            #endif
-            focused = true
         }
     }
 }

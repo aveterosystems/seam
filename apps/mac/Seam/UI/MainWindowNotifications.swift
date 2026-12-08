@@ -69,7 +69,7 @@ struct NotificationsPane: View {
                 .frame(maxWidth: 720) // a readable measure, as Mail's reading pane keeps
                 .frame(maxWidth: .infinity)
                 .onDeleteCommand {
-                    controller.notifications.shown.filter { selected.contains($0.key) }.forEach { controller.notifications.dismiss($0) }
+                    groups.flatMap(\.items).filter { selected.contains($0.key) }.forEach { controller.notifications.dismiss($0) }
                     selected = []
                 }
             }

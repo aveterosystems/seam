@@ -50,6 +50,8 @@ struct MainWindow: View {
         // A window needs a Dock icon and ⌘-Tab, or it's lost behind other apps; back to menu bar only when it closes
         .onAppear {
             if !NSApp.quietDemo { NSApp.setActivationPolicy(.regular) }
+            NSApp.dockTile.badgeLabel = unread > 0 ? "\(unread)" : nil // once it has a Dock icon
+            ConversationKeys.start(controller)
             NSApp.activateUnlessQuiet()
             openRequestedPane()
             #if DEBUG
@@ -90,10 +92,10 @@ struct MainWindow: View {
         case .notifications:
             // Clearing here can clear the phone too, so it asks first
             Button { confirmClear = true } label: { Label("Clear all", systemImage: "xmark.circle") }
-                .disabled(controller.notifications.shown.isEmpty)
+                .disabled(clearable.isEmpty)
                 .help("Clear all notifications")
                 .confirmationDialog(clearTitle, isPresented: $confirmClear) {
-                    Button("Clear all", role: .destructive) { controller.notifications.shown.forEach { controller.notifications.dismiss($0) } }
+                    Button("Clear all", role: .destructive) { clearable.forEach { controller.notifications.dismiss($0) } }
                     Button("Cancel", role: .cancel) {}
                 }
         case .clipboard:
@@ -117,8 +119,13 @@ struct MainWindow: View {
         return MessageLooks.cantSend(source) ?? "New message (⌘N)"
     }
 
+    /// What the Notifications tab shows, so all Clear All clears (chats in Messages stay).
+    private var clearable: [Seam_V1_Notification] {
+        WindowLooks.clearable(controller.notifications.shown, chatsInMessages: controller.messages.supported)
+    }
+
     private var clearTitle: String {
-        let count = controller.notifications.shown.count
+        let count = clearable.count
         let what = count == 1 ? "1 notification" : "\(count) notifications"
         let name = controller.phone.map { $0.name.isEmpty ? "your phone" : $0.name } ?? "your phone"
         return controller.notifications.settings?.dismissBoth == false ? "Clear \(what) on this Mac?" : "Clear \(what) on this Mac and \(name)?"
@@ -129,7 +136,10 @@ struct MainWindow: View {
         controller.main.chosen = p
         controller.requestedMainPane = nil
         // From the popover's search: New Message, its To: filled in (NewMessageView takes it)
-        if p == .messages, controller.inbox.newMessageTo != nil { controller.main.composing = true }
+        if p == .messages, controller.inbox.newMessageTo != nil {
+            controller.main.book.newRecipient()
+            controller.main.composing = true
+        }
     }
 
     private func openSettings(_ p: SettingsView.Pane?) {

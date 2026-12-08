@@ -114,13 +114,23 @@ final class WindowUITests: XCTestCase {
         snap("dismissed")
     }
 
-    func testCommandCCopiesAClipboardRow() {
+    func testCommandCCopiesAClipboardRow() throws {
+        // A running Seam would send the test's copy to the real phone
+        try XCTSkipIf(!NSRunningApplication.runningApplications(withBundleIdentifier: "com.avetero.seam").isEmpty,
+                      "Seam (not Seam Debug) is running: quit it to run this test")
         _ = openWindow()
-        // The test borrows the clipboard, then puts back what was on it
-        let saved = NSPasteboard.general.string(forType: .string)
+        // The test borrows the clipboard, then puts back everything that was on it, every type
+        let pb = NSPasteboard.general
+        let saved = (pb.pasteboardItems ?? []).map { item in
+            item.types.reduce(into: [NSPasteboard.PasteboardType: Data]()) { all, type in all[type] = item.data(forType: type) }
+        }
         defer {
-            NSPasteboard.general.clearContents()
-            if let saved { NSPasteboard.general.setString(saved, forType: .string) }
+            pb.clearContents()
+            pb.writeObjects(saved.map { types in
+                let item = NSPasteboardItem()
+                for (type, data) in types { item.setData(data, forType: type) }
+                return item
+            })
         }
         app.typeKey("3", modifierFlags: .command)
         let meeting = row("Meeting moved to 3pm, room 4B")

@@ -141,7 +141,10 @@ final class SeamController {
         if case .confirm = newPairing, pairing != newPairing { NSApp.activate() } // the safety code needs the user's eyes now
         if case .waiting(let qr, _) = newPairing, pairing != newPairing { Self.handOver(qr) }
         if pairing != newPairing { pairing = newPairing }
-        if phone != session?.phone { phone = session?.phone }
+        if phone != session?.phone {
+            if phone?.id != session?.phone?.id { main.book.forget() } // its conversations' words go with it
+            phone = session?.phone
+        }
         pairedAt = session?.phone?.pairedAt.map(Self.date)
         lastSeen = session?.lastSeenMs.map(Self.date)
         waiting = Int(session?.waiting ?? 0)

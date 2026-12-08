@@ -68,8 +68,19 @@ struct ClipboardPane: View {
                 }
             }
             .listStyle(.inset(alternatesRowBackgrounds: false))
-            .contextMenu(forSelectionType: String.self) { _ in } primaryAction: { ids in copy(ids) }
-            .onCopyCommand { copied(selected) }
+            // The list's menu replaces each row's, so the row's actions are here
+            .contextMenu(forSelectionType: String.self) { ids in
+                if let clip = WindowLooks.chosenClip(ids, in: controller.clipboard.clips) {
+                    Button("Copy") { copy(ids) }
+                    if let url = clip.openableURL { Button("Open") { NSWorkspace.shared.open(url) } }
+                }
+            } primaryAction: { ids in copy(ids) }
+            // ⌘C the same way as a double-click: through Seam, which knows it's its own write and
+            // neither sends it back to the phone nor lists it again
+            .onCopyCommand {
+                copy(selected)
+                return []
+            }
             .frame(maxWidth: 720)
             .frame(maxWidth: .infinity)
             .animation(Motion.spatial(reduce), value: controller.clipboard.clips.map(\.id))
@@ -83,14 +94,10 @@ struct ClipboardPane: View {
 
     /// The chosen copy, back on this Mac's clipboard (the first, if several are chosen).
     private func copy(_ ids: Set<String>) {
-        guard let clip = controller.clipboard.clips.first(where: { ids.contains($0.id) }) else { return }
+        guard let clip = WindowLooks.chosenClip(ids, in: controller.clipboard.clips) else { return }
         Task { await controller.clipboard.copyAgain(clip.text) }
     }
 
-    /// ⌘C: what goes on the pasteboard is the chosen copy's text.
-    private func copied(_ ids: Set<String>) -> [NSItemProvider] {
-        controller.clipboard.clips.filter { ids.contains($0.id) }.prefix(1).map { NSItemProvider(object: $0.text as NSString) }
-    }
 }
 
 /// One copy, drawn like the popover's: a link or text icon, the copy, where it came from and when,
@@ -130,16 +137,14 @@ private struct ClipRow: View {
                 .focused($focus, equals: "copy")
             }
             .rowActions(shown: true)
+            // Catalogue 12: they slide in 6 pt and fade in on hover or focus
             .opacity(hovering || copied || focus != nil ? 1 : 0)
+            .offset(x: hovering || copied || focus != nil ? 0 : 6)
             .animation(Motion.ease(0.2), value: hovering || copied || focus != nil)
         }
         .padding(.vertical, 6)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
-        .contextMenu {
-            Button("Copy", action: copy)
-            if let url { Button("Open") { NSWorkspace.shared.open(url) } }
-        }
     }
 
     private func copy() {

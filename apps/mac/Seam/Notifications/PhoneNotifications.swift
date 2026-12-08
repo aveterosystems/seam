@@ -67,7 +67,7 @@ final class PhoneNotifications: NSObject, UNUserNotificationCenterDelegate {
             actions.append(UNTextInputNotificationAction(identifier: Self.reply, title: "Reply", options: [], textInputButtonTitle: "Send", textInputPlaceholder: "Message"))
         }
         let markable = conversation(n) != nil
-        if markable { actions.append(UNNotificationAction(identifier: Self.markRead, title: "Mark as Read", options: [])) }
+        if markable { actions.append(UNNotificationAction(identifier: Self.markRead, title: "Mark as read", options: [])) }
         actions += n.buttons.map { UNNotificationAction(identifier: Self.button + $0.id, title: $0.title, options: []) }
         let id = "phone" + (n.canReply ? ".r" : "") + (markable ? ".m" : "") + n.buttons.map { ".\($0.id)=\($0.title)" }.joined()
         if !categories.contains(where: { $0.identifier == id }) {

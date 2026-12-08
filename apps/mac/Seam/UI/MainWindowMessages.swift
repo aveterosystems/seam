@@ -10,7 +10,6 @@ import SwiftUI
 struct MessagesPane: View {
     let controller: SeamController
     @Binding var composing: Bool
-    @State private var search = ""
     @Environment(\.accessibilityReduceMotion) private var reduce
 
     private var messages: MessagesFeature { controller.messages }
@@ -56,7 +55,7 @@ struct MessagesPane: View {
             } else {
                 // The system's split, as Messages has it: drag the divider to resize the list
                 HSplitView {
-                    ConversationList(controller: controller, search: $search, composing: $composing)
+                    ConversationList(controller: controller, search: Bindable(controller.main).search, composing: $composing)
                         .frame(minWidth: 240, idealWidth: 300, maxWidth: 440)
                     Group {
                         if composing {
@@ -80,7 +79,7 @@ struct MessagesPane: View {
             if !composing { messages.paneShown() }
             #if DEBUG
             let env = ProcessInfo.processInfo.environment
-            if let s = env["SEAM_DEMO_SEARCH"] ?? (env["SEAM_DEMO_MESSAGES"] == "search" ? "pizza" : nil) { search = s }
+            if let s = env["SEAM_DEMO_SEARCH"] ?? (env["SEAM_DEMO_MESSAGES"] == "search" ? "pizza" : nil) { controller.main.search = s }
             #endif
         }
         // Kept by the feature: this view's own state goes when another pane replaces it
@@ -104,8 +103,6 @@ private struct ConversationList: View {
     @Binding var search: String
     @Binding var composing: Bool
     @FocusState private var searching: Bool
-    /// When the rows last changed order (see the list's selection).
-    @State private var reordered = Date.distantPast
     @Environment(\.accessibilityReduceMotion) private var reduce
 
     var body: some View {
@@ -120,12 +117,10 @@ private struct ConversationList: View {
                 }
                 .frame(maxHeight: .infinity)
             } else {
-                // The system's own selection, so it follows focus, rings and type-to-select as Messages does.
-                // macOS keeps the selected row's index while rows move, so for a moment after a reorder a
-                // "selection" is the list catching up, not a click: then it's ignored
-                // shortcut: a click within 0.4 s of a new text reordering the list is dropped; upgrade if anyone notices
+                // The system's own selection, so it follows focus and rings as Messages does. Only a click or
+                // a key opens a conversation: macOS keeps the selected index while rows move (WindowLooks.selection)
                 List(selection: Binding(get: { composing ? nil : messages.open }, set: { id in
-                    guard let id, id != messages.open || composing, Date().timeIntervalSince(reordered) > 0.4 else { return }
+                    guard let id = WindowLooks.selection(id, open: messages.open, composing: composing, byUser: Self.byUser) else { return }
                     // Opened first, so closing New Message doesn't reopen the one it covered
                     messages.openThread(id)
                     composing = false
@@ -148,14 +143,14 @@ private struct ConversationList: View {
                     }
                 }
                 .listStyle(.sidebar)
-                .onChange(of: rows.map(\.id)) { reordered = Date() }
-                // Typing while the list has the keyboard starts a reply, as in Messages
+                // Typing while the list has the keyboard starts a reply, as in Messages, where one can go
                 .onKeyPress(phases: .down) { press in
-                    guard press.modifiers.isDisjoint(with: [.command, .control, .option]), !composing, messages.open != nil,
+                    guard press.modifiers.isDisjoint(with: [.command, .control, .option]), !composing, let row = messages.openRow,
                           let c = press.characters.first, c.isLetter || c.isNumber || c.isPunctuation || c.isSymbol else { return .ignored }
-                    controller.main.typed += press.characters
-                    return .handled
+                    return controller.main.book.type(press.characters, canReply: controller.cantReply(row.thread) == nil) ? .handled : .ignored
                 }
+                // Typed for one conversation never lands in the next
+                .onChange(of: messages.open) { controller.main.book.dropTyped() }
                 .animation(Motion.spatial(reduce), value: rows.map(\.id))
                 .animation(Motion.spatial(reduce), value: composing)
             }
@@ -169,6 +164,14 @@ private struct ConversationList: View {
             }
             .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 6)
         }
+    }
+}
+
+extension ConversationList {
+    /// The selection changed because of a click or a key, not because rows moved under it.
+    static var byUser: Bool {
+        guard let type = NSApp.currentEvent?.type else { return false }
+        return [.leftMouseDown, .leftMouseUp, .rightMouseDown, .keyDown].contains(type)
     }
 }
 
@@ -230,72 +233,5 @@ private struct SourceNote: View {
         .foregroundStyle(.secondary)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 4)
-    }
-}
-
-/// One conversation: who, when, the newest text, and anything here waiting or not sent.
-private struct ConversationRow: View {
-    let row: ThreadRow
-    let icon: NSImage?
-
-    var body: some View {
-        let t = row.thread
-        HStack(alignment: .top, spacing: 10) {
-            Avatar(id: t.id, title: t.title, app: t.appID.isEmpty ? nil : AppBadge(image: icon, name: t.appName), size: 36)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(t.title).fontWeight(row.unread > 0 ? .semibold : .regular).lineLimit(1)
-                        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
-                    Spacer(minLength: 6)
-                    if let at = row.last?.at ?? (t.updatedAt > 0 ? t.updatedAt : nil) {
-                        TimelineView(.everyMinute) { tl in Text(MessageLooks.rowTime(at, now: tl.date)) }
-                            .font(.callout).foregroundStyle(.secondary).monospacedDigit()
-                    }
-                }
-                HStack(alignment: .top, spacing: 6) {
-                    if let local = row.local {
-                        // What's holding it, then what it is, so the row still says which text
-                        let what = row.last.map(MessageLooks.body) ?? ""
-                        Label { Text(MessageLooks.rowWords(local)) + Text(what.isEmpty ? "" : " · " + what).foregroundStyle(Color.secondary) } icon: {
-                            Image(systemName: local == .notSentOff ? "pause.circle.fill" : MessageLooks.notSent(local) ? "exclamationmark.triangle.fill" : "clock")
-                        }
-                            .foregroundStyle(local == .notSentOff ? SeamStyle.paused : MessageLooks.notSent(local) ? SeamStyle.danger : .secondary)
-                            // Two lines kept, as for the preview: the List keeps a row's first height, so a row whose
-                            // text changed length was clipped or left a gap
-                            .lineLimit(2, reservesSpace: true)
-                    } else {
-                        Text(MessageLooks.preview(row)).foregroundStyle(.secondary).lineLimit(2, reservesSpace: true)
-                            .fontWeight(row.unread > 0 ? .medium : .regular)
-                    }
-                    Spacer(minLength: 0)
-                    if row.unread > 0 { UnreadMark(count: row.unread) }
-                }
-            }
-        }
-        .padding(.vertical, 4)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(accessibility)
-    }
-
-    private var accessibility: String {
-        var parts = [row.thread.title]
-        if row.unread > 0 { parts.append(row.unread == 1 ? "1 unread" : "\(row.unread) unread") }
-        if let local = row.local { parts.append(MessageLooks.rowWords(local)) } else { parts.append(MessageLooks.preview(row)) }
-        return parts.joined(separator: ", ")
-    }
-}
-
-/// Unread: the count, in the accent, as Mail shows it.
-private struct UnreadMark: View {
-    let count: Int
-
-    var body: some View {
-        Group {
-            Text(count > 99 ? "99+" : "\(count)").font(.caption.weight(.semibold)).monospacedDigit()
-                .frame(minWidth: 10)
-                .padding(.horizontal, 5).padding(.vertical, 1)
-                .background(Capsule().fill(SeamStyle.teal)).foregroundStyle(SeamStyle.onTeal)
-        }
-        .accessibilityHidden(true)
     }
 }

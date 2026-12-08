@@ -63,7 +63,7 @@ struct PictureTile: View {
         .accessibilityValue(load == .loading ? "Loading" : load == .failed ? "Couldn't load" : "")
         .accessibilityHint(load == .failed ? "Tries again" : "Opens it full size")
         .contextMenu {
-            Button("Quick Look") { open(picture.id) }
+            Button("Open") { open(picture.id) }
             if let full = messages.full[picture.id] {
                 Button("Copy") { _ = PictureImages.copy(full) }
                 Button("Save") { PictureImages.save(full) }

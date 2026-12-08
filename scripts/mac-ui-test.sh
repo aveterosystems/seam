@@ -11,6 +11,10 @@
 # -only-testing:SeamUITests and go to xcodebuild, e.g. one test:
 #   scripts/mac-ui-test.sh -only-testing:SeamUITests/PopoverUITests/testEscapeStepsBackThenCloses
 set -euo pipefail
+# The clipboard test is skipped while Seam (not Seam Debug) runs: it would send the test's copy to the phone
+if [ "$(osascript -e 'application id "com.avetero.seam" is running' 2>/dev/null)" = true ]; then
+  echo "Seam is running: the window's clipboard test will be skipped. Quit Seam to run it." >&2
+fi
 cd "$(dirname "$0")/.."
 [ -d apps/mac/Packages/SeamCore/SeamCoreFFI.xcframework ] || PROFILE=debug scripts/build-mac-core.sh
 cd apps/mac
