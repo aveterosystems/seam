@@ -14,6 +14,7 @@ struct PhoneBar: View {
     @State private var hovering = false
     @State private var toast: String?
     @State private var toastTimer: Task<Void, Never>?
+    @State private var pauseHover = false
     @Environment(\.accessibilityReduceMotion) private var reduce
 
     var body: some View {
@@ -28,13 +29,12 @@ struct PhoneBar: View {
                             Button(choice.label) { controller.pausePhone(choice) }
                         }
                     } label: {
-                        Image(systemName: "pause.circle").font(.system(size: 14))
-                            .frame(width: 30, height: 30)
-                            .foregroundStyle(SeamStyle.Pop.fg2)
-                            .contentShape(Rectangle())
+                        QuietGlyph(symbol: "pause.circle", hovering: pauseHover)
                     }
                     .menuStyle(.button)
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressableStyle(scale: 0.92))
+                    .onHover { h in withAnimation(Motion.ease(0.15)) { pauseHover = h } }
+                    .accessibilityHint("Shows how long")
                     .menuIndicator(.hidden)
                     .fixedSize()
                     .help("Pause Seam on \(controller.phoneName)")
@@ -130,17 +130,26 @@ private struct QuietButton: View {
     @Environment(\.isEnabled) private var enabled
 
     var body: some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 13))
-                .frame(width: 30, height: 30)
-                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(hovering && enabled ? SeamStyle.Pop.fill : .clear))
-                .foregroundStyle(enabled ? SeamStyle.Pop.fg2 : SeamStyle.Pop.fg3)
-                .contentShape(Rectangle())
-        }
+        Button(action: action) { QuietGlyph(symbol: symbol, hovering: hovering && enabled) }
         .buttonStyle(PressableStyle(scale: 0.92))
         .onHover { h in withAnimation(Motion.ease(0.15)) { hovering = h } }
         .help(label)
         .accessibilityLabel(label)
+    }
+}
+
+/// The phone bar's 30 pt glyph, the same for a button and a menu: just the glyph until hovered.
+private struct QuietGlyph: View {
+    let symbol: String
+    let hovering: Bool
+    @Environment(\.isEnabled) private var enabled
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: 13))
+            .frame(width: 30, height: 30)
+            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(hovering ? SeamStyle.Pop.fill : .clear))
+            .foregroundStyle(enabled ? SeamStyle.Pop.fg2 : SeamStyle.Pop.fg3)
+            .contentShape(Rectangle())
     }
 }

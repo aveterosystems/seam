@@ -109,7 +109,7 @@ private struct InboxRow: View {
             Button { open() } label: {
                 HStack(spacing: 10) {
                     // Paused, the pictures go quiet; the words stay readable (the blue line says why)
-                    icon.saturation(controller.paused ? 0 : 1).animation(Motion.fade, value: controller.paused)
+                    icon.saturation(controller.paused ? 0.35 : 1).animation(Motion.fade, value: controller.paused)
                     VStack(alignment: .leading, spacing: 1) {
                         // The time on the title's line, as Notification Centre sets it
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -130,7 +130,7 @@ private struct InboxRow: View {
                     // Reply and Clear in the time's place (Notification Centre's way)
                     HStack(spacing: 4) {
                         if item.canReply {
-                            RoundAction(symbol: "arrowshape.turn.up.left", label: "Reply") { replying.toggle() }
+                            RoundAction(symbol: "arrowshape.turn.up.left", label: "Reply", on: replying) { replying.toggle() }
                                 .disabled(controller.paused)
                                 .help(controller.paused ? "Seam is paused on \(phone)" : "Reply")
                         }
@@ -208,7 +208,7 @@ private struct InboxRow: View {
 
     /// Where the reply goes, in the field's own words: away, it waits for the phone.
     private var prompt: String {
-        controller.connected ? "Reply to \(item.title)" : "Sends when \(phone) is back"
+        controller.connected ? "Reply to \(item.title)" : "Reply to \(item.title) · sends when \(phone) is back"
     }
 
     private var doneWords: String {
@@ -273,12 +273,12 @@ private struct AllowBlock: View {
 
     var body: some View {
         let asked = controller.inbox.askedToAllow
-        HStack(spacing: 10) {
+        HStack(alignment: .center, spacing: 10) {
             Image(nsImage: AppBadge.text.image!).resizable().frame(width: 32, height: 32)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text("Show texts and chats here").font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                SwapText(asked ? "Check \(phone) and tap Allow" : "Allow on \(phone) to see every app's messages", lines: 2)
+                SwapText(asked ? "Check \(phone) and tap Allow" : "Allow on \(phone) to see them")
                     .font(.system(size: 12)).foregroundStyle(SeamStyle.Pop.fg2)
             }
             Spacer(minLength: 4)
