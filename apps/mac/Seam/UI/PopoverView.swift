@@ -42,7 +42,10 @@ struct PopoverView: View {
                 notPaired
             }
             Rectangle().fill(SeamStyle.Pop.line).frame(height: 0.5).padding(.horizontal, 14)
-            PhoneBar(controller: controller, openSettings: openSettings)
+            PhoneBar(controller: controller, openSettings: openSettings) {
+                controller.showMain(nil)
+                dismiss()
+            }
         }
         .frame(width: Self.width)
         .animation(Motion.spatial(reduce), value: banner)

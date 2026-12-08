@@ -70,6 +70,9 @@ public final class MessagesFeature {
 
     public var openRow: ThreadRow? { threads.first { $0.id == open } }
 
+    /// The open conversation, or the one that was while Messages was out of sight.
+    public var lastOpen: String? { open ?? hiddenOpen }
+
     public func openThread(_ id: String?) {
         open = id
         // Chosen now, so nothing remembered from before comes back over it

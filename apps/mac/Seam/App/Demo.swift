@@ -53,9 +53,13 @@ enum Demo {
         let mirrored: [Seam_V1_Notification] = [
             ("WhatsApp", "Sam", "on my way, 10 min", true, 0.0),
             ("Gmail", "Invoice #2041", "from Northwind", false, 12),
+            ("Calendar", "Design review", "15:30 · Room 4B", false, 20),
+            ("Slack", "#launch", "Priya: the build is green, shipping at 4", true, 34),
+            ("Gmail", "Your parcel is on its way", "Arriving Thursday", false, 75),
         ].enumerated().map { i, n in .with {
             $0.key = "demo\(i)"; $0.appID = "demo." + n.0.lowercased(); $0.appName = n.0; $0.title = n.1; $0.text = n.2
             $0.canReply = n.3; $0.postedAt = Int64(now.addingTimeInterval(-n.4 * minute).timeIntervalSince1970 * 1000)
+            if n.0 == "WhatsApp" { $0.conversationID = "sam" } // a chat: shown in Messages, not here, once the phone shares them
         } }
         let popoverState = DemoPopover.state
         let notifications = popoverState == nil ? mirrored : DemoPopover.notifications(popoverState, now: now)
@@ -82,7 +86,7 @@ enum Demo {
             controller.showDemo(phone: shown, status: status, look: .offline, waiting: 3, settings: settings, notifications: notifications, clips: clips)
         }
         // SEAM_DEMO_MAIN=clipboard opens the main window on Clipboard; SEAM_DEMO_DETAILS opens the battery details
-        if env["SEAM_DEMO_MAIN"] == "clipboard" { controller.requestedMainPane = .clipboard }
+        if let tab = env["SEAM_DEMO_MAIN"].flatMap(MainTab.init) { controller.requestedMainPane = tab }
         controller.requestedSettingsPane = env["SEAM_DEMO_PANE"].flatMap { name in SettingsView.Pane.allCases.first { "\($0)" == name } }
 
         // SEAM_DEMO_UITEST: the real menu bar popover only, for the real-input tests (SeamUITests), and
@@ -91,6 +95,8 @@ enum Demo {
             if env["SEAM_DEMO_BANNER"] != nil, let chat = notifications.first(where: { !$0.conversationID.isEmpty }) {
                 controller.demoBanner(chat)
             }
+            // =window: the main window alone (WindowUITests), opened as the popover opens it
+            if env["SEAM_DEMO_UITEST"] == "window" { controller.showMain(controller.requestedMainPane ?? .messages) }
             return
         }
         // The popover in a plain window, and from it the real Settings window (its scene, its toolbar)
@@ -116,8 +122,9 @@ enum Demo {
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
             if !quiet { NSApp.activate(ignoringOtherApps: true) } // captured active, as people see it
-            if env["SEAM_DEMO_MESSAGES"] != nil, let main = NSApp.windows.first(where: { $0.isVisible && ["Messages", "Notifications"].contains($0.title) }) {
-                main.setContentSize(NSSize(width: 1100, height: 700))
+            if env["SEAM_DEMO_MESSAGES"] != nil || env["SEAM_DEMO_MAIN"] != nil,
+               let main = NSApp.windows.first(where: { w in w.isVisible && MainTab.allCases.contains { $0.title == w.title } }) {
+                main.setContentSize(NSSize(width: 1000, height: 640))
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
                     if quiet { return }
                     NSApp.activate(ignoringOtherApps: true)
@@ -126,8 +133,22 @@ enum Demo {
             }
             if !quiet { NSApp.windows.first { $0.isVisible && $0 !== popover && $0.frame.width > 400 }?.makeKeyAndOrderFront(nil) }
             if quiet { print("SEAM_DEMO_ACTIVE \(NSApp.isActive)") }
+            // SEAM_DEMO_MENU: the menu bar's items and shortcuts, to check them without pressing keys
+            if env["SEAM_DEMO_MENU"] != nil { dumpMenu(NSApp.mainMenu, depth: 0) }
             for w in NSApp.windows where w.isVisible && w !== popover && w.frame.width > 400 { print("SEAM_DEMO_WINDOW \(w.windowNumber) \(w.title)") }
             fflush(stdout)
+        }
+    }
+
+    private static func dumpMenu(_ menu: NSMenu?, depth: Int) {
+        // As when it opens: SwiftUI fills in each item's state then
+        if let menu { menu.delegate?.menuNeedsUpdate?(menu); menu.update() }
+        for item in menu?.items ?? [] where !item.isSeparatorItem {
+            let mods = item.keyEquivalentModifierMask
+            let keys = item.keyEquivalent.isEmpty ? "" : (mods.contains(.control) ? "⌃" : "") + (mods.contains(.option) ? "⌥" : "")
+                + (mods.contains(.shift) ? "⇧" : "") + (mods.contains(.command) ? "⌘" : "") + item.keyEquivalent
+            print("SEAM_DEMO_MENU " + String(repeating: "  ", count: depth) + item.title + (keys.isEmpty ? "" : "  [\(keys)]") + (item.isEnabled ? "" : " (off)"))
+            dumpMenu(item.submenu, depth: depth + 1)
         }
     }
 

@@ -20,7 +20,10 @@ struct SeamApp: App {
         Window("Seam", id: "main") {
             MainWindow(controller: appDelegate.controller)
         }
-        .defaultSize(width: 780, height: 560)
+        .defaultSize(width: 1000, height: 660)
+        // The tabs sit in the title's place, as in Finder's and Calendar's toolbars
+        .windowToolbarStyle(.unified(showsTitle: false))
+        .commands { MainCommands(controller: appDelegate.controller) }
 
         Settings {
             SettingsView(controller: appDelegate.controller)

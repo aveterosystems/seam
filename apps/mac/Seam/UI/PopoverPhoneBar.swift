@@ -7,10 +7,12 @@ import SwiftUI
 /// The popover's last line, as a connected device sits in the Bluetooth menu: the status dot, the
 /// phone's name, its state in words, the path's glyph and its battery. One line, no details panel.
 /// Hover names the path, a click opens the phone's settings, VoiceOver reads it whole. On the right,
-/// quiet buttons for what's done to the phone from here.
+/// quiet buttons for what's done to the phone from here, then Seam's window and Settings.
 struct PhoneBar: View {
     let controller: SeamController
     let openSettings: (SettingsView.Pane?) -> Void
+    /// The main window, where it was: the one way in that's always on show, an empty list included.
+    let openMain: () -> Void
     @State private var hovering = false
     @State private var toast: String?
     @State private var toastTimer: Task<Void, Never>?
@@ -20,8 +22,9 @@ struct PhoneBar: View {
     var body: some View {
         HStack(spacing: 2) {
             if let phone = controller.phone {
-                phoneLine(phone.name.isEmpty ? "Your phone" : phone.name)
-                Spacer(minLength: 4)
+                // First claim on the bar's width, so its state isn't cut while there's room
+                phoneLine(phone.name.isEmpty ? "Your phone" : phone.name).layoutPriority(1)
+                Spacer(minLength: 2)
                 if controller.canPausePhone {
                     // Paused from here for a while only: the phone resumes itself, or on the phone
                     Menu {
@@ -49,9 +52,10 @@ struct PhoneBar: View {
             } else {
                 Spacer()
             }
+            QuietButton(symbol: "macwindow", label: "Open Seam", action: openMain)
             QuietButton(symbol: "gearshape", label: "Settings") { openSettings(nil) }
         }
-        .padding(EdgeInsets(top: 4, leading: 6, bottom: 6, trailing: 8))
+        .padding(EdgeInsets(top: 4, leading: 4, bottom: 6, trailing: 4))
         // "Send clipboard" answers above the bar for a moment (catalogue 8)
         .overlay(alignment: .top) {
             if let toast {
@@ -77,7 +81,7 @@ struct PhoneBar: View {
             let look = controller.link(at: tl.date)
             let battery = controller.status.status.flatMap { Looks.phone($0, link: look, at: controller.status.statusAt) }
             Button { openSettings(.phone) } label: {
-                HStack(spacing: 7) {
+                HStack(spacing: 5) {
                     StatusDot(on: look.connected, tint: controller.paused ? SeamStyle.paused : nil)
                     Text(name).font(.system(size: 13, weight: .semibold)).lineLimit(1).layoutPriority(1)
                     SwapText(controller.pausedUntil.map { $0.isEmpty ? "Paused" : "Paused \($0)" } ?? look.statusLine)
@@ -97,9 +101,10 @@ struct PhoneBar: View {
                         .font(.system(size: 12))
                         .foregroundStyle(battery.low ? SeamStyle.warn : SeamStyle.Pop.fg2)
                         .animation(Motion.count, value: battery.percent)
+                        .fixedSize() // never wraps "82%" when the bar is full of buttons
                     }
                 }
-                .padding(.horizontal, 8)
+                .padding(.horizontal, 4)
                 .frame(height: 30)
                 .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(hovering ? SeamStyle.Pop.fill2 : .clear))
                 .contentShape(Rectangle())

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import SeamSession
 import SwiftUI
 
 /// Clipboard: sync, what never goes, how long copies wait, and phone → Mac.
@@ -19,6 +20,11 @@ struct ClipboardSettingsPane: View {
                 } label: {
                     RowLabel("Passwords stay on this Mac", "Copies a password manager marks private are never sent")
                 }
+                LabeledContent {
+                    Text("A day").foregroundStyle(.secondary)
+                } label: {
+                    RowLabel("Copies are kept for", "In the main window's Clipboard, in memory only")
+                }
             } footer: {
                 Text("While \(phoneName) is asleep, a copy waits here for up to 10 minutes, then it's dropped, so an old copy never lands by surprise.")
             }
@@ -27,7 +33,7 @@ struct ClipboardSettingsPane: View {
                 LabeledContent {
                     Button("Set up") { AutoClipboardSetup.run() }
                 } label: {
-                    RowLabel("Copy automatically", "Copies arrive here without using Share. Turn it on here, or in Seam on your phone.")
+                    RowLabel("Copy automatically", "Copies arrive here without using Share. Set up turns it on over USB, or turn it on in Seam on your phone.")
                 }
             } header: {
                 Text("From \(phoneName) to this Mac")
@@ -47,13 +53,30 @@ struct PrivacyPane: View {
             Section {
                 fact("checkmark.shield.fill", "Always", "End-to-end encrypted", "Signal Protocol with post-quantum keys. Only your Mac and phone can read what passes between them.")
                 // Its switch is on the phone's tab; here, what it's set to
-                fact("globe", controller.torOn ? "On" : "Off", "Internet, through Tor", "Away from home, neither Tor nor your network can read anything, and Tor hides where you are")
+                fact("globe", controller.torOn ? "On" : "Off", "Away (through Tor)", "Away from home, neither Tor nor your network can read anything, and Tor hides where you are")
                 // Its switch is in General; here, what it tells GitHub
                 LabeledContent {
                     Text(checks && Updates.shared.available ? "On" : "Off").foregroundStyle(.secondary)
                 } label: {
                     RowLabel("Update checks", Updates.privacyLine(checks) + (Updates.shared.available ? ". Change it in General." : ""))
                 }
+            }
+            // Everything the phone can send, so nothing arrives that isn't listed here
+            Section {
+                LabeledContent { Text(controller.notifications.settings.flatMap { $0.enabled ? Looks.appsOn($0) : nil } ?? "Off").foregroundStyle(.secondary) } label: {
+                    RowLabel("Notifications", "Only from the apps you turn on. Apps that are off are filtered on \(controller.phoneName).")
+                }
+                LabeledContent { Text(controller.messages.supported ? "In memory" : "Off").foregroundStyle(.secondary) } label: {
+                    RowLabel("Texts and chats", "Your conversations stay in memory while Seam is open. Only a reply waiting for the phone is kept, encrypted, until it goes or its hour is up.")
+                }
+                LabeledContent { Text(controller.clipboardSync ? "On" : "Off").foregroundStyle(.secondary) } label: {
+                    RowLabel("Copies", "What you copy, except copies a password manager or app marks private")
+                }
+                LabeledContent { Text("Always").foregroundStyle(.secondary) } label: {
+                    RowLabel("Phone status", "Battery, network, free storage and Do Not Disturb")
+                }
+            } header: {
+                Text("What reaches this Mac")
             } footer: {
                 // The Tor Project's trademark guidelines ask for this wording: a footnote, not a setting
                 Text("Seam uses Tor through Arti. It is produced independently from the Tor® anonymity software and carries no guarantee from The Tor Project about quality, suitability or anything else. It isn't endorsed by The Tor Project.")
