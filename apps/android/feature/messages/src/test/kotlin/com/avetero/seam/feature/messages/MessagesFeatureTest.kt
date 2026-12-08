@@ -1,0 +1,168 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+package com.avetero.seam.feature.messages
+
+import android.app.Application
+import android.app.Notification
+import android.app.Person
+import android.os.Process
+import android.service.notification.StatusBarNotification
+import com.avetero.seam.feature.notifications.NotificationsFeature
+import com.avetero.seam.protocol.v1.MessageSync
+import com.avetero.seam.protocol.v1.Payload
+import com.avetero.seam.session.SessionApi
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.CopyOnWriteArrayList
+
+/** Turning Messages off on the phone, driven through the feature: consent goes, nothing is kept, and the computer drops everything. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class)
+class MessagesFeatureTest {
+    private val context: Application = RuntimeEnvironment.getApplication()
+
+    private class FakeSession : SessionApi {
+        @Volatile var paused = false
+        /** Set, the next send waits for it: the worker is held there. */
+        @Volatile var hold: CountDownLatch? = null
+        @Volatile var holding = CountDownLatch(1)
+        val sent = CopyOnWriteArrayList<MessageSync>()
+        override fun send(payload: Payload) {
+            hold?.let { hold = null; holding.countDown(); it.await() }
+            if (payload.hasMessageSync()) sent += payload.messageSync
+        }
+        override fun pausedNow() = paused
+    }
+
+    private val session = FakeSession()
+
+    private fun feature() = MessagesFeature(context, session, smsAvailable = false, notifications = NotificationsFeature(context, session))
+
+    private fun chat(): StatusBarNotification {
+        val jo = Person.Builder().setName("Jo Lee").build()
+        val style = Notification.MessagingStyle(Person.Builder().setName("Me").build())
+            .addMessage(Notification.MessagingStyle.Message("Lunch Sunday?", 1_000, jo))
+        val n = Notification.Builder(context, "chats").setSmallIcon(android.R.drawable.ic_dialog_info).setStyle(style).build()
+        @Suppress("DEPRECATION")
+        return StatusBarNotification("com.whatsapp", "com.whatsapp", 7, null, Process.myUid(), 0, 0, n, Process.myUserHandle(), 1_000)
+    }
+
+    /** The computer asked and the user allowed it, then a chat came: Messages is set up, with a chat kept. */
+    private fun setUp(f: MessagesFeature) {
+        f.receive(Payload.newBuilder().setMessageRequest(com.avetero.seam.protocol.v1.MessageRequest.getDefaultInstance()).build(), "mac")
+        f.allow()
+        f.settle()
+        assertTrue(f.asked.value)
+        f.posted(chat(), "WhatsApp", canReply = false)
+        f.settle()
+        assertEquals("the chat went", 1, session.sent.last().threadsCount)
+    }
+
+    private fun MessageSync.isDropAll() = full && threadsCount == 0 && !more
+
+    @Test fun turningOffWithdrawsConsentClearsWhatIsKeptAndTheComputerDropsEverything() {
+        val f = feature()
+        setUp(f)
+        assertTrue(f.apps.value.last.isNotEmpty())
+        f.turnOff()
+        f.settle()
+        assertFalse(f.allowed.value)
+        assertFalse(f.asked.value)
+        assertTrue("when chats came goes too", f.apps.value.last.isEmpty())
+        assertTrue("the computer drops every conversation", session.sent.last().isDropAll())
+        // A chat now is neither kept nor sent
+        val before = session.sent.size
+        f.posted(chat(), "WhatsApp", canReply = false)
+        f.settle()
+        assertEquals(before, session.sent.size)
+        assertTrue(f.apps.value.last.isEmpty())
+        // Turning it on again: the computer won't ask again, so everything goes now, and nothing kept from before is in it
+        f.allow()
+        f.settle()
+        assertTrue(f.allowed.value)
+        assertTrue(f.asked.value)
+        val again = session.sent.last()
+        assertTrue(again.full)
+        assertEquals("the old chat was forgotten", 0, again.threadsCount)
+    }
+
+    @Test fun theRemovalIsOwedWhilePausedAndAcrossARestartAndResentUntilANewAllow() {
+        val f = feature()
+        setUp(f)
+        session.paused = true
+        f.turnOff()
+        f.settle()
+        assertFalse("nothing goes while paused", session.sent.last().isDropAll())
+        // Seam stops; a new process comes up unpaused and reaches the computer
+        session.paused = false
+        val g = feature()
+        g.onConnected(session)
+        g.settle()
+        assertTrue(session.sent.last().isDropAll())
+        // The outbox is memory only: it goes again at each connection while Messages stays off
+        val count = session.sent.size
+        g.onConnected(session)
+        g.settle()
+        assertEquals(count + 1, session.sent.size)
+        assertTrue(session.sent.last().isDropAll())
+    }
+
+    @Test fun offOnOffWhilePausedStillDropsEverything() {
+        val f = feature()
+        setUp(f)
+        session.paused = true
+        f.turnOff()
+        f.allow()
+        f.turnOff()
+        f.settle()
+        session.paused = false
+        f.onResumed(session)
+        f.settle()
+        assertFalse(f.allowed.value)
+        assertTrue(session.sent.last().isDropAll())
+    }
+
+    @Test fun anAllowGivenWhilePausedAfterTurningOffGoesFirstAtTheResume() {
+        val f = feature()
+        setUp(f)
+        session.paused = true
+        f.turnOff()
+        f.allow()
+        f.settle()
+        session.paused = false
+        f.onResumed(session)
+        f.settle()
+        assertTrue(f.asked.value)
+        val last = session.sent.last()
+        assertTrue(last.full)
+        // Not owed any more: the next connection sends no removal
+        val count = session.sent.size
+        f.onConnected(session)
+        f.settle()
+        assertTrue(session.sent.drop(count).none { it.isDropAll() })
+    }
+
+    @Test fun aChatQueuedBeforeTurningOffIsNeverKept() {
+        val f = feature()
+        setUp(f)
+        // The worker is held in a send; a turn-off and then a chat queue behind it, the chat having passed its first check
+        session.hold = CountDownLatch(1)
+        val release = session.hold!!
+        f.posted(chat(), "WhatsApp", canReply = false)
+        session.holding.await()
+        f.turnOff()
+        f.posted(chat(), "WhatsApp", canReply = false)
+        release.countDown()
+        f.settle()
+        assertTrue(f.apps.value.last.isEmpty())
+        f.allow()
+        f.settle()
+        assertEquals("nothing from before the turn-off was kept", 0, session.sent.last().threadsCount)
+    }
+}

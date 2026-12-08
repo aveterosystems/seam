@@ -84,7 +84,7 @@ class GalleryActivity : ComponentActivity() {
                             Box(Modifier.safeDrawingPadding()) {
                                 Pages(pages, onPop = { pages = pages.dropLast(1) }) { page, back ->
                                     when (page) {
-                                        Page.Notifications -> NotificationsScreen(notifications, MessagesSummary("On · texts and 3 chat apps"), { pages = pages + Page.Messages }, back)
+                                        Page.Notifications -> NotificationsScreen(notifications, MessagesSummary("On · texts and 3 chat apps"), { pages = pages + Page.Messages }, onBack = back)
                                         Page.Messages -> {
                                             var chats by remember { mutableStateOf(SAMPLE_CHATS) }
                                             MessagesScreen(chats, SAMPLE_SMS_APP, asked = true, { id, on -> chats = chats.switched(id, on) }, onBack = back)

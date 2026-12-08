@@ -20,6 +20,8 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
@@ -318,6 +320,16 @@ class ScreensTest(private val dark: Boolean) {
         rule.mainClock.advanceTimeBy(500)
         rule.onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 1400f) }
         shot("notifications-messages-scrolled")
+    }
+
+    /** The computer's ask shows in Computer notifications' Messages row too: its Allow allows, and TalkBack hears what. */
+    @Test fun notificationsMessagesAllow() {
+        var allowed = false
+        val messages = MessagesSummary("Your computer is asking for your texts and chats", waiting = true)
+        show { NotificationsScreen(notifications, messages, onAllowMessages = { allowed = true }) {} }
+        rule.onNode(hasScrollAction()).performScrollToNode(hasContentDescription(ALLOW_MESSAGES))
+        rule.onNodeWithContentDescription(ALLOW_MESSAGES).performClick()
+        assertTrue(allowed)
     }
 
     @Test fun notificationsNoAccess() { access(false); show { NotificationsScreen(notifications) {} }; shot("notifications-no-access") }

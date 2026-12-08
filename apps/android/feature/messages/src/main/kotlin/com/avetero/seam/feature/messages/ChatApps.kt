@@ -42,8 +42,11 @@ data class ChatApps(
         return copy(seen = (seen.filter { it.id != id } + ChatApp(id, name)).sortedBy { it.name.lowercase() })
     }
 
-    /** A chat from [id] was taken at [at]. Kept to the minute, so a busy chat doesn't rewrite the prefs at every message. */
-    fun chatted(id: String, at: Long) = if (at - (last[id] ?: Long.MIN_VALUE / 2) < MINUTE) this else copy(last = last + (id to at))
+    /** A chat from [id] was taken at [at]. Kept only to the minute, so a busy chat doesn't rewrite the prefs at every message, nor is its exact time kept. */
+    fun chatted(id: String, at: Long): ChatApps {
+        val minute = at - Math.floorMod(at, MINUTE)
+        return if (last[id] == minute) this else copy(last = last + (id to minute))
+    }
 
     fun switched(id: String, on: Boolean) = copy(off = if (on) off - id else off + id)
 

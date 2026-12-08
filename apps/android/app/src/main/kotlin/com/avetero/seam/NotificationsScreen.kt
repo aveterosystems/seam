@@ -64,6 +64,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.LineBreak
@@ -116,7 +117,7 @@ internal fun rememberNotificationsPaused(prefs: NotificationPrefs): Boolean {
  * They change banners only: [messages] (null where Messages isn't wired) says which apps' chats go to Messages anyway, set there.
  */
 @Composable
-fun NotificationsScreen(feature: NotificationsFeature, messages: MessagesSummary? = null, onOpenMessages: () -> Unit = {}, onBack: () -> Unit) {
+fun NotificationsScreen(feature: NotificationsFeature, messages: MessagesSummary? = null, onOpenMessages: () -> Unit = {}, onAllowMessages: () -> Unit = {}, onBack: () -> Unit) {
     val prefs by feature.prefs.collectAsStateWithLifecycle()
     val snacks = LocalSnacks.current
     var query by remember { mutableStateOf("") }
@@ -202,7 +203,7 @@ fun NotificationsScreen(feature: NotificationsFeature, messages: MessagesSummary
                 // Headed, as each of Messages' groups is, so the feature row is never taken for the texting app of that name in Apps
                 Section("Chats", footnote = "These settings change banners only. Chats from messaging apps follow your Messages settings.") {
                     // Messages is its own page with its own access row, so it stays open to while this one is held
-                    MessagesItem(messages, onOpenMessages)
+                    MessagesItem(messages, onOpenMessages, onAllowMessages)
                 }
             }
         }
@@ -285,6 +286,8 @@ internal fun MasterCard(
     /** A decision waiting on the user (the computer asked for Messages): the card takes Home's prompt colour and a filled Allow in place of its switch. */
     onAllow: (() -> Unit)? = null,
     title: String = "Show on your computer",
+    /** What TalkBack says for Allow: what it allows, since "Allow" alone names nothing. */
+    allowLabel: String = "Allow",
 ) {
     val scheme = MaterialTheme.colorScheme
     val asking = onAllow != null
@@ -319,7 +322,7 @@ internal fun MasterCard(
         // Material's own disabled-off colours, composited over this card rather than the page (its default), so the outline shows;
         // paused, the switch takes the paused blue with its card
         val p = on && paused && !quiet
-        if (onAllow != null) Pill("Allow", onAllow, PillKind.Filled)
+        if (onAllow != null) Pill("Allow", onAllow, PillKind.Filled, modifier = Modifier.semantics { contentDescription = allowLabel })
         else MaterialExpressiveTheme(colorScheme = scheme.copy(
             surface = bg,
             primary = if (p) scheme.tertiary else scheme.primary, onPrimary = if (p) scheme.onTertiary else scheme.onPrimary,

@@ -25,6 +25,11 @@ class MessagesLineTest {
         assertEquals("On · texts and 3 chat apps", line())
     }
 
+    @Test fun withNothingAllowedThePlayBuildAsksOnlyForChats() {
+        assertEquals("On · needs texts or Notifications and chats", line(texts = false, access = false))
+        assertEquals("On · needs Notifications and chats", line(texts = false, access = false, textsInBuild = false))
+    }
+
     @Test fun anAppsLastChatIsCoarseAndRelative() {
         val london = SystemTime(ZoneId.of("Europe/London"))
         val now = LocalDateTime.parse("2026-11-02T14:00:00").atZone(ZoneId.of("Europe/London")).toInstant().toEpochMilli()

@@ -104,6 +104,8 @@ class NotificationsFeature(context: Context, private val session: SessionApi) : 
     }
 
     internal fun posted(sbn: StatusBarNotification, rankingMap: RankingMap) {
+        // Paused: nothing of it is read, not even by Messages or to tell what's new, so pausing captures nothing
+        if (session.pausedNow() || store.state.value.paused(System.currentTimeMillis())) return
         val n = sbn.notification
         chats?.posted(sbn, label(sbn.packageName), replyAction(n) != null)
         val extras = n.extras

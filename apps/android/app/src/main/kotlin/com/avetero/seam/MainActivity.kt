@@ -154,7 +154,7 @@ class MainActivity : ComponentActivity() {
                 if (setup && macName != null) return@Box SetupScreen(macName, clipboardStatus) { setup = false }
                 Pages(pages, onPop = { pages = pages.dropLast(1) }) { page, back ->
                 when (page) {
-                Page.Notifications -> NotificationsScreen(notifications, onBack = back, messages = messagesSummary, onOpenMessages = { pages = pages + Page.Messages })
+                Page.Notifications -> NotificationsScreen(notifications, onBack = back, messages = messagesSummary, onOpenMessages = { pages = pages + Page.Messages }, onAllowMessages = allowMessages)
                 Page.Messages -> MessagesPage(messages, pause, onResume = { session.resume() }, onBack = back)
                 Page.Settings -> SettingsScreen(
                     macName = macName,

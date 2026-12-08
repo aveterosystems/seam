@@ -128,7 +128,7 @@ fun SettingsScreen(
             })
         }
     }
-    if (reaching) ReachesSheet(messages != null, notifications != null, clipboard, keepPasswords) { reaching = false }
+    if (reaching) ReachesSheet(messages?.sending == true, notifications != null, clipboard, keepPasswords) { reaching = false }
     if (confirmForget && macName != null) {
         SeamDialog(
             "Forget $macName?",
@@ -180,7 +180,8 @@ private fun ReachesSheet(messages: Boolean, notifications: Boolean, clipboard: C
             if (notifications) Item("Computer notifications", "Banners from the apps you set to On or Sender only", lead = painterResource(R.drawable.ic_bell))
             Item(
                 "Clipboard",
-                (if (clipboard == ClipboardStatus.Automatic) "What you copy" else "What you send") + if (keepPasswords) ", never passwords" else ", passwords too",
+                // Only copies apps mark sensitive are held back: what you share on purpose goes as it is
+                (if (clipboard == ClipboardStatus.Automatic) "What you copy" else "What you send") + if (keepPasswords) ", except copies marked as passwords" else ", passwords too",
                 lead = painterResource(R.drawable.ic_copy),
             )
         }

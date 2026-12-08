@@ -11,8 +11,14 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,7 +49,7 @@ internal fun messagesLine(
     !allowed -> "Off"
     !asked -> "Open Messages on your computer"
     // On, but nothing can come yet: the line says what it waits for, never "Off" beside an on switch
-    !access && !texts -> "On · needs texts or Notifications and chats"
+    !access && !texts -> if (textsInBuild) "On · needs texts or Notifications and chats" else "On · needs Notifications and chats"
     // Paused, the rows say so as the status chip does: nothing is read or sent until then
     pause != null -> pause
     !access -> "On · texts only, until you allow Notifications and chats"
@@ -57,6 +63,9 @@ internal fun messagesLine(
 /** A chat app's row line: when Messages last took a chat from it, coarse ("Last chat 5 min ago"), or "No chats yet". */
 internal fun lastChatLine(at: Long?, now: Long = System.currentTimeMillis(), time: TimeWords = SystemTime()): String =
     if (at == null) "No chats yet" else "Last chat " + Looks.ago(at, now, time)
+
+/** What TalkBack says for Messages' Allow, wherever it shows: what it allows. */
+internal const val ALLOW_MESSAGES = "Allow texts and chats on your computer"
 
 private fun count(n: Int) = if (n == 1) "1 chat app" else "$n chat apps"
 
@@ -84,6 +93,22 @@ private fun rememberFoundChatApps(): List<ChatApp> {
     }.value
 }
 
+/** The time, moved on each minute while the screen is started, so "Last chat 2 min ago" keeps up. */
+@Composable
+private fun rememberMinuteClock(): Long {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    return produceState(System.currentTimeMillis(), lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                value = System.currentTimeMillis()
+                delay(MINUTE_MS - value % MINUTE_MS)
+            }
+        }
+    }.value
+}
+
+private const val MINUTE_MS = 60_000L
+
 /** Settings › Messages, bound to the feature. [pause]: the status chip's words while paused here. */
 @Composable
 fun MessagesPage(feature: MessagesFeature, pause: String? = null, onResume: () -> Unit = {}, onBack: () -> Unit) {
@@ -101,7 +126,7 @@ fun MessagesPage(feature: MessagesFeature, pause: String? = null, onResume: () -
         detected = rememberFoundChatApps(), onAdd = feature::addApp, onRemove = feature::removeApp,
         launchable = { withContext(Dispatchers.IO) { runCatching { ChatAppFinder.launchable(context) }.getOrDefault(emptyList()) } },
         allowed = allowed, onTurnOff = feature::turnOff, pause = pause, onResume = onResume,
-        onBack = onBack,
+        now = rememberMinuteClock(), onBack = onBack,
     )
 }
 
@@ -152,6 +177,7 @@ fun MessagesScreen(
             // The computer's ask is a decision, not Off: Allow is the card's one action
             onAllow = if (waiting) onAllow else null,
             title = if (waiting) "Show texts and chats on your computer?" else "Show on your computer",
+            allowLabel = ALLOW_MESSAGES,
         )
         // Paused here, as Computer notifications' paused row: what it means, and the way out
         if (pause != null && allowed && asked) Section(null) {
@@ -247,14 +273,17 @@ private fun AddChatAppSheet(listed: Set<String>, launchable: suspend () -> List<
     }
 }
 
-/** What sums Messages up outside its page: its row's line, whether the computer waits for Allow, and the apps whose chats it carries. */
-data class MessagesSummary(val line: String, val waiting: Boolean = false, val carried: Set<String> = emptySet())
+/**
+ * What sums Messages up outside its page: its row's line, whether the computer waits for Allow, the apps whose
+ * chats it carries now, and whether it [sending] anything at all (allowed, and the computer asked).
+ */
+data class MessagesSummary(val line: String, val waiting: Boolean = false, val carried: Set<String> = emptySet(), val sending: Boolean = false)
 
 /** The row that opens Messages, on Home and in Settings: its line, and while the computer waits, Allow at its end. */
 @Composable
 internal fun MessagesItem(summary: MessagesSummary, onOpen: () -> Unit, onAllow: () -> Unit = {}) {
     Item("Messages", summary.line, lead = painterResource(R.drawable.ic_message), onClick = onOpen) {
-        if (summary.waiting) Pill("Allow", onAllow, PillKind.Tonal) else Chevron()
+        if (summary.waiting) Pill("Allow", onAllow, PillKind.Tonal, modifier = Modifier.semantics { contentDescription = ALLOW_MESSAGES }) else Chevron()
     }
 }
 
@@ -266,6 +295,9 @@ internal fun rememberMessages(feature: MessagesFeature, pause: String? = null): 
     val waiting by feature.waitingForAllow.collectAsStateWithLifecycle()
     val allowed by feature.allowed.collectAsStateWithLifecycle()
     val on = apps.listed(rememberDefaultSms(feature), rememberFoundChatApps()).filter { apps.on(it.id) }
-    val line = messagesLine(asked, rememberNotificationAccess(), textsInThisBuild && rememberTextsAllowed(), on.size, waiting, allowed, pause, textsInThisBuild)
-    return MessagesSummary(line, waiting, if (allowed) on.mapTo(HashSet()) { it.id } else emptySet())
+    val access = rememberNotificationAccess()
+    val line = messagesLine(asked, access, textsInThisBuild && rememberTextsAllowed(), on.size, waiting, allowed, pause, textsInThisBuild)
+    // Chats go only as the page's list is live: allowed, asked for, and with access
+    val sending = allowed && asked
+    return MessagesSummary(line, waiting, if (sending && access) on.mapTo(HashSet()) { it.id } else emptySet(), sending)
 }

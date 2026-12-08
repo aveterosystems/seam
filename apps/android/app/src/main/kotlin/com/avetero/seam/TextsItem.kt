@@ -22,6 +22,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 
@@ -81,7 +83,7 @@ internal fun TextsItem(allowed: Boolean, inSettings: Boolean = false, onChanged:
     ) {
         when {
             // Optional, as Automatic clipboard is: tonal, so it never competes with the checklist's filled Allow
-            !allowed -> Pill("Allow", allow, PillKind.Tonal)
+            !allowed -> Pill("Allow", allow, PillKind.Tonal, modifier = Modifier.semantics { contentDescription = "Allow texts" })
             // Turned off only in Android's settings: an info glyph that says so, as Automatic clipboard's does
             inSettings -> Icon(painterResource(R.drawable.ic_info), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
             else -> Done()

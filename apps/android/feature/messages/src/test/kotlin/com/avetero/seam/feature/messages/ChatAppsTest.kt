@@ -337,9 +337,10 @@ class ChatAppsTest {
 
     @Test fun theLastChatIsATimePerAppKeptToTheMinuteAndSaved() {
         val apps = ChatApps().chatted("com.whatsapp", 1_000_000)
-        assertEquals(mapOf("com.whatsapp" to 1_000_000L), apps.last)
-        assertSame("within the minute nothing changes, so nothing is saved", apps, apps.chatted("com.whatsapp", 1_030_000))
-        assertEquals(1_060_000L, apps.chatted("com.whatsapp", 1_060_000).last["com.whatsapp"])
+        assertEquals("rounded down to its minute: no seconds are kept", mapOf("com.whatsapp" to 960_000L), apps.last)
+        assertSame("the same minute's last millisecond changes nothing, so nothing is saved", apps, apps.chatted("com.whatsapp", 1_019_999))
+        assertEquals("the next minute's first", 1_020_000L, apps.chatted("com.whatsapp", 1_020_000).last["com.whatsapp"])
+        assertEquals(1_080_000L, apps.chatted("com.whatsapp", 1_099_999).last["com.whatsapp"])
         assertEquals(apps, ChatApps.fromJson(apps.toJson()))
         assertTrue("switches saved before last chats were kept still load", ChatApps.fromJson("""{"seen":[],"off":[]}""").last.isEmpty())
     }
