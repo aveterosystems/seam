@@ -111,7 +111,8 @@ private struct InboxRow: View {
         VStack(spacing: 0) {
             Button { open() } label: {
                 HStack(spacing: 10) {
-                    icon
+                    // Paused, the pictures go quiet; the words stay readable (the blue line says why)
+                    icon.saturation(controller.paused ? 0.25 : 1).animation(Motion.fade, value: controller.paused)
                     VStack(alignment: .leading, spacing: 1) {
                         // The time on the title's line, as Notification Centre sets it
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -166,7 +167,7 @@ private struct InboxRow: View {
         }
         // One highlight for the row and its reply field: they're one thing
         .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
-            .fill(replying ? SeamStyle.Pop.fill : selected || hovering ? SeamStyle.Pop.fill2 : .clear)
+            .fill(selected || hovering || replying ? SeamStyle.Pop.fill2 : .clear)
             .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .strokeBorder(SeamStyle.teal, lineWidth: selected && contrast == .increased ? 2 : 0))
             // Hover fades in; the keyboard's selection moves at once, as in Apple's menus
@@ -179,7 +180,7 @@ private struct InboxRow: View {
     @ViewBuilder private var icon: some View {
         if case .chat(let row) = item.kind {
             Avatar(id: row.id, title: row.thread.title,
-                   app: row.thread.appID.isEmpty ? nil : AppBadge(image: controller.notifications.images[row.thread.appID], name: row.thread.appName),
+                   app: row.thread.appID.isEmpty ? .text : AppBadge(image: controller.notifications.images[row.thread.appID], name: row.thread.appName),
                    size: 32, ring: nil)
         } else {
             AppIcon(image: controller.notifications.images[item.appID], size: 32, name: item.appName)
@@ -198,6 +199,7 @@ private struct InboxRow: View {
     private var spoken: String {
         var parts = [item.title]
         if !item.appName.isEmpty, item.appName != item.title { parts.append(item.appName) }
+        if item.isChat, item.appID.isEmpty { parts.append(AppBadge.text.name) }
         parts.append(item.line)
         parts.append(MessageLooks.rowTime(item.at, now: Date()))
         return parts.joined(separator: ", ")
@@ -267,28 +269,28 @@ private struct AllowBlock: View {
             Text("Texts and chats from every app on \(phone) show up in this list once you allow it on the phone.")
                 .font(.system(size: 12)).foregroundStyle(SeamStyle.Pop.fg2)
                 .fixedSize(horizontal: false, vertical: true)
-            if asked {
-                // What to do now, as status, with a quiet way to ask again (the phone takes one every 30 s)
-                HStack(spacing: 8) {
-                    Label("Check \(phone) and tap Allow", systemImage: "iphone")
-                        .font(.system(size: 12, weight: .medium)).foregroundStyle(SeamStyle.Pop.fg)
-                    Spacer(minLength: 0)
-                    Button("Ask again") { controller.messages.askToAllow() }
-                        .buttonStyle(.bordered).controlSize(.small)
-                        .disabled(controller.paused)
-                }
-                .padding(.top, 6)
-                .transition(.opacity)
-            } else {
-                Button("Ask on \(phone)") {
-                    controller.messages.askToAllow()
+            // One button that never moves or resizes: only its label and the line beside it change
+            HStack(spacing: 10) {
+                Button {
+                    controller.messages.askToAllow() // the phone shows the first at once, then spaces them out
                     withAnimation(Motion.fade) { controller.inbox.askedToAllow = true }
+                } label: {
+                    // Both labels lay out, so the button keeps the wider one's size
+                    ZStack {
+                        Text("Ask on \(phone)").opacity(asked ? 0 : 1)
+                        Text("Ask again").opacity(asked ? 1 : 0)
+                    }
+                    .animation(Motion.fade, value: asked)
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
                 .disabled(controller.paused)
-                .padding(.top, 6)
+                .accessibilityLabel(asked ? "Ask again" : "Ask on \(phone)")
+                SwapText(asked ? "Check \(phone) and tap Allow" : "Then tap Allow there")
+                    .font(.system(size: 12, weight: asked ? .medium : .regular))
+                    .foregroundStyle(asked ? SeamStyle.Pop.fg : SeamStyle.Pop.fg2)
             }
+            .padding(.top, 6)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(EdgeInsets(top: 8, leading: 16, bottom: 12, trailing: 16))

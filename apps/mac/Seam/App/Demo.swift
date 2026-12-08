@@ -85,6 +85,14 @@ enum Demo {
         if env["SEAM_DEMO_MAIN"] == "clipboard" { controller.requestedMainPane = .clipboard }
         controller.requestedSettingsPane = env["SEAM_DEMO_PANE"].flatMap { name in SettingsView.Pane.allCases.first { "\($0)" == name } }
 
+        // SEAM_DEMO_UITEST: the real menu bar popover only, for the real-input tests (SeamUITests), and
+        // with SEAM_DEMO_BANNER a real banner from the phone to click
+        if env["SEAM_DEMO_UITEST"] != nil {
+            if env["SEAM_DEMO_BANNER"] != nil, let chat = notifications.first(where: { !$0.conversationID.isEmpty }) {
+                controller.demoBanner(chat)
+            }
+            return
+        }
         // The popover in a plain window, and from it the real Settings window (its scene, its toolbar)
         // SEAM_DEMO_POPOVER: the popover alone, nothing else opens
         let popover = popoverState != nil ? open(PopoverView(controller: controller), at: NSPoint(x: 80, y: 120))

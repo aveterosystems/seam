@@ -38,7 +38,7 @@ extension ClipSent {
         case .waiting: "Sends when \(phone) is back"
         case .private: "Passwords stay on this Mac"
         case .nothing: "No text on the clipboard to send"
-        case .off: "Seam is paused on \(phone)"
+        case .off: "Not sent: \(phone) is paused or away"
         }
     }
 }

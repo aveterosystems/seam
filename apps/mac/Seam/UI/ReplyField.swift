@@ -19,26 +19,36 @@ struct ReplyField: View {
     var body: some View {
         HStack(spacing: 6) {
             if isDone {
-                Text(done).font(.system(size: 11, weight: .semibold)).foregroundStyle(done.hasPrefix("✓") ? SeamStyle.live : SeamStyle.Pop.fg2)
+                Text(done).font(.system(size: 11, weight: .semibold)).foregroundStyle(done.hasPrefix("✓") ? SeamStyle.ok : SeamStyle.Pop.fg2)
                     .transition(.opacity)
                 Spacer(minLength: 0)
             } else {
-                TextField("", text: $text, prompt: Text(prompt).foregroundStyle(SeamStyle.Pop.fg3))
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 12))
-                    .padding(.horizontal, 9).padding(.vertical, 5)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(SeamStyle.Pop.fill))
-                    // The focus ring, as the system draws it: only while typing here
-                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(focused ? SeamStyle.teal : SeamStyle.Pop.line, lineWidth: focused ? 2 : 0.5))
-                    .animation(Motion.ease(0.15), value: focused)
-                    .focused($focused)
-                    .onSubmit(submit)
-                Button("Send", action: submit)
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
+                // One field, the send arrow inside it, as Apple's notification quick reply
+                HStack(spacing: 4) {
+                    TextField("", text: $text, prompt: Text(prompt).foregroundStyle(SeamStyle.Pop.fg3))
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 12))
+                        .focused($focused)
+                        .onSubmit(submit)
+                    Button(action: submit) {
+                        Image(systemName: "arrow.up.circle.fill").font(.system(size: 17))
+                            .foregroundStyle(trimmed.isEmpty ? SeamStyle.Pop.fg3 : SeamStyle.teal)
+                    }
+                    .buttonStyle(PressableStyle(scale: 0.9))
                     .disabled(trimmed.isEmpty)
+                    .help("Send (Return)")
+                    .accessibilityLabel("Send")
+                }
+                .padding(.leading, 10).padding(.trailing, 4)
+                .frame(height: 26)
+                .background(Capsule().fill(SeamStyle.Pop.fill))
+                // The focus ring, as the system draws it: only while typing here
+                .overlay(Capsule().strokeBorder(SeamStyle.teal, lineWidth: focused ? 2 : 0))
+                .animation(Motion.ease(0.15), value: focused)
+                .animation(Motion.ease(0.15), value: trimmed.isEmpty)
             }
         }
+        .frame(height: 26) // "✓ Sent" takes the field's slot without moving the row
         .onExitCommand(perform: close) // from the field or from Send
         .task {
             // Focus moves in once the field has opened

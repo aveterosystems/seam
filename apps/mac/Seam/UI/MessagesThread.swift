@@ -343,6 +343,20 @@ struct Avatar: View {
 struct AppBadge {
     let image: NSImage?
     let name: String
+
+    /// A text (SMS, MMS, RCS): the Mac can't show the phone's own texting app, so a neutral speech
+    /// bubble on Seam teal, the way every other chat carries its app.
+    static let text = AppBadge(image: textGlyph, name: "Text message")
+
+    private static let textGlyph = NSImage(size: NSSize(width: 64, height: 64), flipped: false) { r in
+        NSColor(srgbRed: 0x0B / 255, green: 0x7F / 255, blue: 0x6F / 255, alpha: 1).setFill()
+        NSBezierPath(roundedRect: r, xRadius: 14, yRadius: 14).fill()
+        let config = NSImage.SymbolConfiguration(pointSize: 32, weight: .semibold).applying(.init(paletteColors: [.white]))
+        if let glyph = NSImage(systemSymbolName: "message.fill", accessibilityDescription: nil)?.withSymbolConfiguration(config) {
+            glyph.draw(in: NSRect(x: (64 - glyph.size.width) / 2, y: (64 - glyph.size.height) / 2, width: glyph.size.width, height: glyph.size.height))
+        }
+        return true
+    }
 }
 
 /// Its content at most `max` wide, and no wider than it needs: a bubble hugs its text.

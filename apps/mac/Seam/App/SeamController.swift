@@ -363,6 +363,12 @@ final class SeamController {
         paused = input.pausedUntilMs != nil
         pairedAt = Calendar.current.date(from: DateComponents(year: 2026, month: 9, day: 14))
     }
+
+    /// A real banner, as one from the phone, whose click opens where it belongs.
+    func demoBanner(_ n: Seam_V1_Notification) {
+        banners.start(onAction: { _ in }, onOpen: { [weak self] key in self?.openFromBanner(key) })
+        banners.show(n, icon: nil)
+    }
     #endif
 }
 

@@ -13,7 +13,6 @@ struct PopoverView: View {
     @Environment(\.openSettings) private var openSettingsWindow
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduce
-    @Environment(\.colorSchemeContrast) private var contrast
     @State private var query = ""
     @State private var selected: String?
     @State private var replying: String?
@@ -34,9 +33,6 @@ struct PopoverView: View {
                 }
                 PopoverInbox(controller: controller, phone: phone.name.isEmpty ? "your phone" : phone.name, items: items,
                              query: query, selected: $selected, replying: $replying)
-                    // Quieter, not grey: the line above says why
-                    .opacity(controller.paused ? (contrast == .increased ? 0.85 : 0.72) : 1)
-                    .animation(Motion.fade, value: controller.paused)
             } else if controller.startupError == nil {
                 notPaired
             }
