@@ -159,9 +159,13 @@ class MessagesFeature(
      * ask still waits on. Otherwise only what's held.
      */
     private fun catchUp() {
+        // Off: the computer drops everything again at each catch-up, as the last removal may never have left
+        // (the outbox is memory only). Back on, the full sync owed replaces everything instead, and clears it once it goes
+        if (prefs.getBoolean(DROP_OWED, false) && !consent.allowed.value) return dropAll()
         val full = Pauses.fullNow(
             paused = session.pausedNow(),
-            answerOwed = prefs.getBoolean(ANSWER_OWED, false),
+            // On again with the removal still owed: the replacing full sync never went (Seam stopped before it, or it failed)
+            answerOwed = prefs.getBoolean(ANSWER_OWED, false) || (consent.allowed.value && prefs.getBoolean(DROP_OWED, false)),
             shared = prefs.getInt(SHARED, -1) >= 0,
             held = held,
         )
@@ -170,20 +174,49 @@ class MessagesFeature(
     }
 
     override fun reset() {
+        worker.execute(::forget)
+    }
+
+    /** Once everything queued on the worker so far has run (tests). */
+    internal fun settle() = worker.submit {}.get()
+
+    /**
+     * The user turned Messages off on this phone: as forgetting the computer, nothing more is read, kept or
+     * sent, and the consent goes, so the computer's next ask asks the user again. The computer drops every
+     * conversation it has, as when every app is off: at once, and again at each catch-up until a new Allow's
+     * full sync replaces it. Turning it on again is [allow]. Any thread.
+     */
+    fun turnOff() {
         worker.execute {
-            chats.clear()
-            pictures.clear()
-            sent.clear()
-            moved.clear()
-            replies.clear()
-            held.clear()
-            reads.clear()
-            names.clear()
-            signatures = emptyMap()
-            prefs.edit().clear().apply()
-            consent.reset()
-            askedState.value = false
+            // A removal still owed from an earlier off stays owed, though ASKED went with it
+            val shared = prefs.getBoolean(ASKED, false) || prefs.getBoolean(DROP_OWED, false)
+            forget(dropOwed = shared)
+            if (shared) dropAll()
         }
+    }
+
+    /** The computer drops every conversation, unless paused. [DROP_OWED] stays until a full sync replaces it, even across a restart. */
+    private fun dropAll() {
+        // Off, as before Allow: no permission the user granted goes, only whether this build has texts
+        if (!session.pausedNow()) push(Threads.none(MessageSource.newBuilder().setSmsAvailable(smsAvailable).build()))
+    }
+
+    /** Everything kept goes. [dropOwed]: the computer's removal is owed, written with the wipe in one commit, so Seam stopping can't land between them. */
+    private fun forget(dropOwed: Boolean = false) {
+        chats.clear()
+        pictures.clear()
+        sent.clear()
+        moved.clear()
+        replies.clear()
+        held.clear()
+        reads.clear()
+        names.clear()
+        signatures = emptyMap()
+        // When chats came is the user's activity too: wiped on disk first, so a stop part-way never leaves it behind Messages' own wipe
+        appSwitches.update(durable = true) { it.copy(last = emptyMap()) }
+        prefs.edit().clear().apply { if (dropOwed) putBoolean(DROP_OWED, true) }.commit()
+        consent.reset()
+        askedState.value = false
     }
 
     /** Seam was paused on the phone: every picture kept here goes, and what was just sent may not have. [settled] follows, on the worker. */
@@ -231,7 +264,9 @@ class MessagesFeature(
      */
     fun allow(ask: String? = null) {
         worker.execute {
-            if (!consent.allow(ask)) return@execute
+            // Back on for a computer that had everything before it was turned off: it won't ask again, so it gets everything now
+            val again = ask == null && !consent.allowed.value && prefs.getBoolean(DROP_OWED, false)
+            if (!consent.allow(ask) && !again) return@execute
             // Paused, the answer waits for the resume, and is owed even if Seam stops before then
             if (session.pausedNow()) prefs.edit().putBoolean(ANSWER_OWED, true).apply() else full()
         }
@@ -285,7 +320,7 @@ class MessagesFeature(
 
     override fun seen(sbn: StatusBarNotification, appName: String) {
         // Listed in Messages' settings even before it's set up; never Seam's own, nor while paused
-        if (NotificationsFeature.isConversation(sbn.notification) && sbn.packageName != app.packageName && !session.pausedNow()) {
+        if (!session.pausedNow() && sbn.packageName != app.packageName && NotificationsFeature.isConversation(sbn.notification)) {
             appSwitches.update { it.seen(sbn.packageName, appName) }
         }
     }
@@ -297,8 +332,8 @@ class MessagesFeature(
         val read = runCatching { readChat(sbn, appName, canReply, ::e164) }.getOrNull() ?: return
         val defaultSms = defaultSmsApp()
         worker.execute {
-            // Paused since it was posted: nothing is read or kept
-            if (pausedNow()) return@execute
+            // Paused, or Messages turned off, since it was posted: nothing is read or kept
+            if (pausedNow() || !takes(sbn)) return@execute
             // Only the default texting app's one-to-one chat with a known SMS contact takes a text: never another app's
             val number = if (ChatApps.textable(read.appId, read.number, read.group, defaultSms, ::hasSmsThread)) read.number else ""
             // Read once, now: the app's grant to its pictures can go with the notification
@@ -309,6 +344,8 @@ class MessagesFeature(
             val smsApp = source().sms && event.appId == Telephony.Sms.getDefaultSmsPackage(app)
             val canName = granted(Manifest.permission.READ_CONTACTS)
             // Only its number changed: how it can be replied to, which waits like a gone notification (rule 8)
+            // Only when, for the app's row in Messages' settings
+            appSwitches.update { it.chatted(event.appId, System.currentTimeMillis()) }
             val ids = chats.add(event, quiet = held::changed) { m ->
                 smsApp && store.partiesOf(m.text, m.at, m.outgoing).any { Threads.sameParty(it, if (m.outgoing) event.title else m.from, canName, ::name, ::e164) }
             }
@@ -360,8 +397,9 @@ class MessagesFeature(
         val unplaced = Threads.unplaced(sent.values, System.currentTimeMillis(), source.sms)
             .map { (id, texts) -> smsThread(StoredThread(id, texts.map { it.address }.distinct(), emptyList(), false)) }
         val sent = push(Threads.full(stored.map(::smsThread) + unplaced, chats.threads(::readThrough, ::chatsOn, textsFrom()), more, source))
-        // Only now is nothing owed: had Seam stopped before, or the sync not gone, the next catch-up sends everything
-        if (sent) prefs.edit().remove(ANSWER_OWED).remove(FULL_DUE).apply() else held.fullFailed()
+        // Only now is nothing owed: had Seam stopped before, or the sync not gone, the next catch-up sends everything.
+        // It replaces what the computer has, so a removal owed from turning Messages off is done with too
+        if (sent) prefs.edit().remove(ANSWER_OWED).remove(FULL_DUE).remove(DROP_OWED).apply() else held.fullFailed()
     }
 
     /** The SMS store changed: what's new goes to the computer as a change. */
@@ -686,6 +724,7 @@ class MessagesFeature(
         const val ALLOWED = "allowed"
         const val ASK = "ask"
         const val ANSWER_OWED = "answer_owed"
+        const val DROP_OWED = "drop_owed"
         const val FULL_DUE = "full_due"
         const val READ = "read:"
         const val SIGNATURES = "signatures"

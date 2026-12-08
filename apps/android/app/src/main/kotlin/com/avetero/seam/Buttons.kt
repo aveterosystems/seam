@@ -42,9 +42,9 @@ internal fun Pill(text: String, onClick: () -> Unit, kind: PillKind = PillKind.T
         // Dark's errorContainer is a saturated red, the loudest thing on a page: there, a 24% tint of error under error words instead
         PillKind.Error -> if (s.surface.luminance() > 0.5f) s.errorContainer to s.onErrorContainer else s.error.copy(alpha = 0.24f) to s.error
         PillKind.Destructive -> s.error to s.onError
-        // Home's one filled button is Send. Light: white on the card, primary words. Dark: a tone lighter than the card, not a dark hole in it
+        // Home's one filled button is Send. Light: white on the card, primary words. Dark: a tone lighter than the card, not a dark hole in it (16%, so its words keep 4.5:1)
         PillKind.OnCard -> if (s.surface.luminance() > 0.5f) s.surfaceContainerLowest to s.primary
-            else s.onSecondaryContainer.copy(alpha = 0.24f).compositeOver(s.secondaryContainer) to s.onSecondaryContainer
+            else s.onSecondaryContainer.copy(alpha = 0.16f).compositeOver(s.secondaryContainer) to s.onSecondaryContainer
         else -> s.secondaryContainer to s.onSecondaryContainer
     }
     // A kind changes to Done in place ("Paste" → "✓ Pasted"), easing from the colours it had, not Tonal's.

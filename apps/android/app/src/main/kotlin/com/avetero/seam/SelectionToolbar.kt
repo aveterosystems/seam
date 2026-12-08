@@ -40,8 +40,7 @@ import com.avetero.seam.feature.notifications.AppMode
  * Selection mode's floating toolbar, M3 Expressive's vibrant kind: the shared [FloatingSurface]'s lift (30 dp corners), filled
  * primaryContainer so it stands off the grey rows without an edge, 16 dp from the screen's edges and 12 dp inside (16 dp above the caption).
  * A caption ("Set 2 apps to", labelLarge at medium weight) over the three modes for every picked app at once, all one style so none reads as
- * already chosen, all three one width and one height; under large text (1.3x and up) "Sender only" shows as "Sender", and a label still too
- * long wraps to two lines rather than shrinking. The count and the way
+ * already chosen, all three one width and one height; a label too long for one line wraps to two rather than shrinking or shortening. The count and the way
  * out are the page's contextual bar ([Selection]). It rises 120 dp from below on the spring (0.5 s) while selecting, and drops
  * away after; with animations off it fades. The caption lines up with the buttons' edge.
  */
@@ -98,8 +97,8 @@ private fun ToolbarButton(mode: AppMode, action: String, enabled: Boolean, shape
     // Light, a darker teal on teal sank into the toolbar; white stands off it by hue as well as tone
     val on = if (s.surface.luminance() > 0.5f) s.surfaceContainerLowest else tone(0.16f)
     val bg = pick(enabled, tone(0.04f), on, Motion.ease(300))
-    // TalkBack still hears the full action; the short word keeps three buttons on one line at large text
-    val label = if (mode == AppMode.TitleOnly && LocalDensity.current.fontScale >= 1.3f) "Sender" else mode.label
+    // The full words at any size, as the chips say them: a long label wraps rather than changing its meaning
+    val label = mode.label
     val fg = pick(enabled, tone(0.38f), s.onPrimaryContainer, Motion.ease(300))
     Button(
         onClick = onClick, enabled = enabled,

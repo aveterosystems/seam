@@ -61,19 +61,21 @@ fun SettingsScreen(
     reconnecting: Boolean = false,
     /** While paused, Home's chip words ("Paused · until 05:22"); the rows say the same. */
     pause: String? = null,
-    /** Messages' row line; null hides the row. */
-    messagesLine: String? = null,
+    /** Messages' row; null hides it. */
+    messages: MessagesSummary? = null,
     onOpenMessages: () -> Unit = {},
+    onAllowMessages: () -> Unit = {},
 ) {
     var confirmForget by remember { mutableStateOf(false) }
     var keepPasswords by remember { mutableStateOf(!sendSensitive) }
+    var reaching by remember { mutableStateOf(false) }
     val uri = LocalUriHandler.current
     val context = LocalContext.current
     SubScreen("Settings", onBack) {
         Section("On your computer") {
+            if (messages != null) MessagesItem(messages, onOpenMessages, onAllowMessages)
             if (notifications != null) NotificationsItem(notifications, paused = pause != null, onOpen = onOpenNotifications)
             AutoClipboardItem(clipboard, pause)
-            if (messagesLine != null) MessagesItem(messagesLine, onOpenMessages)
         }
         // The last one on can't be turned off: Seam would have no way to reach the Mac
         Section("Connection", footnote = connectionFootnote(connection.wifi, connection.tor)) {
@@ -99,10 +101,12 @@ fun SettingsScreen(
             SwitchItem(
                 // At 360 dp it wraps beside the switch; the row title's balanced breaks split it evenly
                 "Keep passwords on this phone",
-                if (keepPasswords) "Never sent to your computer" else "Sent to your computer too",
+                // Only copies apps mark sensitive are held back: what you share on purpose goes as it is
+                if (keepPasswords) "Copies apps mark as passwords or codes aren't sent" else "Sent to your computer too",
                 checked = keepPasswords, onChange = { keepPasswords = it; onSendSensitive(!it) },
                 lead = painterResource(R.drawable.ic_key),
             )
+            Item("What reaches your computer", "Messages, notifications and the clipboard", lead = painterResource(R.drawable.ic_laptop), onClick = { reaching = true }) { Chevron() }
         }
         if (updater?.available == true) UpdatesSection(updater, version)
         if (macName != null) {
@@ -125,6 +129,7 @@ fun SettingsScreen(
             })
         }
     }
+    if (reaching) ReachesSheet(messages?.sending == true, notifications != null, clipboard, keepPasswords) { reaching = false }
     if (confirmForget && macName != null) {
         SeamDialog(
             "Forget $macName?",
@@ -166,6 +171,23 @@ private fun EncryptedItem(code: String?) {
         }
     }
 }
+
+/** Privacy's summary: one line per feature that sends anything, so the features keep their own words. */
+@Composable
+private fun ReachesSheet(messages: Boolean, notifications: Boolean, clipboard: ClipboardStatus, keepPasswords: Boolean, onDismiss: () -> Unit) =
+    SeamSheet("What reaches your computer", "End-to-end encrypted. Nothing is read or sent while Seam is paused.", onDismiss) {
+        Section(null) {
+            if (messages) Item("Messages", if (textsInThisBuild) "Your texts and chats, with names and pictures, from the apps you turn on" else "Chats, with names and pictures, from the apps you turn on", lead = painterResource(R.drawable.ic_message))
+            if (notifications) Item("Computer notifications", "Each app you choose sends its full notification, or only who it's from", lead = painterResource(R.drawable.ic_bell))
+            Item(
+                "Clipboard",
+                // Only copies apps mark sensitive are held back: what you share on purpose goes as it is
+                (if (clipboard == ClipboardStatus.Automatic) "What you copy" else "What you send") +
+                    (if (keepPasswords) ", except passwords and codes that apps mark sensitive" else ", passwords too") + ". Text you share to Seam goes as it is",
+                lead = painterResource(R.drawable.ic_copy),
+            )
+        }
+    }
 
 /** "✓ Up to date" for the updater's "Seam is up to date"; its other words as they are. */
 fun checkLabel(status: String?): String = when (status) {

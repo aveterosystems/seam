@@ -20,6 +20,10 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
@@ -145,20 +149,23 @@ class ScreensTest(private val dark: Boolean) {
         SeamScreen(state, null, toConfirm, {}, {}, {}, scanning = scanning, cameraOn = cameraOn, camera = camera)
 
     @Composable
-    private fun home(look: LinkLook, clip: Boolean = false, update: Boolean = false, clipboard: ClipboardStatus = ClipboardStatus.Automatic) = SeamScreen(
+    private fun home(
+        look: LinkLook, clip: Boolean = false, update: Boolean = false, clipboard: ClipboardStatus = ClipboardStatus.Automatic,
+        messages: MessagesSummary? = MessagesSummary("On · texts and 3 chat apps", sending = true),
+    ) = SeamScreen(
         state = SessionState.Connected("MacBook Pro"), scanError = null, toConfirm = null,
         onConfirm = {}, onCancelConfirm = {}, onScan = {},
         onSendClipboard = { SendFeedback(label = "✓ Sent to computer", done = true) },
         fromMac = if (clip) FromMac("harbour-lights-42", now) else null, now = now,
         mac = MacStatus(Status.newBuilder().setBatteryPct(64).setPowerMw(9_500).setMinutesLeft(300).setStorageFreeBytes(140_000_000_000).setStorageTotalBytes(500_000_000_000).setCpuPct(12).setMemoryUsedBytes(9L shl 30).setMemoryTotalBytes(24L shl 30).build(), now), notifications = notifications, clipboard = clipboard,
-        update = if (update) Release("0.3", "", "", "") else null, look = look,
+        update = if (update) Release("0.3", "", "", "") else null, look = look, messages = messages,
     )
 
     @Composable
-    private fun settings() = SettingsScreen(
+    private fun settings(messages: MessagesSummary = MessagesSummary("On · texts and 3 chat apps", sending = true)) = SettingsScreen(
         "MacBook Pro", ClipboardStatus.Automatic, "482913", "0.2.3 (7, full)", {}, {},
         notifications = notifications, connection = ConnectionSettings(), pairedAt = 1_789_380_000_000L,
-        messagesLine = "On · texts and 3 chat apps",
+        messages = messages,
     )
 
     @Test fun homeWifi() {
@@ -176,7 +183,17 @@ class ScreensTest(private val dark: Boolean) {
     }
     @Test fun homeTor() { show { home(Looks.throughTor) }; shot("home-tor") }
     @Test fun homeOffline() { show { home(Looks.offline) }; shot("home-offline") }
-    @Test fun homePaused() { show { home(Looks.paused(now + 30 * 60_000L, now)) }; shot("home-paused") }
+    @Test fun homePaused() {
+        val look = Looks.paused(now + 30 * 60_000L, now)
+        show { home(look, messages = MessagesSummary(look.short)) }
+        shot("home-paused")
+    }
+    @Test fun homeMessagesWaiting() {
+        show { home(Looks.sameWifi, messages = MessagesSummary("Your computer is asking for your texts and chats", waiting = true)) }
+        rule.onNodeWithText("Allow").assertExists()
+        shot("home-messages-waiting")
+    }
+    @Test fun homeLargeText() { show(1.3f) { home(Looks.sameWifi) }; shot("home-1.3x") }
     @Test fun homeClip() { show { home(Looks.sameWifi, clip = true) }; shot("home-clip") }
     @Test fun homeUpdate() { show { home(Looks.sameWifi, update = true) }; shot("home-update") }
     @Test fun homeClipboardOffOnMac() { show { home(Looks.sameWifi, clipboard = ClipboardStatus.OffOnMac) }; shot("home-clipboard-off-on-mac") }
@@ -209,6 +226,48 @@ class ScreensTest(private val dark: Boolean) {
     private val textingApp = com.avetero.seam.feature.messages.ChatApp("demo.messages", "Messages")
 
     @Test fun messages() { show { MessagesScreen(chats, textingApp, asked = true, { _, _ -> }) {} }; shot("messages") }
+
+    /** Chats a while ago from two apps, none yet from the rest. */
+    private val active = chats.chatted("demo.whatsapp", now - 2 * 60_000L).chatted("demo.messages", now - 3 * 3_600_000L)
+
+    @Test fun messagesActivity() { show { MessagesScreen(active, textingApp, asked = true, { _, _ -> }, now = now) {} }; shot("messages-activity") }
+
+    @Test fun messagesPaused() {
+        show { MessagesScreen(active, textingApp, asked = true, { _, _ -> }, pause = Looks.paused(now + 30 * 60_000L, now).short, now = now) {} }
+        shot("messages-paused")
+    }
+
+    @Test fun messagesOff() {
+        var off = false
+        show { MessagesScreen(active, textingApp, asked = true, { _, _ -> }, allowed = false, onAllow = { off = true }, now = now) {} }
+        rule.onNodeWithText("Turn on Show on your computer to change these").assertExists()
+        shot("messages-off")
+        rule.onNodeWithText("Show on your computer").performClick()
+        assertTrue("turning it on is Allow", off)
+    }
+
+    /** Turned off on this phone, which also leaves it not asked for: the way back is the switch here, not the computer. */
+    @Test fun messagesTurnedOffHerePointsToTheSwitch() {
+        show { MessagesScreen(active, textingApp, asked = false, { _, _ -> }, allowed = false, now = now) {} }
+        rule.onNodeWithText("Turn on Show on your computer to change these").assertExists()
+        rule.onNodeWithText("Open Messages on your computer to change these").assertDoesNotExist()
+    }
+
+    @Test fun messagesTurnOff() {
+        var off = false
+        show { MessagesScreen(active, textingApp, asked = true, { _, _ -> }, onTurnOff = { off = true }, now = now) {} }
+        rule.onNodeWithText("Show on your computer").performClick()
+        assertTrue(off)
+    }
+
+    /** The Play build's look with texts off in the full one: chats only. */
+    @Test fun messagesChatsOnly() {
+        show { MessagesScreen(active, textingApp, asked = true, { _, _ -> }, now = now) {} }
+        if (textsInThisBuild) rule.onNodeWithText("On · chats only, texts off").assertExists()
+        shot("messages-chats-only")
+    }
+
+    @Test fun messagesLargeText() { show(1.3f) { MessagesScreen(active, textingApp, asked = true, { _, _ -> }, now = now) {} }; shot("messages-1.3x") }
 
     private fun app(id: String, name: String) = com.avetero.seam.feature.messages.ChatApp(id, name)
 
@@ -250,15 +309,38 @@ class ScreensTest(private val dark: Boolean) {
 
     @Test fun messagesWaitingForAllow() {
         var allowed = false
-        show { MessagesScreen(com.avetero.seam.feature.messages.ChatApps(), null, asked = false, { _, _ -> }, waiting = true, onAllow = { allowed = true }) {} }
-        rule.onNodeWithText("Off · waiting for you to allow it").assertExists()
+        show { MessagesScreen(com.avetero.seam.feature.messages.ChatApps(), null, asked = false, { _, _ -> }, waiting = true, onAllow = { allowed = true }, allowed = false) {} }
+        rule.onNodeWithText("Show $messagesWhat on your computer?").assertExists()
+        // The Play build has no texts: its ask never offers them
+        if (!textsInThisBuild) rule.onAllNodesWithText("texts", substring = true, ignoreCase = true).assertCountEquals(0)
         shot("messages-waiting")
-        // The full build's texts row has its own Allow (for SMS access): this is the one in Show on your computer
-        rule.onNode(hasText("Allow") and hasAnyAncestor(hasText("Show on your computer"))).performClick()
+        // The ask is a decision: the card's Allow is its one action
+        rule.onAllNodesWithText("Allow")[0].performClick()
         assertTrue(allowed)
     }
 
     @Test fun notificationsList() { show { NotificationsScreen(notifications) {} }; shot("notifications") }
+
+    /** WhatsApp's and Messages' chats go to Messages too: their rows say so, and the footnote says which sets what. */
+    @Test fun notificationsWithMessages() {
+        val messages = MessagesSummary("On · texts and 3 chat apps", carried = setOf("demo.whatsapp", "demo.messages"), sending = true)
+        show { NotificationsScreen(notifications, messages) {} }
+        rule.onNodeWithText("These settings change banners only", substring = true).assertExists()
+        shot("notifications-messages")
+        rule.mainClock.advanceTimeBy(500)
+        rule.onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 1400f) }
+        shot("notifications-messages-scrolled")
+    }
+
+    /** The computer's ask shows in Computer notifications' Messages row too: its Allow allows, and TalkBack hears what. */
+    @Test fun notificationsMessagesAllow() {
+        var allowed = false
+        val messages = MessagesSummary("Your computer is asking for your texts and chats", waiting = true)
+        show { NotificationsScreen(notifications, messages, onAllowMessages = { allowed = true }) {} }
+        rule.onNode(hasScrollAction()).performScrollToNode(hasContentDescription(ALLOW_MESSAGES))
+        rule.onNodeWithContentDescription(ALLOW_MESSAGES).performClick()
+        assertTrue(allowed)
+    }
 
     @Test fun notificationsNoAccess() { access(false); show { NotificationsScreen(notifications) {} }; shot("notifications-no-access") }
 
@@ -282,6 +364,34 @@ class ScreensTest(private val dark: Boolean) {
     }
     @Test fun pairCode() { show { pair(SessionState.Pairing("MacBook Pro", "482913")) }; shot("pair-code") }
     @Test fun setup() { show { SetupScreen("MacBook Pro", ClipboardStatus.NeedsSetup) {} }; shot("setup") }
+
+    /** At 360×800 every row is reachable: the list scrolls under the pinned action. */
+    @Test fun setupScrolled() {
+        show { SetupScreen("MacBook Pro", ClipboardStatus.NeedsSetup) {} }
+        rule.mainClock.advanceTimeBy(500)
+        rule.onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 1400f) }
+        rule.onNodeWithText("Automatic clipboard").assertExists()
+        shot("setup-scrolled")
+    }
+
+    @Test fun privacySummary() {
+        show { settings() }
+        open(rule.onNodeWithText("What reaches your computer"), "privacy-summary")
+        rule.onNodeWithText("the apps you turn on", substring = true).assertExists()
+        // Only copies marked as passwords are held back: a share goes as it is (SensitiveClipTest)
+        rule.onNodeWithText("except passwords and codes that apps mark sensitive", substring = true).assertExists()
+        // The switch's own line claims only copies: what you share on purpose goes (SensitiveClipTest)
+        rule.onNodeWithText("Copies apps mark as passwords or codes aren't sent").assertExists()
+    }
+
+    /** Messages off, or never asked for: the summary doesn't say texts reach the computer. */
+    @Test fun privacySummaryWithMessagesOff() {
+        show { settings(messages = MessagesSummary("Off")) }
+        rule.mainClock.advanceTimeBy(500)
+        rule.onNodeWithText("What reaches your computer").performSemanticsAction(SemanticsActions.OnClick)
+        settle()
+        rule.onNodeWithText("the apps you turn on", substring = true).assertDoesNotExist()
+    }
     /** The full build's "Texts on your computer" row, once allowed (the setup and settings shots show it to allow). */
     @Test fun setupTextsAllowed() {
         shadowOf(ApplicationProvider.getApplicationContext<android.app.Application>())

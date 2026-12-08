@@ -24,6 +24,8 @@ data class ChatApps(
     val off: Set<String> = emptySet(),
     val added: List<ChatApp> = emptyList(),
     val removed: Set<String> = emptySet(),
+    /** When Messages last took a chat from each app: a time per package, nothing of the chat. */
+    val last: Map<String, Long> = emptyMap(),
 ) {
     fun on(app: String) = app !in off && app !in removed
 
@@ -38,6 +40,12 @@ data class ChatApps(
     fun seen(id: String, name: String): ChatApps {
         if (seen.any { it.id == id && it.name == name }) return this
         return copy(seen = (seen.filter { it.id != id } + ChatApp(id, name)).sortedBy { it.name.lowercase() })
+    }
+
+    /** A chat from [id] was taken at [at]. Kept only to the minute, so a busy chat doesn't rewrite the prefs at every message, nor is its exact time kept. */
+    fun chatted(id: String, at: Long): ChatApps {
+        val minute = at - Math.floorMod(at, MINUTE)
+        return if (last[id] == minute) this else copy(last = last + (id to minute))
     }
 
     fun switched(id: String, on: Boolean) = copy(off = if (on) off - id else off + id)
@@ -58,19 +66,24 @@ data class ChatApps(
         .put("off", JSONArray(off.toList()))
         .put("added", apps(added))
         .put("removed", JSONArray(removed.toList()))
+        .put("last", JSONObject(last as Map<*, *>))
         .toString()
 
     companion object {
+        private const val MINUTE = 60_000L
+
         private fun apps(list: List<ChatApp>) = JSONArray(list.map { JSONObject().put("id", it.id).put("name", it.name) })
 
         private fun apps(a: JSONArray?) = (0 until (a?.length() ?: 0)).map { a!!.getJSONObject(it).let { o -> ChatApp(o.getString("id"), o.getString("name")) } }
 
         private fun ids(a: JSONArray?) = (0 until (a?.length() ?: 0)).map { a!!.getString(it) }.toSet()
 
-        /** Saved before apps could be added or removed: those two are missing, and empty. */
+        private fun times(o: JSONObject?) = o?.keys()?.asSequence()?.associateWith { o.getLong(it) }.orEmpty()
+
+        /** Saved before apps could be added or removed, or before last chats were kept: those are missing, and empty. */
         fun fromJson(s: String): ChatApps = runCatching {
             val o = JSONObject(s)
-            ChatApps(apps(o.getJSONArray("seen")), ids(o.getJSONArray("off")), apps(o.optJSONArray("added")), ids(o.optJSONArray("removed")))
+            ChatApps(apps(o.getJSONArray("seen")), ids(o.getJSONArray("off")), apps(o.optJSONArray("added")), ids(o.optJSONArray("removed")), times(o.optJSONObject("last")))
         }.getOrDefault(ChatApps())
 
         /**
@@ -121,10 +134,15 @@ internal class ChatAppsStore(context: Context, old: () -> NotificationPrefs) {
     val state: StateFlow<ChatApps> = _state
 
     @Synchronized
-    fun update(f: (ChatApps) -> ChatApps) {
+    fun update(f: (ChatApps) -> ChatApps) = update(durable = false, f)
+
+    /** [durable]: written to disk before this returns, for a wipe that must hold even if Seam stops right after. */
+    @Synchronized
+    fun update(durable: Boolean, f: (ChatApps) -> ChatApps) {
         val new = f(_state.value)
         if (new == _state.value) return
-        prefs.edit().putString(KEY, new.toJson()).apply()
+        val edit = prefs.edit().putString(KEY, new.toJson())
+        if (durable) edit.commit() else edit.apply()
         _state.value = new
     }
 

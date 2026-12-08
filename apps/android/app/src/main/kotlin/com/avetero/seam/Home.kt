@@ -139,6 +139,10 @@ internal fun Home(
     banner: @Composable () -> Unit,
     /** The sheet of the Mac's resources is open: ask it for a fresh reading. */
     onRequestMac: () -> Unit = {},
+    /** Messages' row, above Computer notifications; null hides it. */
+    messages: MessagesSummary? = null,
+    onOpenMessages: () -> Unit = {},
+    onAllowMessages: () -> Unit = {},
 ) {
     val macLook = mac?.let { Looks.mac(it, look) }
     var macOpen by remember { mutableStateOf(false) }
@@ -190,6 +194,7 @@ internal fun Home(
             Section(null) {
                 // Paused, the rows say so too: the chip's words, not their usual "On"
                 val pause = look.short.takeIf { look.pausedHere }
+                if (messages != null) MessagesItem(messages, onOpenMessages, onAllowMessages)
                 if (notifications != null) NotificationsItem(notifications, paused = pause != null, onOpen = onOpenNotifications)
                 AutoClipboardItem(clipboard, pause)
             }

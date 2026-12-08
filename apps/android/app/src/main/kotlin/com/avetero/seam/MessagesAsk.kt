@@ -55,9 +55,9 @@ class MessagesAsk : BroadcastReceiver() {
                     NOTIFICATION_ID,
                     Notification.Builder(context, CHANNEL)
                         .setSmallIcon(R.drawable.ic_seam_mark)
-                        .setContentTitle("Show your texts and chats on $computer?")
-                        .setContentText("Nothing from your texts or chats leaves this phone until you allow it")
-                        .setStyle(Notification.BigTextStyle().bigText("Nothing from your texts or chats leaves this phone until you allow it"))
+                        .setContentTitle("Show your $messagesWhat on $computer?")
+                        .setContentText(messagesAskLine)
+                        .setStyle(Notification.BigTextStyle().bigText(messagesAskLine))
                         .setContentIntent(open)
                         .setAutoCancel(true)
                         .addAction(action("Allow", ALLOW, 1))

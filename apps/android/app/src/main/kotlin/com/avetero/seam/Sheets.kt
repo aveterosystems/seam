@@ -292,7 +292,8 @@ internal fun SeamDialog(
         ) {
             if (icon != null) Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(26.dp).align(Alignment.CenterHorizontally))
             Text(
-                title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center,
+                // M3: a title centres only under a hero icon
+                title, style = MaterialTheme.typography.headlineSmall, textAlign = if (icon != null) TextAlign.Center else TextAlign.Start,
                 modifier = Modifier.fillMaxWidth().padding(top = if (icon != null) 12.dp else 0.dp, bottom = 10.dp),
             )
             Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 20.dp))
@@ -358,7 +359,7 @@ private fun Radio(on: Boolean) {
 /** "Pause Seam": how long. The home screen's Pause and the notification's Pause both open this. */
 @Composable
 fun PauseSheet(onDismiss: () -> Unit, onPause: (PauseFor) -> Unit) =
-    SeamSheet("Pause Seam", "Nothing syncs either way until it ends. Your computer shows that you paused.", onDismiss) { close ->
+    SeamSheet("Pause Seam", "Nothing is read or sent until it ends. Your computer shows that you paused.", onDismiss) { close ->
         val now = remember { System.currentTimeMillis() }
         // When each ends ("Until 15:12"); the morning's own label already says "tomorrow"
         val ends = { p: PauseFor ->

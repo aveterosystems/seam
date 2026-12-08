@@ -53,6 +53,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -63,6 +64,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.LineBreak
@@ -110,9 +112,12 @@ internal fun rememberNotificationsPaused(prefs: NotificationPrefs): Boolean {
     return paused
 }
 
-/** Settings › Mac notifications: what reaches the Mac, app by app. The Mac's pane edits the same settings. */
+/**
+ * Settings › Computer notifications: which banners reach the computer, app by app. The Mac's pane edits the same settings.
+ * They change banners only: [messages] (null where Messages isn't wired) says which apps' chats go to Messages anyway, set there.
+ */
 @Composable
-fun NotificationsScreen(feature: NotificationsFeature, onBack: () -> Unit) {
+fun NotificationsScreen(feature: NotificationsFeature, messages: MessagesSummary? = null, onOpenMessages: () -> Unit = {}, onAllowMessages: () -> Unit = {}, onBack: () -> Unit) {
     val prefs by feature.prefs.collectAsStateWithLifecycle()
     val snacks = LocalSnacks.current
     var query by remember { mutableStateOf("") }
@@ -130,22 +135,17 @@ fun NotificationsScreen(feature: NotificationsFeature, onBack: () -> Unit) {
     // Without access nothing can go over, whatever the switch was left at
     val on = prefs.enabled && access
     LaunchedEffect(on) { if (!on) stopSelecting() }
-    // Off, the rest stays visible but can't be changed; the card's switch says why
+    // Off or without access, the rows stay but hold: their icons fade and titles quieten (Item's faded), words keeping 4.5:1, the reason above them
     val dim by animateFloatAsState(if (on) 1f else 0.4f, Motion.ease(400), label = "dim")
-    val dimmed = Modifier.graphicsLayer { alpha = dim }
-    // While picking, only the list is live: everything above it dims too, the contextual bar saying why
+    // While picking, only the list is live: everything above it holds the same way, the contextual bar saying why
     val live = on && !selecting
-    // Light's mint card loses its words at 40%, so picking dims a little less there
-    val pickDim = if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) 0.55f else 0.4f
-    val still by animateFloatAsState(if (live) 1f else if (selecting) pickDim else 0.4f, Motion.ease(400), label = "still")
-    val stilled = Modifier.graphicsLayer { alpha = still }
-    val picking by animateFloatAsState(if (selecting) pickDim else 1f, Motion.ease(400), label = "picking")
-    // Without access the card's title and switch dim, but its reason stays readable
-    val locked by animateFloatAsState(if (access) 1f else 0.4f, Motion.ease(400), label = "locked")
+    val still = dim
+    // Without access the card's title quietens; its line says why
+    val locked by animateFloatAsState(if (access) 1f else 0f, Motion.ease(400), label = "locked")
     val haptic = LocalHapticFeedback.current
     // The app rows sit 2 dp apart as one group; everything else keeps the page's 18 dp
     val apart = Modifier.padding(top = 16.dp)
-    // Without access everything under the card goes: the access row says why
+    // Without access the apps fold away with the banners: the access row is the page's one ask
     val shown = if (access) prefs.apps.filter(::matches) else emptyList()
     val ids = shown.map { it.id }.toSet()
     // Rows filtered out stay drawn for their 420 ms exit (catalogue 6), then drop
@@ -182,25 +182,34 @@ fun NotificationsScreen(feature: NotificationsFeature, onBack: () -> Unit) {
             }
         },
     ) {
-        if (!access) item("access") { Box(apart) { Section(null) { NotificationAccessItem(access) } } }
+        // As Messages: the switch first, then where banners come from, then what's held until then
         item("master") {
-            Box(apart.graphicsLayer { alpha = picking }) {
-                MasterCard(on, if (access) notificationsLine(prefs, macPaused) else "Turn on access above first", access && !selecting, { locked }, feature::setEnabled,
-                    // Light, picking: the card eases to the surface so only the toolbar stays mint; dark's dim already does it
-                    quiet = selecting && MaterialTheme.colorScheme.surface.luminance() > 0.5f)
+            Box(apart) {
+                MasterCard(on, if (access) notificationsLine(prefs, macPaused) else "Off · needs access below", access && !selecting, { locked }, feature::setEnabled, paused = macPaused)
             }
         }
-        if (!access) item("why") {
-            EmptyState(
-                R.drawable.ic_visibility_off, "Seam can't see your notifications yet",
-                "Seam only reads notifications to show them on your computer. Nothing is kept.",
-                // Close under the card, so the card and its reason read as one
-                Modifier.fillMaxWidth().padding(top = 24.dp),
-            )
+        item("access") {
+            Unfold(!access) {
+                Box(apart) {
+                    Section("Where they come from") {
+                        NotificationAccessItem(access, why = "Lets banners from your apps show")
+                    }
+                }
+            }
+        }
+        // The two features overlap on messaging apps: this says which one sets what, and opens the other
+        if (messages != null) item("messages") {
+            Box(apart) {
+                // Headed, as each of Messages' groups is, so the feature row is never taken for the texting app of that name in Apps
+                Section("Chats", footnote = "These settings change banners only. Chats from messaging apps follow your Messages settings.") {
+                    // Messages is its own page with its own access row, so it stays open to while this one is held
+                    MessagesItem(messages, onOpenMessages, onAllowMessages)
+                }
+            }
         }
         if (on && macPaused) item("paused") {
             val until = SystemTime().time(prefs.pausedUntil)
-            Box(apart.then(stilled)) {
+            Box(apart) {
                 Section(null) {
                     Item("Paused until $until", "Paused from your computer. Nothing goes over until then") {
                         Pill("Resume", { feature.pause(0) }, enabled = !selecting)
@@ -209,19 +218,21 @@ fun NotificationsScreen(feature: NotificationsFeature, onBack: () -> Unit) {
             }
         }
         item("switches") {
-            Unfold(access) {
-                Box(apart.then(stilled)) {
-                    Section(null) {
-                        SwitchItem("Dismiss on both", "Clear on one, gone on both", prefs.dismissBoth, feature::setDismissBoth, lead = painterResource(R.drawable.ic_dismiss_both), enabled = live)
-                        SwitchItem(quietTitle(), quietExplanation(PhoneNames), prefs.quietWhileUsingPhone, feature::setQuietWhileUsingPhone, lead = painterResource(R.drawable.ic_bedtime), enabled = live)
-                    }
+            Unfold(access) { Box(apart) {
+                Section(
+                    "Banners",
+                    // The reason sits by the held rows, so it still reads once the card scrolls away
+                    above = if (on) null else ({ Footnote("Turn on Show on your computer to change these") }),
+                ) {
+                    SwitchItem("Dismiss on both", "Clear on one, gone on both", prefs.dismissBoth, feature::setDismissBoth, lead = painterResource(R.drawable.ic_dismiss_both), enabled = live, faded = still)
+                    SwitchItem(quietTitle(), quietExplanation(PhoneNames), prefs.quietWhileUsingPhone, feature::setQuietWhileUsingPhone, lead = painterResource(R.drawable.ic_bedtime), enabled = live, faded = still)
                 }
-            }
+            } }
         }
         if (prefs.apps.isEmpty()) item("empty") {
-            Unfold(access) { Box(apart.then(dimmed)) { Section(null) { Item("No apps yet", "Apps that can notify show here once notification access is on") } } }
+            Unfold(access) { Box(apart) { Section("Apps") { Item("No apps yet", "Apps that can notify show here once one does", lead = painterResource(R.drawable.ic_app), faded = dim) } } }
         } else item("search") {
-            Unfold(access) { Box(apart.then(stilled).padding(bottom = 10.dp)) { SearchField(query, enabled = live) { query = it } } }
+            Unfold(access) { Box(apart) { Section("Apps", above = { SearchField(query, enabled = on) { query = it } }) {} } }
         }
         // Each row is its own item, so a long list composes only what's on screen; filtering moves them (catalogue 5, 6)
         items(prefs.apps.filter { it.id in ids || it.id in drawn }, key = { it.id }) { a ->
@@ -240,22 +251,22 @@ fun NotificationsScreen(feature: NotificationsFeature, onBack: () -> Unit) {
                 exit = if (reduced) fadeOut(Motion.ease(250))
                 else slideOutHorizontally(Motion.spring(420)) { slide } + fadeOut(Motion.ease(250)) + shrinkVertically(Motion.spring(420)),
             ) {
-                Box(dimmed.clip(shape)) {
+                Box(Modifier.clip(shape)) {
                     val toggle = { selected = if (picked) selected - a.id else selected + a.id }
                     Item(
-                        a.name, vertical = 10.dp, selected = picked,
+                        a.name, if (a.id in messages?.carried.orEmpty()) "Chats also go to Messages" else null, vertical = 10.dp, selected = picked,
                         onClick = if (!on) null else ({ if (selecting) toggle() else open = a.id }),
                         onLongClick = if (!on) null else ({ selecting = true; toggle() }),
-                        role = if (selecting) Role.Checkbox else Role.Button,
+                        role = if (selecting) Role.Checkbox else Role.Button, faded = dim,
                         start = { AppLead(a.id, picked, selecting) },
                     ) { ModeChip(a.mode, picked) }
                 }
             }
         }
         if (access && prefs.apps.isNotEmpty() && shown.isEmpty()) item("none") {
-            Box(dimmed) { Section(null) { Item("No apps match “${query.trim()}”") } }
+            Section(null) { Item("No apps match “${query.trim()}”") }
         }
-        item("footnote") { Unfold(access) { Box(Modifier.padding(top = 6.dp).then(dimmed)) { Footnote(senderOnlyFootnote().unbroken() + " New apps start off.") } } }
+        item("footnote") { Unfold(access) { Box(Modifier.padding(top = 6.dp)) { Footnote(senderOnlyFootnote().unbroken() + " New apps start off.") } } }
         item("room") { Spacer(Modifier.height(room)) }
     }
     prefs.apps.firstOrNull { it.id == open }?.let { a ->
@@ -268,31 +279,55 @@ fun NotificationsScreen(feature: NotificationsFeature, onBack: () -> Unit) {
     }
 }
 
-/** "Show on your computer": the feature's main switch, a big primaryContainer card while on. */
+/** "Show on your computer": a feature's main switch (Computer notifications, Messages), a big primaryContainer card while on. */
 @Composable
-private fun MasterCard(on: Boolean, summary: String, enabled: Boolean, locked: () -> Float, onChange: (Boolean) -> Unit, quiet: Boolean = false) {
+internal fun MasterCard(
+    on: Boolean, summary: String, enabled: Boolean, locked: () -> Float, onChange: (Boolean) -> Unit, quiet: Boolean = false, paused: Boolean = false,
+    /** A decision waiting on the user (the computer asked for Messages): the card takes Home's prompt colour and a filled Allow in place of its switch. */
+    onAllow: (() -> Unit)? = null,
+    title: String = "Show on your computer",
+    /** What TalkBack says for Allow: what it allows, since "Allow" alone names nothing. */
+    allowLabel: String = "Allow",
+) {
     val scheme = MaterialTheme.colorScheme
-    val bg = pick(on && !quiet, scheme.surfaceContainerHigh, scheme.primaryContainer, Motion.ease(400))
-    val ink = pick(on && !quiet, scheme.onSurface, scheme.onPrimaryContainer, Motion.ease(400))
+    val asking = onAllow != null
+    // Paused is the user's own choice: the calm paused blue (tertiary), as the status chip has it
+    val idle = pick(asking, scheme.surfaceContainerHigh, scheme.secondaryContainer, Motion.ease(400))
+    val idleInk = pick(asking, scheme.onSurface, scheme.onSecondaryContainer, Motion.ease(400))
+    val bg = pick(on && paused && !quiet, pick(on && !quiet, idle, scheme.primaryContainer, Motion.ease(400)), scheme.tertiaryContainer, Motion.ease(400))
+    val ink = pick(on && paused && !quiet, pick(on && !quiet, idleInk, scheme.onPrimaryContainer, Motion.ease(400)), scheme.onTertiaryContainer, Motion.ease(400))
     val haptic = LocalHapticFeedback.current
     Row(
         Modifier.fillMaxWidth().background(bg, RoundedCornerShape(28.dp))
-            .clip(RoundedCornerShape(28.dp)).toggleable(value = on, enabled = enabled, role = Role.Switch) {
-                haptic.performHapticFeedback(if (it) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff); onChange(it)
-            }
+            .clip(RoundedCornerShape(28.dp)).then(
+                // Asking, the card is a question with one button, not a switch TalkBack would read as disabled
+                if (asking) Modifier.semantics(mergeDescendants = true) {}
+                else Modifier.toggleable(value = on, enabled = enabled, role = Role.Switch) {
+                    haptic.performHapticFeedback(if (it) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff); onChange(it)
+                },
+            )
             // The same 16 dp start as every row below it
             .padding(horizontal = 16.dp, vertical = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Column(Modifier.weight(1f)) {
-            Text("Show on your computer", style = MaterialTheme.typography.titleLarge, color = ink, modifier = Modifier.graphicsLayer { alpha = locked() })
-            Swap(summary) {
+            // Locked, the title quietens toward onSurfaceVariant rather than fading, so it keeps 4.5:1
+            Text(title, style = MaterialTheme.typography.titleLarge, color = lerp(scheme.onSurfaceVariant, ink, locked()))
+            // Asking, the question gets a breath before its line
+            Swap(summary, if (asking) Modifier.padding(top = 4.dp) else Modifier) {
                 Text(it, color = ink.copy(alpha = 0.8f), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"))
             }
         }
-        // Material's own disabled-off colours, composited over this card rather than the page (its default), so the outline shows
-        MaterialExpressiveTheme(colorScheme = MaterialTheme.colorScheme.copy(surface = bg)) { SeamSwitch(on, null, enabled) }
+        // Material's own disabled-off colours, composited over this card rather than the page (its default), so the outline shows;
+        // paused, the switch takes the paused blue with its card
+        val p = on && paused && !quiet
+        if (onAllow != null) Pill("Allow", onAllow, PillKind.Filled, modifier = Modifier.semantics { contentDescription = allowLabel })
+        else MaterialExpressiveTheme(colorScheme = scheme.copy(
+            surface = bg,
+            primary = if (p) scheme.tertiary else scheme.primary, onPrimary = if (p) scheme.onTertiary else scheme.onPrimary,
+            onPrimaryContainer = if (p) scheme.onTertiaryContainer else scheme.onPrimaryContainer,
+        )) { SeamSwitch(on, null, enabled) }
     }
 }
 
@@ -414,7 +449,7 @@ internal fun appIcon(pkg: String): Painter? {
 internal fun NotificationsItem(feature: NotificationsFeature, title: String = "Computer notifications", paused: Boolean = false, onOpen: () -> Unit) {
     val prefs by feature.prefs.collectAsStateWithLifecycle()
     // Access revoked in Android's settings: the switch may still say on, but nothing can go over
-    val line = if (prefs.enabled && !rememberNotificationAccess()) "Needs notification access"
+    val line = if (prefs.enabled && !rememberNotificationAccess()) "Needs Notifications and chats"
         else notificationsLine(prefs, paused || rememberNotificationsPaused(prefs))
     Item(title, line, lead = painterResource(R.drawable.ic_bell), onClick = onOpen) {
         Chevron()

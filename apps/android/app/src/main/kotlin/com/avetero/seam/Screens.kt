@@ -2,6 +2,8 @@
 package com.avetero.seam
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -30,6 +32,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -82,6 +86,9 @@ fun SeamScreen(
     look: LinkLook = Looks.offline,
     onPause: (PauseFor) -> Unit = {},
     onResume: () -> Unit = {},
+    messages: MessagesSummary? = null,
+    onOpenMessages: () -> Unit = {},
+    onAllowMessages: () -> Unit = {},
 ) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         // One call site, so the sheet slides up once and then changes in place (confirm, then the code)
@@ -123,6 +130,7 @@ fun SeamScreen(
                 name, look, scanError, mac, onSendClipboard, fromMac, now, onPasteFromMac, onOpenSettings, onOpenNotifications,
                 notifications, clipboard, onPause, onResume,
                 onRequestMac = onRequestMac,
+                messages = messages, onOpenMessages = onOpenMessages, onAllowMessages = onAllowMessages,
                 banner = {
                     Unfold(askUpdates) { AskUpdatesCard(onAnswerUpdates) }
                     val last = remember { mutableStateOf(update) }
@@ -196,9 +204,12 @@ internal fun FirstRunPage(hero: LinkLook, title: String, body: String, action: @
         }
         // Top-aligned, not centred: centred, the cookie would sit at a different height on each page
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            val scroll = rememberScrollState()
+            // A short screen (360×800) gives the cookie less, so Setup's list sits higher; both pages size it alike, so the step doesn't jump
+            val heroSize = (maxHeight - 540.dp).coerceIn(104.dp, 176.dp)
+            Column(Modifier.fillMaxWidth().verticalScroll(scroll).heightIn(min = maxHeight).padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
-                    Hero(hero, size = 176.dp, cookie = CookieLook.Welcome)
+                    Hero(hero, size = heroSize, cookie = CookieLook.Welcome)
                     Text(title, style = MaterialTheme.typography.displaySmall, textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() })
                     // Narrower than the title, in even lines, so a long paragraph doesn't run edge to edge on either page
                     Text(
@@ -208,6 +219,15 @@ internal fun FirstRunPage(hero: LinkLook, title: String, body: String, action: @
                 }
                 content()
             }
+            // More below: the list fades into the page above the action, so it reads as one that scrolls; scrolled, the top fades under the bar too
+            val more by animateFloatAsState(if (scroll.canScrollForward) 1f else 0f, Motion.ease(300), label = "more")
+            val above by animateFloatAsState(if (scroll.canScrollBackward) 1f else 0f, Motion.ease(300), label = "above")
+            val surface = MaterialTheme.colorScheme.surface
+            // Tall enough that a cookie scrolled under the bar melts away rather than meeting a hard edge
+            Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(56.dp).graphicsLayer { alpha = above }
+                .background(Brush.verticalGradient(listOf(surface, surface.copy(alpha = 0f)))))
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(40.dp).graphicsLayer { alpha = more }
+                .background(Brush.verticalGradient(listOf(surface.copy(alpha = 0f), surface))))
         }
         action()
     }

@@ -95,7 +95,8 @@ class NotificationsFeature(context: Context, private val session: SessionApi) : 
             // Before Android 13 apps notified without asking, so older apps count unless denied by the user
             it.targetSdkVersion < 33 || pm.checkPermission(Manifest.permission.POST_NOTIFICATIONS, it.packageName) == PackageManager.PERMISSION_GRANTED
         }.map { it.packageName }
-        val up = runCatching { service.activeNotifications }.getOrNull().orEmpty()
+        // Paused: what's showing isn't opened, not even to list its app (pausing captures nothing); the next connection lists it
+        val up = if (pausedNow()) emptyArray<StatusBarNotification>() else runCatching { service.activeNotifications }.getOrNull().orEmpty()
         // Messaging apps with a chat up now are listed in Messages before their next one
         up.forEach { chats?.seen(it, label(it.packageName)) }
         val showing = up.filter { !it.isOngoing }.map { it.packageName }
@@ -104,6 +105,8 @@ class NotificationsFeature(context: Context, private val session: SessionApi) : 
     }
 
     internal fun posted(sbn: StatusBarNotification, rankingMap: RankingMap) {
+        // Paused: nothing of it is read, not even by Messages or to tell what's new, so pausing captures nothing
+        if (pausedNow()) return
         val n = sbn.notification
         chats?.posted(sbn, label(sbn.packageName), replyAction(n) != null)
         val extras = n.extras
@@ -144,6 +147,9 @@ class NotificationsFeature(context: Context, private val session: SessionApi) : 
         }
         session.send(Payload.newBuilder().setNotification(out).build())
     }
+
+    /** Paused, by the session or as the settings hold it (before the session has heard). */
+    private fun pausedNow() = session.pausedNow() || store.state.value.paused(System.currentTimeMillis())
 
     internal fun removed(key: String) {
         chats?.removed(key)

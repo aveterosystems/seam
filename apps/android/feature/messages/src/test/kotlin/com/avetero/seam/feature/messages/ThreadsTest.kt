@@ -244,4 +244,13 @@ class ThreadsTest {
         val all = listOf(source(false, false, false), source(true, false, false), source(true, true, false), source(true, true, true), source(true, false, true))
         assertEquals(all.size, all.map(Threads::shareBits).toSet().size)
     }
+
+    @Test fun turningMessagesOffSendsAFullAnswerWithNothingSoTheComputerDropsEverything() {
+        val source = MessageSource.newBuilder().setSmsAvailable(true).setSms(true).build()
+        val sync = Threads.none(source)
+        assertTrue(sync.full)
+        assertTrue(sync.threadsList.isEmpty())
+        assertFalse(sync.more)
+        assertEquals(source, sync.source)
+    }
 }

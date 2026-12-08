@@ -67,9 +67,10 @@ internal class Held(
     /** Seam resumed: there was a pause, whether or not [paused] heard of it yet, so the same applies. */
     fun resumed() = paused()
 
-    /** A full sync went nowhere: still due, in this process as in the next (the caller kept it owed). */
+    /** A full sync went nowhere: still due, in this process as in the next. */
     fun fullFailed() {
         fullDue = true
+        owe()
     }
 
     /**

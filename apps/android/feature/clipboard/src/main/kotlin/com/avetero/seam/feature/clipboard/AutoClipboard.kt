@@ -95,7 +95,8 @@ object AutoClipboard {
     }
 
     private fun grab(app: Context) {
-        if (!running) return
+        // Paused: no focus is taken and nothing read (pausing captures nothing)
+        if (!running || feature?.paused != false) return
         val now = SystemClock.elapsedRealtime()
         if (pendingSince != 0L && now - pendingSince < 1500) return // one grab at a time
         pendingSince = now
@@ -132,6 +133,7 @@ object AutoClipboard {
         if (!running || pendingSince == 0L) return
         pendingSince = 0L
         val f = feature ?: return
+        if (f.paused) return // paused since the copy was seen
         f.copied(f.readClip(fresh = true))
     }
 }

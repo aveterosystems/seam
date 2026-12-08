@@ -49,6 +49,9 @@ class ClipboardFeature(context: Context, private val session: SessionApi) : Feat
         }
     }
 
+    /** Seam is paused on this phone: nothing is read from the clipboard by itself (a copy noticed now is let go). */
+    internal val paused: Boolean get() = session.pausedNow()
+
     /** The Mac has Sync the clipboard off: it would drop anything sent, so nothing goes. */
     val offOnMac: Boolean get() = !session.macTakes(CLIPBOARD_CAPABILITY)
 

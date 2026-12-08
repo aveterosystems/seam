@@ -84,13 +84,13 @@ fun SetupScreen(macName: String, clipboard: ClipboardStatus, onDone: () -> Unit)
         Section(null) {
             Item(
                 title = "Seam's alerts",
-                subtitle = if (notifications) "Allowed" else "Sync status and nudges",
+                subtitle = if (notifications) "Allowed" else "Requests from your computer, like allowing Messages",
                 lead = painterResource(R.drawable.ic_bell),
                 onClick = if (notifications) null else allowNotifications,
             ) {
                 if (notifications) Done() else AllowButton(allowNotifications)
             }
-            NotificationAccessItem(access)
+            NotificationAccessItem(access, why = "Chats from every messaging app, and banners, on your computer")
             if (textsInThisBuild) TextsItem(texts)
             Item(
                 title = "Automatic clipboard",
@@ -137,11 +137,11 @@ internal fun rememberNotificationAccess(): Boolean {
 }
 
 /**
- * Board A03 / A06 notification access ("Phone notifications"): opens Android's access screen. Back from there still without it,
+ * Board A03 / A06 notification access, one name everywhere ("Notifications and chats") with [why] fitting its page: opens Android's access screen. Back from there still without it,
  * a dialog gives the way past Android's "Restricted setting" block, which sideloaded installs hit first.
  */
 @Composable
-internal fun NotificationAccessItem(granted: Boolean, title: String = "Phone notifications", why: String = "Sends them to your computer", optional: Boolean = false) {
+internal fun NotificationAccessItem(granted: Boolean, title: String = "Notifications and chats", why: String, optional: Boolean = false) {
     val context = LocalContext.current
     var asked by remember { mutableStateOf(false) }
     var trouble by remember { mutableStateOf(false) }

@@ -144,11 +144,18 @@ class MainActivity : ComponentActivity() {
                     if (sensitive) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                     else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 }
+                // Messages' row on Home, in Settings and in Computer notifications: one summary, paused as the chip says
+                val pause = look.short.takeIf { look.pausedHere }
+                val messagesSummary = rememberMessages(messages, pause)
+                val allowMessages = {
+                    messages.allow()
+                    MessagesAsk.cancel(this@MainActivity)
+                }
                 if (setup && macName != null) return@Box SetupScreen(macName, clipboardStatus) { setup = false }
                 Pages(pages, onPop = { pages = pages.dropLast(1) }) { page, back ->
                 when (page) {
-                Page.Notifications -> NotificationsScreen(notifications, onBack = back)
-                Page.Messages -> MessagesPage(messages, onBack = back)
+                Page.Notifications -> NotificationsScreen(notifications, onBack = back, messages = messagesSummary, onOpenMessages = { pages = pages + Page.Messages }, onAllowMessages = allowMessages)
+                Page.Messages -> MessagesPage(messages, pause, onResume = { session.resume() }, onBack = back)
                 Page.Settings -> SettingsScreen(
                     macName = macName,
                     clipboard = clipboardStatus,
@@ -170,9 +177,10 @@ class MainActivity : ComponentActivity() {
                     onSendSensitive = { clipboard.sendSensitive = it },
                     onReconnect = if (macName != null) ({ session.reconnect() }) else null,
                     reconnecting = (state as? SessionState.Connecting)?.reconnecting == true,
-                    pause = look.short.takeIf { look.pausedHere },
-                    messagesLine = rememberMessagesLine(messages),
+                    pause = pause,
+                    messages = messagesSummary,
                     onOpenMessages = { pages = pages + Page.Messages },
+                    onAllowMessages = allowMessages,
                 )
                 Page.Home -> SeamScreen(
                     cameraOn = cameraAllowed,
@@ -205,6 +213,9 @@ class MainActivity : ComponentActivity() {
                     onAnswerUpdates = { app.updater.answer(it) },
                     look = look,
                     onPause = { session.pause(it.until(System.currentTimeMillis())) },
+                    messages = messagesSummary,
+                    onOpenMessages = { pages = pages + Page.Messages },
+                    onAllowMessages = allowMessages,
                     onResume = { session.resume() },
                     // Seam has focus here, so Android allows the read
                     onSendClipboard = { sendFeedback(clipboard.sendCurrent(), session.state.value, macName ?: "your computer", clipboard.offOnMac) },

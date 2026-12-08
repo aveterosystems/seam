@@ -22,11 +22,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 
 /** Texts on the computer need the SMS store and sending: only the full (GitHub) build can ask. */
 internal val textsInThisBuild get() = BuildConfig.FLAVOR == "full"
+
+/** What Messages carries in this build, in words: "texts and chats", or in the Play build (no texts) "chats". */
+internal val messagesWhat get() = if (textsInThisBuild) "texts and chats" else "chats"
+
+/** The computer's ask, worded the same on its card and its notification. */
+internal val messagesAskLine get() = "Nothing from your ${if (textsInThisBuild) "texts or chats" else "chats"} leaves this phone until you allow it"
 
 private val textPermissions = arrayOf(Manifest.permission.READ_SMS, Manifest.permission.SEND_SMS, Manifest.permission.READ_CONTACTS)
 
@@ -68,19 +76,20 @@ internal fun TextsItem(allowed: Boolean, inSettings: Boolean = false, onChanged:
         }
     }
     Item(
-        title = "Texts on your computer",
+        // Short, so it stays one line beside Allow; the section or checklist around it says where they go
+        title = "Texts",
         // Settings' rows lead with their state, as "On · sends your copies" does; the checklist's say Allowed
         subtitle = when {
-            inSettings -> if (allowed) "On · read and reply there" else "Off · read and reply there"
+            inSettings -> if (allowed) "On · read and reply on your computer" else "Off · read and reply on your computer"
             allowed -> "Allowed"
-            else -> "Read and reply there"
+            else -> "Read and reply on your computer"
         },
         lead = painterResource(R.drawable.ic_message),
         onClick = if (!allowed) allow else if (inSettings) ({ explain = true }) else null,
     ) {
         when {
             // Optional, as Automatic clipboard is: tonal, so it never competes with the checklist's filled Allow
-            !allowed -> Pill("Allow", allow, PillKind.Tonal)
+            !allowed -> Pill("Allow", allow, PillKind.Tonal, modifier = Modifier.semantics { contentDescription = "Allow texts" })
             // Turned off only in Android's settings: an info glyph that says so, as Automatic clipboard's does
             inSettings -> Icon(painterResource(R.drawable.ic_info), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
             else -> Done()
