@@ -150,7 +150,7 @@ class ScreensTest(private val dark: Boolean) {
     @Composable
     private fun home(
         look: LinkLook, clip: Boolean = false, update: Boolean = false, clipboard: ClipboardStatus = ClipboardStatus.Automatic,
-        messages: MessagesSummary? = MessagesSummary("On · texts and 3 chat apps"),
+        messages: MessagesSummary? = MessagesSummary("On · texts and 3 chat apps", sending = true),
     ) = SeamScreen(
         state = SessionState.Connected("MacBook Pro"), scanError = null, toConfirm = null,
         onConfirm = {}, onCancelConfirm = {}, onScan = {},
@@ -161,10 +161,10 @@ class ScreensTest(private val dark: Boolean) {
     )
 
     @Composable
-    private fun settings() = SettingsScreen(
+    private fun settings(messages: MessagesSummary = MessagesSummary("On · texts and 3 chat apps", sending = true)) = SettingsScreen(
         "MacBook Pro", ClipboardStatus.Automatic, "482913", "0.2.3 (7, full)", {}, {},
         notifications = notifications, connection = ConnectionSettings(), pairedAt = 1_789_380_000_000L,
-        messages = MessagesSummary("On · texts and 3 chat apps"),
+        messages = messages,
     )
 
     @Test fun homeWifi() {
@@ -313,7 +313,7 @@ class ScreensTest(private val dark: Boolean) {
 
     /** WhatsApp's and Messages' chats go to Messages too: their rows say so, and the footnote says which sets what. */
     @Test fun notificationsWithMessages() {
-        val messages = MessagesSummary("On · texts and 3 chat apps", carried = setOf("demo.whatsapp", "demo.messages"))
+        val messages = MessagesSummary("On · texts and 3 chat apps", carried = setOf("demo.whatsapp", "demo.messages"), sending = true)
         show { NotificationsScreen(notifications, messages) {} }
         rule.onNodeWithText("These settings change banners only", substring = true).assertExists()
         shot("notifications-messages")
@@ -367,6 +367,18 @@ class ScreensTest(private val dark: Boolean) {
     @Test fun privacySummary() {
         show { settings() }
         open(rule.onNodeWithText("What reaches your computer"), "privacy-summary")
+        rule.onNodeWithText("the apps you turn on", substring = true).assertExists()
+        // Only copies marked as passwords are held back: a share goes as it is (SensitiveClipTest)
+        rule.onNodeWithText("except passwords and codes that apps mark sensitive", substring = true).assertExists()
+    }
+
+    /** Messages off, or never asked for: the summary doesn't say texts reach the computer. */
+    @Test fun privacySummaryWithMessagesOff() {
+        show { settings(messages = MessagesSummary("Off")) }
+        rule.mainClock.advanceTimeBy(500)
+        rule.onNodeWithText("What reaches your computer").performSemanticsAction(SemanticsActions.OnClick)
+        settle()
+        rule.onNodeWithText("the apps you turn on", substring = true).assertDoesNotExist()
     }
     /** The full build's "Texts on your computer" row, once allowed (the setup and settings shots show it to allow). */
     @Test fun setupTextsAllowed() {

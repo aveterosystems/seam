@@ -199,7 +199,8 @@ class MessagesFeature(
 
     /** The computer drops every conversation, unless paused. [DROP_OWED] stays until a full sync replaces it, even across a restart. */
     private fun dropAll() {
-        if (!session.pausedNow()) push(Threads.none(source()))
+        // Off, as before Allow: no permission the user granted goes, only whether this build has texts
+        if (!session.pausedNow()) push(Threads.none(MessageSource.newBuilder().setSmsAvailable(smsAvailable).build()))
     }
 
     private fun forget() {

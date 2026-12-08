@@ -176,12 +176,13 @@ private fun EncryptedItem(code: String?) {
 private fun ReachesSheet(messages: Boolean, notifications: Boolean, clipboard: ClipboardStatus, keepPasswords: Boolean, onDismiss: () -> Unit) =
     SeamSheet("What reaches your computer", "End-to-end encrypted. Nothing is read or sent while Seam is paused.", onDismiss) {
         Section(null) {
-            if (messages) Item("Messages", "Texts, and chats from apps you turn on in Messages", lead = painterResource(R.drawable.ic_message))
-            if (notifications) Item("Computer notifications", "Banners from the apps you set to On or Sender only", lead = painterResource(R.drawable.ic_bell))
+            if (messages) Item("Messages", if (textsInThisBuild) "Your texts and chats, with names and pictures, from the apps you turn on" else "Chats, with names and pictures, from the apps you turn on", lead = painterResource(R.drawable.ic_message))
+            if (notifications) Item("Computer notifications", "Each app you choose sends its full notification, or only who it's from", lead = painterResource(R.drawable.ic_bell))
             Item(
                 "Clipboard",
                 // Only copies apps mark sensitive are held back: what you share on purpose goes as it is
-                (if (clipboard == ClipboardStatus.Automatic) "What you copy" else "What you send") + if (keepPasswords) ", except copies marked as passwords" else ", passwords too",
+                (if (clipboard == ClipboardStatus.Automatic) "What you copy" else "What you send") +
+                    (if (keepPasswords) ", except passwords and codes that apps mark sensitive" else ", passwords too") + ". Text you share to Seam goes as it is",
                 lead = painterResource(R.drawable.ic_copy),
             )
         }

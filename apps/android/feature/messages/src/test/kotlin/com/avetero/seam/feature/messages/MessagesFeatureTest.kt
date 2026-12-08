@@ -20,6 +20,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
 
 /** Turning Messages off on the phone, driven through the feature: consent goes, nothing is kept, and the computer drops everything. */
 @RunWith(RobolectricTestRunner::class)
@@ -34,7 +35,7 @@ class MessagesFeatureTest {
         @Volatile var holding = CountDownLatch(1)
         val sent = CopyOnWriteArrayList<MessageSync>()
         override fun send(payload: Payload) {
-            hold?.let { hold = null; holding.countDown(); it.await() }
+            hold?.let { hold = null; holding.countDown(); it.await(10, TimeUnit.SECONDS) }
             if (payload.hasMessageSync()) sent += payload.messageSync
         }
         override fun pausedNow() = paused
@@ -44,10 +45,10 @@ class MessagesFeatureTest {
 
     private fun feature() = MessagesFeature(context, session, smsAvailable = false, notifications = NotificationsFeature(context, session))
 
-    private fun chat(): StatusBarNotification {
+    private fun chat(text: String = "Lunch Sunday?", at: Long = 1_000): StatusBarNotification {
         val jo = Person.Builder().setName("Jo Lee").build()
         val style = Notification.MessagingStyle(Person.Builder().setName("Me").build())
-            .addMessage(Notification.MessagingStyle.Message("Lunch Sunday?", 1_000, jo))
+            .addMessage(Notification.MessagingStyle.Message(text, at, jo))
         val n = Notification.Builder(context, "chats").setSmallIcon(android.R.drawable.ic_dialog_info).setStyle(style).build()
         @Suppress("DEPRECATION")
         return StatusBarNotification("com.whatsapp", "com.whatsapp", 7, null, Process.myUid(), 0, 0, n, Process.myUserHandle(), 1_000)
@@ -66,7 +67,7 @@ class MessagesFeatureTest {
 
     private fun MessageSync.isDropAll() = full && threadsCount == 0 && !more
 
-    @Test fun turningOffWithdrawsConsentClearsWhatIsKeptAndTheComputerDropsEverything() {
+    @Test(timeout = 20_000) fun turningOffWithdrawsConsentClearsWhatIsKeptAndTheComputerDropsEverything() {
         val f = feature()
         setUp(f)
         assertTrue(f.apps.value.last.isNotEmpty())
@@ -92,7 +93,7 @@ class MessagesFeatureTest {
         assertEquals("the old chat was forgotten", 0, again.threadsCount)
     }
 
-    @Test fun theRemovalIsOwedWhilePausedAndAcrossARestartAndResentUntilANewAllow() {
+    @Test(timeout = 20_000) fun theRemovalIsOwedWhilePausedAndAcrossARestartAndResentUntilANewAllow() {
         val f = feature()
         setUp(f)
         session.paused = true
@@ -113,7 +114,7 @@ class MessagesFeatureTest {
         assertTrue(session.sent.last().isDropAll())
     }
 
-    @Test fun offOnOffWhilePausedStillDropsEverything() {
+    @Test(timeout = 20_000) fun offOnOffWhilePausedStillDropsEverything() {
         val f = feature()
         setUp(f)
         session.paused = true
@@ -128,7 +129,7 @@ class MessagesFeatureTest {
         assertTrue(session.sent.last().isDropAll())
     }
 
-    @Test fun anAllowGivenWhilePausedAfterTurningOffGoesFirstAtTheResume() {
+    @Test(timeout = 20_000) fun anAllowGivenWhilePausedAfterTurningOffGoesFirstAtTheResume() {
         val f = feature()
         setUp(f)
         session.paused = true
@@ -148,16 +149,16 @@ class MessagesFeatureTest {
         assertTrue(session.sent.drop(count).none { it.isDropAll() })
     }
 
-    @Test fun aChatQueuedBeforeTurningOffIsNeverKept() {
+    @Test(timeout = 20_000) fun aChatQueuedBeforeTurningOffIsNeverKept() {
         val f = feature()
         setUp(f)
         // The worker is held in a send; a turn-off and then a chat queue behind it, the chat having passed its first check
         session.hold = CountDownLatch(1)
         val release = session.hold!!
-        f.posted(chat(), "WhatsApp", canReply = false)
-        session.holding.await()
+        f.posted(chat("Or Saturday?", 2_000), "WhatsApp", canReply = false)
+        assertTrue(session.holding.await(5, TimeUnit.SECONDS))
         f.turnOff()
-        f.posted(chat(), "WhatsApp", canReply = false)
+        f.posted(chat("Saturday it is", 3_000), "WhatsApp", canReply = false)
         release.countDown()
         f.settle()
         assertTrue(f.apps.value.last.isEmpty())

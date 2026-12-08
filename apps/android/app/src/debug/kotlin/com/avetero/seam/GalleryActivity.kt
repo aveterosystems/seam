@@ -84,7 +84,7 @@ class GalleryActivity : ComponentActivity() {
                             Box(Modifier.safeDrawingPadding()) {
                                 Pages(pages, onPop = { pages = pages.dropLast(1) }) { page, back ->
                                     when (page) {
-                                        Page.Notifications -> NotificationsScreen(notifications, MessagesSummary("On · texts and 3 chat apps"), { pages = pages + Page.Messages }, onBack = back)
+                                        Page.Notifications -> NotificationsScreen(notifications, MessagesSummary("On · texts and 3 chat apps", sending = true), { pages = pages + Page.Messages }, onBack = back)
                                         Page.Messages -> {
                                             var chats by remember { mutableStateOf(SAMPLE_CHATS) }
                                             MessagesScreen(chats, SAMPLE_SMS_APP, asked = true, { id, on -> chats = chats.switched(id, on) }, onBack = back)
@@ -94,7 +94,7 @@ class GalleryActivity : ComponentActivity() {
                                             app.updater, notifications, { pages = pages + Page.Notifications },
                                             ConnectionSettings(wifi = wifi, tor = tor), { w, t -> wifi = w; tor = t },
                                             pairedAt = 1_789_380_000_000L,
-                                            messages = MessagesSummary("On · texts and 3 chat apps"),
+                                            messages = MessagesSummary("On · texts and 3 chat apps", sending = true),
                                             onOpenMessages = { pages = pages + Page.Messages },
                                         )
                                         Page.Home -> SeamScreen(
