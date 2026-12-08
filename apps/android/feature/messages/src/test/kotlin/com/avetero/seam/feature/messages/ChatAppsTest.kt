@@ -14,6 +14,7 @@ import com.avetero.seam.protocol.v1.ReplyKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -332,5 +333,14 @@ class ChatAppsTest {
         assertTrue("Messages, as it ships", ChatAppFinder.usesNotifications(carApp("""<automotiveApp><uses name="notification"/><uses name="template"/><uses name="sms"/></automotiveApp>""")))
         assertFalse("Maps, as it ships", ChatAppFinder.usesNotifications(carApp("""<automotiveApp><uses name="projection"/><uses name="notification"/></automotiveApp>""")))
         assertFalse("another tag", ChatAppFinder.usesNotifications(carApp("""<automotiveApp><notification name="notification"/></automotiveApp>""")))
+    }
+
+    @Test fun theLastChatIsATimePerAppKeptToTheMinuteAndSaved() {
+        val apps = ChatApps().chatted("com.whatsapp", 1_000_000)
+        assertEquals(mapOf("com.whatsapp" to 1_000_000L), apps.last)
+        assertSame("within the minute nothing changes, so nothing is saved", apps, apps.chatted("com.whatsapp", 1_030_000))
+        assertEquals(1_060_000L, apps.chatted("com.whatsapp", 1_060_000).last["com.whatsapp"])
+        assertEquals(apps, ChatApps.fromJson(apps.toJson()))
+        assertTrue("switches saved before last chats were kept still load", ChatApps.fromJson("""{"seen":[],"off":[]}""").last.isEmpty())
     }
 }

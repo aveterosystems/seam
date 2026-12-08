@@ -60,6 +60,30 @@ _Avoid_: auto-sync, universal clipboard
 On Linux, the way a background app reaches the clipboard: Seam's GNOME Shell extension, or Klipper on KDE Plasma. Open, a computer's side of automatic clipboard works; otherwise it's off, refused (the extension serves only the Seam Flatpak), or unavailable on that desktop, and copies take one tap.
 _Avoid_: portal, backend
 
+**Messages**:
+The feature that puts the phone's texts and chats on the computer, to read and reply. Read from the SMS store and from messaging apps' notifications, after a one-time Allow on the phone; its switch ("Show on your computer") withdraws that Allow. Separate from Computer notifications: their per-app modes never limit Messages.
+_Avoid_: SMS sync, chat sync, notifications (for chats)
+
+**Text**:
+An SMS or MMS from the phone's own number, read from its SMS store. Replies go from that number.
+_Avoid_: SMS (in the interface), message (for one text)
+
+**Chat**:
+A conversation from a messaging app (RCS, WhatsApp, Signal), read from that app's notifications. Replies go through the notification while it's showing.
+_Avoid_: notification, thread, message (for the conversation)
+
+**Chat app**:
+A messaging app Messages takes chats from: found on the phone, seen sending a chat, or added by hand. Each has its own switch in Messages, and starts on.
+_Avoid_: messenger, source
+
+**Computer notifications**:
+The feature that shows the phone's notifications as banners on the computer, with a per-app mode (On, Sender only, Off). It changes banners only; chats from a chat app go to Messages whatever its mode.
+_Avoid_: Mac notifications, mirroring, phone notifications
+
+**Notifications and chats**:
+The phone's notification access, one name on every screen that asks for it: both Messages' chats and Computer notifications' banners need it.
+_Avoid_: notification listener, phone notifications
+
 **Sender only**:
 An app's notifications show who they're from, never what they say. A call shows only the caller.
 _Avoid_: title only, private mode

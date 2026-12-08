@@ -380,9 +380,10 @@ internal fun Item(
                 val shift = { m: Measurable -> if (m.layoutId == BARE_PILL) 12.dp.roundToPx() else 0 }
                 val endWidth = ends.sumOf { (m, p) -> p.width - shift(m) }
                 val gap = if (ends.isEmpty()) 0 else 14.dp.roundToPx()
-                // A button would squeeze the title onto two lines: it goes under the words instead
+                // A button stays at the end while the title fits beside it in two balanced lines; past that (large text) it goes under the words
+                val narrow = width - gap - endWidth
                 val below = ends.any { (m, _) -> m.layoutId == PILL || m.layoutId == BARE_PILL } &&
-                    measurer.measure(title, titleStyle, maxLines = 1).size.width + gap + endWidth > width
+                    (narrow < 96.dp.roundToPx() || measurer.measure(title, titleStyle, constraints = Constraints(maxWidth = narrow)).lineCount > 2)
                 dropped[0] = below
                 val text = measurables[0].measure(free.copy(maxWidth = if (below) width else (width - gap - endWidth).coerceAtLeast(0)))
                 val endHeight = ends.maxOfOrNull { it.second.height } ?: 0

@@ -135,4 +135,15 @@ class ConsentTest {
         assertFalse(Consent.initial(saved = null, setUpBefore = false))
         assertFalse("a saved choice wins", Consent.initial(saved = false, setUpBefore = true))
     }
+
+    @Test fun turningMessagesOffWithdrawsTheConsentAndTheNextAskAsksAgain() {
+        consent.allow()
+        consent.reset() // MessagesFeature.turnOff
+        assertFalse(consent.allowed.value)
+        assertFalse(lets(askAll))
+        assertTrue("Allow shows again", consent.waiting.value)
+        assertEquals(1, asks)
+        assertTrue("turning it on again is Allow", consent.allow())
+        assertTrue(lets(askAll))
+    }
 }

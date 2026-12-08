@@ -110,9 +110,12 @@ internal fun rememberNotificationsPaused(prefs: NotificationPrefs): Boolean {
     return paused
 }
 
-/** Settings › Mac notifications: what reaches the Mac, app by app. The Mac's pane edits the same settings. */
+/**
+ * Settings › Computer notifications: which banners reach the computer, app by app. The Mac's pane edits the same settings.
+ * They change banners only: [messages] (null where Messages isn't wired) says which apps' chats go to Messages anyway, set there.
+ */
 @Composable
-fun NotificationsScreen(feature: NotificationsFeature, onBack: () -> Unit) {
+fun NotificationsScreen(feature: NotificationsFeature, messages: MessagesSummary? = null, onOpenMessages: () -> Unit = {}, onBack: () -> Unit) {
     val prefs by feature.prefs.collectAsStateWithLifecycle()
     val snacks = LocalSnacks.current
     var query by remember { mutableStateOf("") }
@@ -182,21 +185,31 @@ fun NotificationsScreen(feature: NotificationsFeature, onBack: () -> Unit) {
             }
         },
     ) {
-        if (!access) item("access") { Box(apart) { Section(null) { NotificationAccessItem(access) } } }
+        if (!access) item("access") { Box(apart) { Section(null) { NotificationAccessItem(access, why = "Lets banners from your apps show on your computer") } } }
         item("master") {
             Box(apart.graphicsLayer { alpha = picking }) {
-                MasterCard(on, if (access) notificationsLine(prefs, macPaused) else "Turn on access above first", access && !selecting, { locked }, feature::setEnabled,
+                MasterCard(on, if (access) notificationsLine(prefs, macPaused) else "Allow Notifications and chats above first", access && !selecting, { locked }, feature::setEnabled,
                     // Light, picking: the card eases to the surface so only the toolbar stays mint; dark's dim already does it
-                    quiet = selecting && MaterialTheme.colorScheme.surface.luminance() > 0.5f)
+                    quiet = selecting && MaterialTheme.colorScheme.surface.luminance() > 0.5f, paused = macPaused)
             }
         }
         if (!access) item("why") {
             EmptyState(
                 R.drawable.ic_visibility_off, "Seam can't see your notifications yet",
-                "Seam only reads notifications to show them on your computer. Nothing is kept.",
+                "Seam reads notifications only to send them to your computer. Nothing is kept on this phone.",
                 // Close under the card, so the card and its reason read as one
                 Modifier.fillMaxWidth().padding(top = 24.dp),
             )
+        }
+        // The two features overlap on messaging apps: this says which one sets what, and opens the other
+        if (messages != null) item("messages") {
+            Unfold(access) {
+                Box(apart.then(stilled)) {
+                    Section(null, footnote = "These settings change banners only. Chats from messaging apps go to Messages, set there.") {
+                        MessagesItem(messages, onOpenMessages)
+                    }
+                }
+            }
         }
         if (on && macPaused) item("paused") {
             val until = SystemTime().time(prefs.pausedUntil)
@@ -219,7 +232,7 @@ fun NotificationsScreen(feature: NotificationsFeature, onBack: () -> Unit) {
             }
         }
         if (prefs.apps.isEmpty()) item("empty") {
-            Unfold(access) { Box(apart.then(dimmed)) { Section(null) { Item("No apps yet", "Apps that can notify show here once notification access is on") } } }
+            Unfold(access) { Box(apart.then(dimmed)) { Section(null) { Item("No apps yet", "Apps that can notify show here once Notifications and chats is allowed") } } }
         } else item("search") {
             Unfold(access) { Box(apart.then(stilled).padding(bottom = 10.dp)) { SearchField(query, enabled = live) { query = it } } }
         }
@@ -243,7 +256,7 @@ fun NotificationsScreen(feature: NotificationsFeature, onBack: () -> Unit) {
                 Box(dimmed.clip(shape)) {
                     val toggle = { selected = if (picked) selected - a.id else selected + a.id }
                     Item(
-                        a.name, vertical = 10.dp, selected = picked,
+                        a.name, if (a.id in messages?.carried.orEmpty()) "Chats also go to Messages" else null, vertical = 10.dp, selected = picked,
                         onClick = if (!on) null else ({ if (selecting) toggle() else open = a.id }),
                         onLongClick = if (!on) null else ({ selecting = true; toggle() }),
                         role = if (selecting) Role.Checkbox else Role.Button,
@@ -268,12 +281,13 @@ fun NotificationsScreen(feature: NotificationsFeature, onBack: () -> Unit) {
     }
 }
 
-/** "Show on your computer": the feature's main switch, a big primaryContainer card while on. */
+/** "Show on your computer": a feature's main switch (Computer notifications, Messages), a big primaryContainer card while on. */
 @Composable
-private fun MasterCard(on: Boolean, summary: String, enabled: Boolean, locked: () -> Float, onChange: (Boolean) -> Unit, quiet: Boolean = false) {
+internal fun MasterCard(on: Boolean, summary: String, enabled: Boolean, locked: () -> Float, onChange: (Boolean) -> Unit, quiet: Boolean = false, paused: Boolean = false) {
     val scheme = MaterialTheme.colorScheme
-    val bg = pick(on && !quiet, scheme.surfaceContainerHigh, scheme.primaryContainer, Motion.ease(400))
-    val ink = pick(on && !quiet, scheme.onSurface, scheme.onPrimaryContainer, Motion.ease(400))
+    // Paused is the user's own choice: the calm paused blue (tertiary), as the status chip has it
+    val bg = pick(on && paused && !quiet, pick(on && !quiet, scheme.surfaceContainerHigh, scheme.primaryContainer, Motion.ease(400)), scheme.tertiaryContainer, Motion.ease(400))
+    val ink = pick(on && paused && !quiet, pick(on && !quiet, scheme.onSurface, scheme.onPrimaryContainer, Motion.ease(400)), scheme.onTertiaryContainer, Motion.ease(400))
     val haptic = LocalHapticFeedback.current
     Row(
         Modifier.fillMaxWidth().background(bg, RoundedCornerShape(28.dp))
@@ -414,7 +428,7 @@ internal fun appIcon(pkg: String): Painter? {
 internal fun NotificationsItem(feature: NotificationsFeature, title: String = "Computer notifications", paused: Boolean = false, onOpen: () -> Unit) {
     val prefs by feature.prefs.collectAsStateWithLifecycle()
     // Access revoked in Android's settings: the switch may still say on, but nothing can go over
-    val line = if (prefs.enabled && !rememberNotificationAccess()) "Needs notification access"
+    val line = if (prefs.enabled && !rememberNotificationAccess()) "Needs Notifications and chats"
         else notificationsLine(prefs, paused || rememberNotificationsPaused(prefs))
     Item(title, line, lead = painterResource(R.drawable.ic_bell), onClick = onOpen) {
         Chevron()

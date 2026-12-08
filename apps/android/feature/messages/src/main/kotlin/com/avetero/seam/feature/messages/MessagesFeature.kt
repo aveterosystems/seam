@@ -159,6 +159,7 @@ class MessagesFeature(
      * ask still waits on. Otherwise only what's held.
      */
     private fun catchUp() {
+        if (prefs.getBoolean(DROP_OWED, false)) return dropAll()
         val full = Pauses.fullNow(
             paused = session.pausedNow(),
             answerOwed = prefs.getBoolean(ANSWER_OWED, false),
@@ -170,20 +171,41 @@ class MessagesFeature(
     }
 
     override fun reset() {
+        worker.execute(::forget)
+    }
+
+    /**
+     * The user turned Messages off on this phone: as forgetting the computer, nothing more is read, kept or
+     * sent, and the consent goes, so the computer's next ask asks the user again. The computer drops every
+     * conversation it has, as when every app is off: at once, or once Seam isn't paused. Turning it on again is [allow]. Any thread.
+     */
+    fun turnOff() {
         worker.execute {
-            chats.clear()
-            pictures.clear()
-            sent.clear()
-            moved.clear()
-            replies.clear()
-            held.clear()
-            reads.clear()
-            names.clear()
-            signatures = emptyMap()
-            prefs.edit().clear().apply()
-            consent.reset()
-            askedState.value = false
+            val shared = prefs.getBoolean(ASKED, false)
+            forget()
+            if (shared) dropAll()
         }
+    }
+
+    /** The computer drops every conversation: now, or owed until Seam isn't paused, even across a restart. */
+    private fun dropAll() {
+        val sent = !session.pausedNow() && push(Threads.none(source()))
+        prefs.edit().putBoolean(DROP_OWED, !sent).apply()
+    }
+
+    private fun forget() {
+        chats.clear()
+        pictures.clear()
+        sent.clear()
+        moved.clear()
+        replies.clear()
+        held.clear()
+        reads.clear()
+        names.clear()
+        signatures = emptyMap()
+        prefs.edit().clear().apply()
+        consent.reset()
+        askedState.value = false
     }
 
     /** Seam was paused on the phone: every picture kept here goes, and what was just sent may not have. [settled] follows, on the worker. */
@@ -309,6 +331,8 @@ class MessagesFeature(
             val smsApp = source().sms && event.appId == Telephony.Sms.getDefaultSmsPackage(app)
             val canName = granted(Manifest.permission.READ_CONTACTS)
             // Only its number changed: how it can be replied to, which waits like a gone notification (rule 8)
+            // Only when, for the app's row in Messages' settings
+            appSwitches.update { it.chatted(event.appId, System.currentTimeMillis()) }
             val ids = chats.add(event, quiet = held::changed) { m ->
                 smsApp && store.partiesOf(m.text, m.at, m.outgoing).any { Threads.sameParty(it, if (m.outgoing) event.title else m.from, canName, ::name, ::e164) }
             }
@@ -345,7 +369,8 @@ class MessagesFeature(
 
     /** Everything, for a computer that asked: the newest SMS conversations and the chats, newest first. */
     private fun full() {
-        prefs.edit().putBoolean(ASKED, true).apply()
+        // Everything replaces what the computer has, so a drop still owed from turning Messages off is done with
+        prefs.edit().putBoolean(ASKED, true).remove(DROP_OWED).apply()
         askedState.value = true
         val source = source()
         prefs.edit().putInt(SHARED, Threads.shareBits(source)).apply()
@@ -686,6 +711,7 @@ class MessagesFeature(
         const val ALLOWED = "allowed"
         const val ASK = "ask"
         const val ANSWER_OWED = "answer_owed"
+        const val DROP_OWED = "drop_owed"
         const val FULL_DUE = "full_due"
         const val READ = "read:"
         const val SIGNATURES = "signatures"

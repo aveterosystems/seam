@@ -227,6 +227,9 @@ object Threads {
             .setAnswers(MessageRequest.getDefaultInstance())
             .build()
 
+    /** A full answer with nothing in it: the computer drops every conversation it has (Messages turned off on the phone). */
+    fun none(source: MessageSource): MessageSync = full(emptyList(), emptyList(), more = false, source = source)
+
     /** An MMS image part's picture id, and back: "mp<part id>". */
     fun mmsPictureId(part: Long) = "mp$part"
     fun mmsPart(pictureId: String): Long? = pictureId.removePrefix("mp").takeIf { pictureId.startsWith("mp") }?.toLongOrNull()

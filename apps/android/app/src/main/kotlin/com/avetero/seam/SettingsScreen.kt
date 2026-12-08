@@ -61,19 +61,21 @@ fun SettingsScreen(
     reconnecting: Boolean = false,
     /** While paused, Home's chip words ("Paused · until 05:22"); the rows say the same. */
     pause: String? = null,
-    /** Messages' row line; null hides the row. */
-    messagesLine: String? = null,
+    /** Messages' row; null hides it. */
+    messages: MessagesSummary? = null,
     onOpenMessages: () -> Unit = {},
+    onAllowMessages: () -> Unit = {},
 ) {
     var confirmForget by remember { mutableStateOf(false) }
     var keepPasswords by remember { mutableStateOf(!sendSensitive) }
+    var reaching by remember { mutableStateOf(false) }
     val uri = LocalUriHandler.current
     val context = LocalContext.current
     SubScreen("Settings", onBack) {
         Section("On your computer") {
+            if (messages != null) MessagesItem(messages, onOpenMessages, onAllowMessages)
             if (notifications != null) NotificationsItem(notifications, paused = pause != null, onOpen = onOpenNotifications)
             AutoClipboardItem(clipboard, pause)
-            if (messagesLine != null) MessagesItem(messagesLine, onOpenMessages)
         }
         // The last one on can't be turned off: Seam would have no way to reach the Mac
         Section("Connection", footnote = connectionFootnote(connection.wifi, connection.tor)) {
@@ -103,6 +105,7 @@ fun SettingsScreen(
                 checked = keepPasswords, onChange = { keepPasswords = it; onSendSensitive(!it) },
                 lead = painterResource(R.drawable.ic_key),
             )
+            Item("What reaches your computer", "Messages, notifications and the clipboard", lead = painterResource(R.drawable.ic_laptop), onClick = { reaching = true }) { Chevron() }
         }
         if (updater?.available == true) UpdatesSection(updater, version)
         if (macName != null) {
@@ -125,6 +128,7 @@ fun SettingsScreen(
             })
         }
     }
+    if (reaching) ReachesSheet(messages != null, notifications != null, clipboard, keepPasswords) { reaching = false }
     if (confirmForget && macName != null) {
         SeamDialog(
             "Forget $macName?",
@@ -166,6 +170,21 @@ private fun EncryptedItem(code: String?) {
         }
     }
 }
+
+/** Privacy's summary: one line per feature that sends anything, so the features keep their own words. */
+@Composable
+private fun ReachesSheet(messages: Boolean, notifications: Boolean, clipboard: ClipboardStatus, keepPasswords: Boolean, onDismiss: () -> Unit) =
+    SeamSheet("What reaches your computer", "End-to-end encrypted. Nothing is read or sent while Seam is paused.", onDismiss) {
+        Section(null) {
+            if (messages) Item("Messages", "Texts, and chats from the apps on in Messages", lead = painterResource(R.drawable.ic_message))
+            if (notifications) Item("Computer notifications", "Banners from the apps you set to On or Sender only", lead = painterResource(R.drawable.ic_bell))
+            Item(
+                "Clipboard",
+                (if (clipboard == ClipboardStatus.Automatic) "What you copy" else "What you send") + if (keepPasswords) ", never passwords" else ", passwords too",
+                lead = painterResource(R.drawable.ic_copy),
+            )
+        }
+    }
 
 /** "✓ Up to date" for the updater's "Seam is up to date"; its other words as they are. */
 fun checkLabel(status: String?): String = when (status) {
