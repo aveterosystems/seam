@@ -114,6 +114,7 @@ enum DemoMessages {
         case "group", "notsentgroup": open = five.id
         case "pictures", "pictureloading", "pictureviewer", "picturefailed", "toobig": open = "sms:2"
         case "empty": rows = []
+        case "popover": open = nil // the popover's inbox: nothing read yet
         default: break
         }
         // The open conversation was read here

@@ -144,6 +144,17 @@ fn phone(c: &Rc<Controller>, ids: &mut Vec<crate::app::WatchId>) -> adw::Prefere
     connections.add(&wifi);
     connections.add(&tor);
     connections.add(&reconnect);
+    // Paused from here, for a while only: the phone resumes itself (a paused phone keeps no connection)
+    let pause_hour = adw::ButtonRow::builder()
+        .use_markup(false)
+        .title("Pause for 1 Hour")
+        .build();
+    let pause_morning = adw::ButtonRow::builder()
+        .use_markup(false)
+        .title("Pause Until Tomorrow")
+        .build();
+    connections.add(&pause_hour);
+    connections.add(&pause_morning);
     page.add(&connections);
     let weak = Rc::downgrade(c);
     let q = wq.clone();
@@ -167,6 +178,18 @@ fn phone(c: &Rc<Controller>, ids: &mut Vec<crate::app::WatchId>) -> adw::Prefere
     reconnect.connect_activated(move |_| {
         if let Some(c) = weak.upgrade() {
             c.reconnect()
+        }
+    });
+    let weak = Rc::downgrade(c);
+    pause_hour.connect_activated(move |_| {
+        if let Some(c) = weak.upgrade() {
+            c.pause_phone(crate::ui::now_ms() + 3_600_000)
+        }
+    });
+    let weak = Rc::downgrade(c);
+    pause_morning.connect_activated(move |_| {
+        if let Some(c) = weak.upgrade() {
+            c.pause_phone(crate::model::tomorrow_morning(crate::ui::now_ms()))
         }
     });
 
@@ -276,6 +299,9 @@ fn phone(c: &Rc<Controller>, ids: &mut Vec<crate::app::WatchId>) -> adw::Prefere
             &crate::model::names(),
         )));
         reconnect.set_visible(paired);
+        let can_pause = m.can_pause_phone(crate::ui::now_ms());
+        pause_hour.set_visible(can_pause);
+        pause_morning.set_visible(can_pause);
         reconnect.set_sensitive(m.reconnecting.is_none());
         reconnect.set_title(if m.reconnecting.is_none() {
             "Reconnect"

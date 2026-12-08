@@ -217,6 +217,7 @@ fn removed_ids_that_dont_fit_go_in_a_piece_of_their_own_never_dropped() {
         answers: Some(MessageRequest {
             thread_id: "sms:1".into(),
             before: 1,
+            ..Default::default()
         }),
         ..Default::default()
     });
@@ -239,6 +240,7 @@ fn the_answer_and_more_fit_in_the_last_piece_whatever_came_before() {
             answers: Some(MessageRequest {
                 thread_id: "sms:1".into(),
                 before: 1,
+                ..Default::default()
             }),
             ..Default::default()
         });
@@ -286,6 +288,7 @@ fn an_answer_is_on_the_last_piece_only() {
         let answers = Some(MessageRequest {
             thread_id: if full { String::new() } else { "a".into() },
             before: if full { 0 } else { 1 },
+            ..Default::default()
         });
         let p = pages(MessageSync {
             threads: vec![thread("a", 30, 10_000)],

@@ -151,6 +151,17 @@ fn a_pause_stops_everything_but_control() {
     }
 }
 
+/// The computer's "Pause for 1 hour" can't arrive late and pause the phone long after the click.
+#[test]
+fn a_pause_asked_by_the_computer_is_stale_in_a_minute_and_refused_after() {
+    let r = of(control(control::Body::Pause(crate::proto::v1::Pause {
+        until_ms: 1,
+    })));
+    assert_eq!(r.ttl_s, 60);
+    assert!(r.deadline);
+    assert!(!r.paused);
+}
+
 #[test]
 fn an_empty_payload_gets_the_defaults() {
     assert_eq!(rules(&Payload { body: None }), DEFAULT);

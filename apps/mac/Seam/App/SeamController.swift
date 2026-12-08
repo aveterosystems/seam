@@ -28,6 +28,8 @@ final class SeamController {
     let notifications = NotificationsFeature()
     let status = StatusFeature()
     let messages = MessagesFeature()
+    /// The popover's list and what it asks of the windows.
+    let inbox = InboxState()
     /// Clipboard both ways (menu toggle, on by default).
     private(set) var clipboardSync = true
     /// Set to open Settings at a pane (the popover's "Notification settings"); Settings clears it.
@@ -90,7 +92,8 @@ final class SeamController {
         clipboard.computer = computer
         notifications.computer = computer
         messages.computer = computer
-        banners.start { [weak self] action in self?.notifications.act(action) }
+        banners.start(onAction: { [weak self] action in self?.notifications.act(action) },
+                      onOpen: { [weak self] key in self?.openFromBanner(key) })
         watchSystem()
     }
 
@@ -148,6 +151,8 @@ final class SeamController {
         notifications.show(s.features?.notifications)
         status.show(s.features?.status)
         messages.show(s.features?.messages, capabilities: session?.phoneCapabilities ?? [], phone: session?.phone?.id)
+        phoneCapabilities = session?.phoneCapabilities ?? []
+        if !messages.allowPending, inbox.askedToAllow { inbox.askedToAllow = false } // answered, or another phone
         refreshLink()
         if let whenOpen, s.opens >= waitingFor.opens {
             self.whenOpen = nil
@@ -164,6 +169,10 @@ final class SeamController {
         case .problem(let problem): log.error("\(String(describing: problem), privacy: .public)") // a code, never contents
         case .clipFromPhone: announce("Copied from your phone")
         case .notificationFromPhone(let app): announce("Notification from \(app)")
+        case .clipSent(let sent):
+            inbox.heard(sent)
+            NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
+                                 userInfo: [.announcement: sent.words(phoneName), .priority: NSAccessibilityPriorityLevel.high.rawValue])
         }
     }
 
@@ -242,6 +251,18 @@ final class SeamController {
         computer?.reconnect() // a second tap while one is under way does nothing (SR-55-03)
     }
 
+    /// What the phone said it can do in its last Hello.
+    private(set) var phoneCapabilities: [String] = []
+
+    /// The phone can be asked to pause from here: connected (so not paused) and it takes it.
+    var canPausePhone: Bool { connected && phoneCapabilities.contains(PauseChoice.capability) }
+
+    /// "Pause for 1 Hour" or "Pause Until Tomorrow": the phone pauses as if chosen there, and its
+    /// Hello brings the pause here. Only the phone resumes (a paused phone keeps no connection).
+    func pausePhone(_ choice: PauseChoice) {
+        computer?.pausePhone(untilMs: choice.until(Date()).ms)
+    }
+
     /// "Copy diagnostics": what Seam did lately on this Mac, onto the clipboard for a bug report.
     /// Kept in memory only, with no address, key or name in it; nothing is sent (specs/diagnostics.md).
     /// False before Seam has started.
@@ -298,6 +319,14 @@ final class SeamController {
         computer?.feature(command: .setClipboardSync(on: on))
     }
 
+    /// "Send clipboard": what's on the clipboard now goes once; the core answers with `.clipSent`.
+    func sendClipboard() {
+        #if DEBUG
+        if computer == nil, phone != nil { return heard(.clipSent(connected ? .sent : .waiting)) } // a demo
+        #endif
+        computer?.feature(command: .sendClipboard)
+    }
+
     // MARK: Connection
 
     /// The core keeps one switch on: turning off the last one comes back on in the next snapshot.
@@ -337,15 +366,22 @@ final class SeamController {
         self.phone = phone
         self.status.showDemo(status, at: Date().addingTimeInterval(-12 * 60))
         let look = Looks.link(input)
-        if link.connected, !look.connected { lastSeen = Date() }
+        if link.connected, !look.connected { lastSeen = Date().addingTimeInterval(-12 * 60) }
         linkInput = input
         link = Looks.link(input, lastSeen: lastSeen)
         self.waiting = waiting
-        self.notifications.showDemo(settings: settings, shown: notifications, images: DemoMessages.icons)
+        self.notifications.showDemo(settings: settings, shown: notifications, images: DemoMessages.icons.merging(DemoPopover.icons) { a, _ in a })
         clipboard.showDemo(clips: clips)
         demoCode = "482 913"
         paused = input.pausedUntilMs != nil
+        phoneCapabilities = [PauseChoice.capability]
         pairedAt = Calendar.current.date(from: DateComponents(year: 2026, month: 9, day: 14))
+    }
+
+    /// A real banner, as one from the phone, whose click opens where it belongs.
+    func demoBanner(_ n: Seam_V1_Notification) {
+        banners.start(onAction: { _ in }, onOpen: { [weak self] key in self?.openFromBanner(key) })
+        banners.show(n, icon: nil)
     }
     #endif
 }

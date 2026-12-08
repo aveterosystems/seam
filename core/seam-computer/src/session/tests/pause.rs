@@ -237,3 +237,65 @@ async fn what_waited_out_a_timed_pause_goes_when_it_ends() {
     rig.advance(61.0).await;
     assert_eq!(numbers(&rig.on_tor()), [1], "the pause ended: it goes");
 }
+
+fn pause_asks(ps: &[seam_core::proto::v1::Payload]) -> Vec<i64> {
+    ps.iter()
+        .filter_map(|p| match &p.body {
+            Some(Body::Control(c)) => match &c.body {
+                Some(v1::control::Body::Pause(a)) => Some(a.until_ms),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect()
+}
+
+/// "Pause for 1 hour" on the computer: the phone is asked, and it's the phone's Hello that pauses
+/// this computer, exactly as a pause chosen there.
+#[tokio::test]
+async fn the_computer_asks_a_phone_that_can_to_pause_until_a_time() {
+    let mut rig = Rig::new().await;
+    rig.phone_extra = vec![crate::session::PAUSE];
+    rig.tor_up().await;
+    let until = rig.now() + 3_600_000;
+    assert!(rig.session.pause_phone(until));
+    assert_eq!(pause_asks(&rig.on_tor()), [until]);
+    assert_eq!(
+        rig.session.state().paused_until,
+        None,
+        "not paused until the phone says so"
+    );
+    assert!(pause(&mut rig, until).await);
+    assert_eq!(rig.session.state().paused_until, Some(until));
+    assert!(
+        !rig.session.pause_phone(until + 60_000),
+        "already paused: nothing more"
+    );
+}
+
+#[tokio::test]
+async fn the_computer_asks_for_nothing_past_a_day_nor_in_the_past() {
+    let mut rig = Rig::new().await;
+    rig.phone_extra = vec![crate::session::PAUSE];
+    rig.tor_up().await;
+    let now = rig.now();
+    assert!(!rig.session.pause_phone(now));
+    assert!(
+        !rig.session
+            .pause_phone(now + crate::session::PAUSE_MAX_MS + 1)
+    );
+    assert!(
+        !rig.session.pause_phone(UNTIL_RESUMED),
+        "only the phone pauses until resumed"
+    );
+    assert!(rig.session.pause_phone(now + crate::session::PAUSE_MAX_MS));
+    assert_eq!(pause_asks(&rig.on_tor()).len(), 1);
+}
+
+#[tokio::test]
+async fn an_older_phone_is_never_asked_to_pause() {
+    let mut rig = Rig::new().await;
+    rig.tor_up().await;
+    assert!(!rig.session.pause_phone(rig.now() + 3_600_000));
+    assert!(pause_asks(&rig.on_tor()).is_empty());
+}

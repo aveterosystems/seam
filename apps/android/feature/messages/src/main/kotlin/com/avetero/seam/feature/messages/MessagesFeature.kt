@@ -113,7 +113,13 @@ class MessagesFeature(
     private var observing = false
 
     override fun receive(payload: Payload, fromPeer: String) {
-        worker.execute { if (consent.lets(payload) { ask -> main.post { onAsk?.invoke(ask) } }) act(payload) }
+        worker.execute {
+            if (consent.lets(payload) { ask -> main.post { onAsk?.invoke(ask) } }) act(payload)
+            // Held for Allow: the computer hears only that, so it can say so (and offer to ask again)
+            else if (Consent.saysWaiting(payload, consent.allowed.value, pausedNow(), session.macTakes(Consent.ALLOW_CAPABILITY))) {
+                push(Threads.allowPending(smsAvailable))
+            }
+        }
     }
 
     private fun act(payload: Payload) {

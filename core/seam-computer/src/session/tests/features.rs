@@ -101,6 +101,10 @@ async fn the_phone_hears_sync_off_and_on_in_a_hello() {
         caps.iter().all(|c| has(c, "status.v1")),
         "only the clipboard is left out"
     );
+    assert!(
+        caps.iter().all(|c| has(c, "messages.allow.v1")),
+        "the phone may say it waits for Allow"
+    );
 }
 
 #[tokio::test]

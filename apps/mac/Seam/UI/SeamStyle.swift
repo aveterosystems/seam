@@ -13,6 +13,8 @@ enum SeamStyle {
     static let danger = Color(light: 0xB4232F, dark: 0xFF7B86)
     /// Paused: the user's own choice, so a calm blue (Android's tertiary), never the warning amber.
     static let paused = Color(light: 0x32628D, dark: 0x5B8FC4)
+    /// Paused, as words: lighter in dark so small text keeps 4.5:1 on the popover's glass (Linux's value).
+    static let pausedText = Color(light: 0x32628D, dark: 0xA0C6F0)
     /// The live dot and done ticks ("✓ Copied"): the same green in both themes, as in the prototypes.
     static let live = Color(light: 0x34C759, dark: 0x34C759)
     /// The bolt and the moon: the yellow of the prototypes' ⚡ and 🌙.
@@ -42,7 +44,7 @@ enum SeamStyle {
         static let fg = Color(light: 0x1D1D1F, dark: 0xF2F2F2)
         // At least 4.5:1 on the popover's lightest and darkest fill (design-system.md, text2/text3)
         static let fg2 = Color(light: 0x000000, dark: 0xFFFFFF, lightAlpha: 0.68, darkAlpha: 0.74)
-        static let fg3 = Color(light: 0x000000, dark: 0xFFFFFF, lightAlpha: 0.58, darkAlpha: 0.6)
+        static let fg3 = Color(light: 0x000000, dark: 0xFFFFFF, lightAlpha: 0.64, darkAlpha: 0.66)
         static let fill = Color(light: 0x000000, dark: 0xFFFFFF, lightAlpha: 0.06, darkAlpha: 0.08)
         static let fill2 = Color(light: 0x000000, dark: 0xFFFFFF, lightAlpha: 0.035, darkAlpha: 0.05)
         static let line = Color(light: 0x000000, dark: 0xFFFFFF, lightAlpha: 0.08, darkAlpha: 0.09)
@@ -105,15 +107,22 @@ extension Color {
 }
 
 /// The menu bar mark: the Mac and phone panels with three stitches. Filled when connected,
-/// outlined when not. A template image, so macOS tints it like any other menu bar item, except teal
-/// when an update is waiting.
+/// outlined when not, and faded while the phone is away. A template image, so macOS tints it like
+/// any other menu bar item, except the calm paused blue while paused and teal when an update waits.
+/// Unread conversations and notifications show as a count beside it.
 enum SeamMark {
-    static func image(connected: Bool, paused: Bool = false, update: Bool = false) -> NSImage {
+    static func image(connected: Bool, paused: Bool = false, update: Bool = false, away: Bool = false, unread: Int = 0) -> NSImage {
+        let count = unread > 0 ? NSAttributedString(string: unread > 99 ? "99+" : "\(unread)", attributes: [
+            .font: NSFont.monospacedDigitSystemFont(ofSize: 12.5, weight: .semibold),
+        ]) : nil
+        let countWidth = count.map { ceil($0.size().width) + 4 } ?? 0
+        // Template images keep their alpha: away, the whole mark is quieter, not a different shape
+        let ink = (paused ? NSColor(SeamStyle.paused) : update ? NSColor(SeamStyle.teal) : NSColor.black).withAlphaComponent(away && !paused ? 0.5 : 1)
         // Panels fill 15 of the 18 pt (16.5 with the outline), like the system's own menu bar glyphs
-        let img = NSImage(size: NSSize(width: 20, height: 18), flipped: true) { _ in
+        let img = NSImage(size: NSSize(width: 20 + countWidth, height: 18), flipped: true) { _ in
             let left = NSBezierPath(roundedRect: NSRect(x: 1.25, y: 1.5, width: 7.5, height: 15), xRadius: 2.2, yRadius: 2.2)
             let right = NSBezierPath(roundedRect: NSRect(x: 11.25, y: 1.5, width: 7.5, height: 15), xRadius: 2.2, yRadius: 2.2)
-            (update ? NSColor(SeamStyle.teal) : NSColor.black).set()
+            ink.set()
             if connected {
                 left.fill()
                 right.fill()
@@ -137,10 +146,16 @@ enum SeamMark {
                 s.stroke()
                 NSGraphicsContext.current?.compositingOperation = .sourceOver
             }
+            if let count {
+                let drawn = NSMutableAttributedString(attributedString: count)
+                drawn.addAttribute(.foregroundColor, value: ink, range: NSRange(location: 0, length: drawn.length))
+                drawn.draw(at: NSPoint(x: 24, y: (18 - drawn.size().height) / 2))
+            }
             return true
         }
-        img.isTemplate = !update
-        img.accessibilityDescription = (paused ? "Seam, paused" : connected ? "Seam, connected" : "Seam, not connected") + (update ? ", update available" : "")
+        img.isTemplate = !update && !paused
+        let state = paused ? "Seam, paused" : connected ? "Seam, connected" : away ? "Seam, phone away" : "Seam, not connected"
+        img.accessibilityDescription = state + (unread > 0 ? ", \(unread) new" : "") + (update ? ", update available" : "")
         return img
     }
 }

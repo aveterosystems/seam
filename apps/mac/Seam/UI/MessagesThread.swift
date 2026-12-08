@@ -313,6 +313,8 @@ struct Avatar: View {
     let title: String
     var app: AppBadge?
     var size: CGFloat = 36
+    /// Around the badge, to part it from the avatar: the window's background; nil on glass.
+    var ring: Color? = SeamStyle.Win.background
 
     private static let colours: [UInt32] = [0x4F5BD5, 0xC2410C, 0x15803D, 0x7C3AED, 0xBE185D, 0x0E7490, 0x4D7C0F, 0xA16207]
 
@@ -328,7 +330,8 @@ struct Avatar: View {
                 if let app {
                     AppIcon(image: app.image, size: size * 0.4, name: app.name)
                         .clipShape(RoundedRectangle(cornerRadius: size * 0.1, style: .continuous))
-                        .background(RoundedRectangle(cornerRadius: size * 0.12, style: .continuous).fill(SeamStyle.Win.background).padding(-1.5))
+                        .background(RoundedRectangle(cornerRadius: size * 0.12, style: .continuous).fill(ring ?? .clear).padding(-1.5))
+                        .shadow(color: .black.opacity(ring == nil ? 0.25 : 0), radius: 1, y: 0.5)
                         .offset(x: 5, y: 5)
                 }
             }
@@ -340,6 +343,20 @@ struct Avatar: View {
 struct AppBadge {
     let image: NSImage?
     let name: String
+
+    /// A text (SMS, MMS, RCS): the Mac can't show the phone's own texting app, so a neutral speech
+    /// bubble on Seam teal, the way every other chat carries its app.
+    static let text = AppBadge(image: textGlyph, name: "Text message")
+
+    private static let textGlyph = NSImage(size: NSSize(width: 64, height: 64), flipped: false) { r in
+        NSColor(srgbRed: 0x0B / 255, green: 0x7F / 255, blue: 0x6F / 255, alpha: 1).setFill()
+        NSBezierPath(roundedRect: r, xRadius: 14, yRadius: 14).fill()
+        let config = NSImage.SymbolConfiguration(pointSize: 32, weight: .semibold).applying(.init(paletteColors: [.white]))
+        if let glyph = NSImage(systemSymbolName: "text.bubble.fill", accessibilityDescription: nil)?.withSymbolConfiguration(config) {
+            glyph.draw(in: NSRect(x: (64 - glyph.size.width) / 2, y: (64 - glyph.size.height) / 2, width: glyph.size.width, height: glyph.size.height))
+        }
+        return true
+    }
 }
 
 /// Its content at most `max` wide, and no wider than it needs: a bubble hugs its text.

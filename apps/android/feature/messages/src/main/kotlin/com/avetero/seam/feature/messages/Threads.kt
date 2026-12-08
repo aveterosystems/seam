@@ -208,6 +208,13 @@ object Threads {
     }
 
     /**
+     * The answer to an ask held until Messages is allowed: that it waits, and whether this build has
+     * texts at all. Nothing else before Allow: no conversations and no permission the user granted.
+     */
+    fun allowPending(smsAvailable: Boolean): MessageSync =
+        MessageSync.newBuilder().setSource(MessageSource.newBuilder().setAllowPending(true).setSmsAvailable(smsAvailable)).build()
+
+    /**
      * The answer to a request for everything: SMS conversations and chats together, newest first,
      * marked full with what the phone can share, and saying what it answers.
      */

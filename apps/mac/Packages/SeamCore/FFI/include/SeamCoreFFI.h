@@ -848,6 +848,11 @@ void uniffi_seam_ffi_fn_method_computer_feature(uint64_t ptr, RustBuffer command
 RustBuffer uniffi_seam_ffi_fn_method_computer_icons(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_METHOD_COMPUTER_PAUSE_PHONE
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_METHOD_COMPUTER_PAUSE_PHONE
+void uniffi_seam_ffi_fn_method_computer_pause_phone(uint64_t ptr, int64_t until_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_METHOD_COMPUTER_PICTURE
 #define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_METHOD_COMPUTER_PICTURE
 RustBuffer uniffi_seam_ffi_fn_method_computer_picture(uint64_t ptr, RustBuffer id, RustCallStatus *_Nonnull out_status
@@ -2207,6 +2212,12 @@ uint16_t uniffi_seam_ffi_checksum_method_computer_feature(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_METHOD_COMPUTER_ICONS
 #define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_METHOD_COMPUTER_ICONS
 uint16_t uniffi_seam_ffi_checksum_method_computer_icons(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_METHOD_COMPUTER_PAUSE_PHONE
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_METHOD_COMPUTER_PAUSE_PHONE
+uint16_t uniffi_seam_ffi_checksum_method_computer_pause_phone(void
     
 );
 #endif

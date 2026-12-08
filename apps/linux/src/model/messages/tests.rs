@@ -78,6 +78,7 @@ fn source(sms: bool, available: bool) -> MessageSource {
         sms,
         sms_available: available,
         can_send_sms: sms,
+        allow_pending: false,
     }
 }
 
@@ -120,6 +121,22 @@ fn before_the_first_sync_it_says_its_getting_them() {
     });
     assert_eq!(m.messages_screen(), Screen::Empty);
     assert_eq!(m.messages_empty(NOW).unwrap().title, "No Conversations");
+}
+
+#[test]
+fn an_ask_held_for_the_phones_allow_says_to_allow_it_there() {
+    let m = model(View {
+        source: Some(MessageSource {
+            allow_pending: true,
+            ..source(false, true)
+        }),
+        ..Default::default()
+    });
+    assert_eq!(m.messages_screen(), Screen::Allow);
+    assert_eq!(
+        m.messages_empty(NOW).unwrap().title,
+        "Allow Messages on Your Phone"
+    );
 }
 
 #[test]
@@ -318,6 +335,7 @@ fn the_composer_closes_with_a_reason_where_it_cant_reply() {
             sms: true,
             sms_available: true,
             can_send_sms: false,
+            allow_pending: false,
         }),
         ..Default::default()
     });

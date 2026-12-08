@@ -44,6 +44,7 @@ pub(super) enum Command {
     CancelPairing,
     Unpair,
     Reconnect,
+    PausePhone(i64),
     Feature(FeatureCommand),
     Woke,
     Reset,
@@ -96,6 +97,9 @@ impl Live {
                     if s.reconnect() == Some(Reconnect::PhoneOffline) && !s.state().pairing_open() {
                         p.restart(s).await;
                     }
+                }
+                Command::PausePhone(until_ms) => {
+                    s.pause_phone(until_ms);
                 }
                 Command::Feature(f) => s.feature(f).await,
                 Command::Woke => {

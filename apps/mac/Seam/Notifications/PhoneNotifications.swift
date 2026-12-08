@@ -11,10 +11,13 @@ final class PhoneNotifications: NSObject, UNUserNotificationCenterDelegate {
     private var categories: Set<UNNotificationCategory> = []
     private var asked = false
     private var onAction: (Seam_V1_NotificationAction) -> Void = { _ in }
+    private var onOpen: (String) -> Void = { _ in }
 
-    /// `onAction` gets what the user did to a banner, to send to the phone.
-    func start(onAction: @escaping (Seam_V1_NotificationAction) -> Void) {
+    /// `onAction` gets what the user did to a banner, to send to the phone; `onOpen` the key of a
+    /// banner clicked, to show where it belongs.
+    func start(onAction: @escaping (Seam_V1_NotificationAction) -> Void, onOpen: @escaping (String) -> Void) {
         self.onAction = onAction
+        self.onOpen = onOpen
         center.delegate = self
     }
 
@@ -85,8 +88,10 @@ final class PhoneNotifications: NSObject, UNUserNotificationCenterDelegate {
             a.replyText = text
         case let action where action.hasPrefix(Self.button):
             a.buttonID = String(action.dropFirst(Self.button.count))
+        case UNNotificationDefaultActionIdentifier:
+            return await open(a.key) // the banner itself: where it belongs, on this Mac
         default:
-            return // clicking the banner itself does nothing yet
+            return
         }
         await act(a)
     }
@@ -97,6 +102,10 @@ final class PhoneNotifications: NSObject, UNUserNotificationCenterDelegate {
 
     private func act(_ a: Seam_V1_NotificationAction) {
         onAction(a)
+    }
+
+    private func open(_ key: String) {
+        onOpen(key)
     }
 
     private static let maxCategories = 64

@@ -211,3 +211,115 @@ fn the_same_clip_again_moves_to_the_top() {
         .collect();
     assert_eq!(shown, [("a", T0 + 2, false), ("b", T0 + 1, false)]);
 }
+
+/// What "Send clipboard" reads: one item, fixed for the test.
+struct Holding(PasteboardItem);
+#[async_trait::async_trait]
+impl Pasteboard for Holding {
+    async fn change_count(&self) -> i64 {
+        7
+    }
+    async fn first_item(&self, _: i64) -> Option<PasteboardItem> {
+        Some(self.0.clone())
+    }
+    async fn write(&self, _: String) -> i64 {
+        8
+    }
+}
+
+fn holding(t: &[&str], text: &str, sync: bool) -> Clipboard {
+    let item = PasteboardItem {
+        types: types(t),
+        text: Some(text.into()),
+    };
+    Clipboard::new(Arc::new(Holding(item)), Arc::new(AtomicBool::new(sync)))
+}
+
+async fn send_now(
+    c: &mut Clipboard,
+    host: &mut crate::features::testing::FakeHost,
+) -> crate::ClipSent {
+    c.command(Command::SendNow, host).await;
+    match host.events.last() {
+        Some(crate::Event::ClipSent(s)) => *s,
+        e => panic!("no answer: {e:?}"),
+    }
+}
+
+/// "Send clipboard" sends what's there once, even the same text again and even with sync off;
+/// the poll then doesn't send it a second time.
+#[tokio::test]
+async fn send_clipboard_sends_it_once_even_with_sync_off() {
+    use crate::ClipSent;
+    use crate::features::testing::FakeHost;
+    for sync in [true, false] {
+        let mut c = holding(&["public.utf8-plain-text"], "ZK4 9QP", sync);
+        let mut host = FakeHost::default();
+        assert_eq!(send_now(&mut c, &mut host).await, ClipSent::Sent);
+        assert_eq!(
+            send_now(&mut c, &mut host).await,
+            ClipSent::Sent,
+            "asked twice, sent twice"
+        );
+        assert_eq!(host.sent.len(), 2);
+        c.poll(&mut host).await;
+        assert_eq!(host.sent.len(), 2, "the poll doesn't send it again");
+        assert_eq!(
+            c.clips().is_empty(),
+            !sync,
+            "no history while sync is off (SR-10-04)"
+        );
+    }
+}
+
+/// Passwords stay on this computer, and files never go as text, however they're sent.
+#[tokio::test]
+async fn send_clipboard_never_sends_a_password_or_a_file() {
+    use crate::ClipSent;
+    use crate::features::testing::FakeHost;
+    let mut host = FakeHost::default();
+    let mut c = holding(
+        &["public.utf8-plain-text", "org.nspasteboard.ConcealedType"],
+        "hunter2",
+        true,
+    );
+    assert_eq!(send_now(&mut c, &mut host).await, ClipSent::Private);
+    let mut c = holding(
+        &["public.file-url", "public.utf8-plain-text"],
+        "photo.jpg",
+        true,
+    );
+    assert_eq!(send_now(&mut c, &mut host).await, ClipSent::Nothing);
+    // A diagnostics export stays on this computer, and so does text too long to be a copy
+    let export = format!("{}\nwhat Seam did lately", seam_diagnostics::FIRST_LINE);
+    let mut c = holding(&["public.utf8-plain-text"], &export, true);
+    assert_eq!(send_now(&mut c, &mut host).await, ClipSent::Nothing);
+    let long = "x".repeat(seam_core::features::clipboard::MAX_BYTES + 1);
+    let mut c = holding(&["public.utf8-plain-text"], &long, true);
+    assert_eq!(send_now(&mut c, &mut host).await, ClipSent::Nothing);
+    assert!(host.sent.is_empty());
+}
+
+/// Paused or unpaired, nothing goes; away, it waits with sync on and goes nowhere with it off.
+#[tokio::test]
+async fn send_clipboard_waits_for_the_phone_only_with_sync_on() {
+    use crate::ClipSent;
+    use crate::features::testing::FakeHost;
+    let mut off = FakeHost {
+        reach: Reach::Off,
+        ..Default::default()
+    };
+    let mut c = holding(&["public.utf8-plain-text"], "hi", true);
+    assert_eq!(send_now(&mut c, &mut off).await, ClipSent::Off);
+    let mut away = FakeHost {
+        reach: Reach::Away,
+        ..Default::default()
+    };
+    assert_eq!(send_now(&mut c, &mut away).await, ClipSent::Waiting);
+    let mut back = FakeHost::default();
+    c.connected(&mut back);
+    assert_eq!(back.sent.len(), 1, "it goes when the phone is back");
+    let mut c = holding(&["public.utf8-plain-text"], "hi", false);
+    assert_eq!(send_now(&mut c, &mut away).await, ClipSent::Off);
+    assert!(off.sent.is_empty() && away.sent.is_empty());
+}

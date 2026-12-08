@@ -80,6 +80,15 @@ public final class MessagesFeature {
         computer?.feature(command: .openThread(threadId: id))
     }
 
+    /// Marks a conversation read here and on the phone without showing it: opened, then back to
+    /// what was, keeping the conversation to reopen when Messages comes back into sight.
+    public func markRead(_ id: String) {
+        let (was, hidden) = (open, hiddenOpen)
+        openThread(id)
+        openThread(was)
+        hiddenOpen = hidden
+    }
+
     /// The conversation is out of sight (Messages hidden, or New Message over it): nothing is open,
     /// so texts arriving now aren't marked read on the phone. Sent even when nothing looks open here:
     /// the core opens a new conversation's thread as it's sent, before its snapshot arrives.
@@ -118,6 +127,10 @@ public final class MessagesFeature {
     public func discard(_ clientID: String) { computer?.feature(command: .discardText(clientId: clientID)) }
     public func loadOlder() { computer?.feature(command: .loadOlderMessages) }
     public func refresh() { computer?.feature(command: .refreshMessages) }
+    /// The phone holds our ask until Messages is allowed there (`source.allowPending`): show its Allow again.
+    public func askToAllow() { computer?.feature(command: .askToAllowMessages) }
+    /// Waiting for the user to allow Messages on the phone.
+    public var allowPending: Bool { source?.allowPending == true }
 
     public func show(_ view: MessagesView?, capabilities: [String], phone: String?) {
         if phone != self.phone {

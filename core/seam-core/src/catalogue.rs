@@ -39,11 +39,14 @@ pub fn rules(payload: &Payload) -> Rules {
     };
     match body {
         Body::Control(c) => Rules {
-            // A Hello is sent again on every connection; anything else keeps the default
+            // A Hello is sent again on every connection; a Pause the user asked for is stale in a
+            // minute, refused after by the phone's clock; anything else keeps the default
             ttl_s: match c.body {
                 Some(control::Body::Hello(_)) => 600,
+                Some(control::Body::Pause(_)) => 60,
                 _ => 0,
             },
+            deadline: matches!(c.body, Some(control::Body::Pause(_))),
             paused: false, // the pause itself, and Unpair, must always go
             ..DEFAULT
         },

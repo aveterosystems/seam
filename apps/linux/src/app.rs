@@ -430,6 +430,11 @@ impl Controller {
         self.with(Computer::reconnect)
     }
 
+    /// "Pause for 1 Hour" or "Pause Until Tomorrow": the phone is asked; its Hello says it's paused.
+    pub fn pause_phone(&self, until_ms: i64) {
+        self.with(|c| c.pause_phone(until_ms))
+    }
+
     /// What Seam did lately on this computer, for About › Troubleshooting (specs/diagnostics.md):
     /// in memory only, with no address, key or name in it. Empty before Seam has started.
     pub fn diagnostics(&self) -> String {

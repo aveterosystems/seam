@@ -203,6 +203,15 @@ impl Model {
         self.health == Health::Unreadable
     }
 
+    /// The phone can be asked to pause from here: it's connected and its Hello lists "pause.v1".
+    pub fn can_pause_phone(&self, now_ms: i64) -> bool {
+        self.link(now_ms).connected
+            && self
+                .phone_capabilities
+                .iter()
+                .any(|c| c == seam_computer::session::PAUSE)
+    }
+
     pub fn link(&self, now_ms: i64) -> LinkLook {
         link::look(&self.link_input, &names(), now_ms, &SystemTime)
     }
@@ -487,7 +496,7 @@ pub fn announcement(e: &Event) -> Option<String> {
     match e {
         Event::ClipFromPhone => Some("Copied from your phone".into()),
         Event::NotificationFromPhone { app_name } => Some(format!("Notification from {app_name}")),
-        Event::Problem(_) => None,
+        Event::Problem(_) | Event::ClipSent(_) => None,
     }
 }
 
@@ -530,6 +539,18 @@ pub fn icon_name(icon: Icon) -> String {
 
 /// This computer's clock and calendar, in the user's locale and time zone.
 pub struct SystemTime;
+
+/// "Pause Until Tomorrow": 08:00 tomorrow, as the phone's own "Until tomorrow morning", and never
+/// more than the day the phone takes.
+pub fn tomorrow_morning(now_ms: i64) -> i64 {
+    let max = now_ms + seam_computer::session::PAUSE_MAX_MS;
+    local(now_ms)
+        .and_then(|d| d.add_days(1).ok())
+        .and_then(|d| {
+            gtk::glib::DateTime::from_local(d.year(), d.month(), d.day_of_month(), 8, 0, 0.0).ok()
+        })
+        .map_or(max, |d| (d.to_unix() * 1000).min(max))
+}
 
 fn local(ms: i64) -> Option<gtk::glib::DateTime> {
     gtk::glib::DateTime::from_unix_local(ms.div_euclid(1000)).ok()

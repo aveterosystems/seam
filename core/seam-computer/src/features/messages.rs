@@ -67,6 +67,8 @@ pub enum Command {
     LoadOlder,
     /// Everything again, from the phone.
     Refresh,
+    /// The phone holds our ask until Messages is allowed there: show its Allow again.
+    AskAgain,
 }
 
 /// A picture to send, already prepared by the app (it has the codecs): a JPEG, its longest side
@@ -159,6 +161,7 @@ impl std::fmt::Debug for Command {
             Command::Discard(_) => "Discard(..)",
             Command::LoadOlder => "LoadOlder",
             Command::Refresh => "Refresh",
+            Command::AskAgain => "AskAgain",
         })
     }
 }
@@ -335,6 +338,7 @@ impl Messages {
                 host.send(body(Body::MessageRequest(MessageRequest {
                     thread_id: id.clone(),
                     before,
+                    ..Default::default()
                 })));
                 let had = t.messages.len();
                 self.loading_older = Some(Older {
@@ -345,6 +349,16 @@ impl Messages {
             }
             Command::Refresh => {
                 self.ask_all(host);
+            }
+            Command::AskAgain => {
+                let pending = self.source.is_some_and(|s| s.allow_pending);
+                // Only to a phone that's here now: away, it would wait, and the phone show nothing
+                if pending && host.reach() == Reach::Connected {
+                    host.send(body(Body::MessageRequest(MessageRequest {
+                        ask_again: true,
+                        ..Default::default()
+                    })));
+                }
             }
         }
     }
@@ -376,7 +390,9 @@ impl Messages {
     /// it, and again after a silence longer than a sync waits for this computer.
     fn catch_up(&mut self, host: &mut dyn Host) {
         let missed = host.now_ms().saturating_sub(self.heard_at) >= i64::from(SYNC_WAIT_S) * 1000;
-        if (self.source.is_none() || missed) && !self.asked && host.phone_supports(CAPABILITY) {
+        // Held for the phone's Allow: everything is still to come, so it's asked for on each connection
+        let had = self.source.is_some_and(|s| !s.allow_pending);
+        if (!had || missed) && !self.asked && host.phone_supports(CAPABILITY) {
             self.asked = self.ask_all(host);
         }
     }
@@ -692,6 +708,12 @@ impl Messages {
             self.syncing = true;
         } else if sync.source.is_some() {
             self.source = sync.source;
+        }
+        // Held for the phone's Allow (again, if it was taken back): nothing more is coming until
+        // then, and nothing from before stays here
+        if sync.source.is_some_and(|s| s.allow_pending) {
+            self.syncing = false;
+            self.threads.clear();
         }
         for t in &sync.threads {
             // An id too long is left out, not cut: two cut ids could become one

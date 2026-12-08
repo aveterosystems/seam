@@ -15,6 +15,7 @@ message Control {
     PairRequest pair_request = 5;
     PairAccept pair_accept = 6;
     Reconnect reconnect = 7;
+    Pause pause = 8;
   }
 }
 
@@ -32,7 +33,7 @@ message Hello {
   // with a new pairing). The receiver applies a Hello only if seq is higher than the last one it
   // applied, so a delayed or replayed old Hello can't switch a path back on. Never clock-based.
   uint64 seq = 5;
-  // The phone's pause (only the phone pauses; the Mac sends 0). Unix ms when it ends, INT64 max
+  // The phone's pause (the phone holds it; the Mac sends 0 and asks with Pause). Unix ms when it ends, INT64 max
   // until the phone resumes, 0 not paused. In the Hello so it's ordered by seq and sent on every
   // connection: a late or replayed message can't re-pause a resumed Mac. While paused nothing is
   // captured or sent either way, the phone makes no connections, and the Mac keeps listening.
@@ -82,3 +83,12 @@ message PairAccept {}
 // "Reconnect" on the Mac: the phone closes every link, forgets its waits and refusals, and dials
 // again at once. Sent only on a link that's up, never queued: a late one would cut a fresh link.
 message Reconnect {}
+
+// Computer → phone: "Pause for 1 hour" or "Until tomorrow" on the computer. The phone pauses
+// exactly as if its user had chosen it there, and the pause ends by itself; the computer can't
+// resume it (a paused phone keeps no connection). The phone ignores it unless it comes from its
+// paired computer, ends after now and at most 24 h from now (by its own clock), and is later than
+// any pause already on. Sent only to a phone whose Hello lists "pause.v1", and stale in a minute.
+message Pause {
+  int64 until_ms = 1; // unix ms
+}

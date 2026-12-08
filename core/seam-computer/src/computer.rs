@@ -214,6 +214,12 @@ impl Computer {
         self.send(Command::Reconnect);
     }
 
+    /// "Pause for 1 hour" or "Until tomorrow": the phone is asked to pause until `until_ms` (unix
+    /// ms, within 24 h). See [`crate::session::Session::pause_phone`].
+    pub fn pause_phone(&self, until_ms: i64) {
+        self.send(Command::PausePhone(until_ms));
+    }
+
     /// What the user did to a feature. Turning clipboard sync off takes effect at once, even on
     /// a copy being read now (SR-29-05).
     pub fn feature(&self, command: FeatureCommand) {

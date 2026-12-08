@@ -51,6 +51,8 @@ pub struct Page {
     new: Rc<new::NewMessage>,
     /// New Message is open in the conversation's place.
     new_mode: Cell<bool>,
+    /// Ask on Phone was pressed: the button says what to do there until the phone answers.
+    asked_allow: Cell<bool>,
     /// The conversation the user has open here, kept in step with the core's.
     opening: RefCell<Opening>,
     /// The page is on screen: only then is a conversation open, and so read.
@@ -227,6 +229,7 @@ impl Page {
             composer,
             new,
             new_mode: Cell::new(false),
+            asked_allow: Cell::new(false),
             opening: RefCell::default(),
             active: Cell::new(false),
             quiet: Cell::new(false),
@@ -315,8 +318,18 @@ impl Page {
         });
         let weak = Rc::downgrade(self);
         self.status_button.connect_clicked(move |_| {
-            if let Some(p) = weak.upgrade() {
-                p.start_new();
+            let Some(p) = weak.upgrade() else { return };
+            let allow = p
+                .controller
+                .upgrade()
+                .filter(|c| c.model().messages_screen() == Screen::Allow);
+            match allow {
+                Some(c) => {
+                    c.messages(Command::AskAgain);
+                    p.asked_allow.set(true);
+                    p.render(&c);
+                }
+                None => p.start_new(),
             }
         });
         // The header's line is shorter when collapsed
@@ -666,6 +679,10 @@ impl Page {
 
         // Whole-page states, unless New Message is open from one
         let screen = m.messages_screen();
+        if screen != Screen::Allow {
+            // Asked and since answered (or forgotten): a later Allow page starts fresh
+            self.asked_allow.set(false);
+        }
         let empty = m.messages_empty(now);
         match (&empty, self.new_mode.get() && screen == Screen::Empty) {
             (Some(e), false) => {
@@ -673,9 +690,23 @@ impl Page {
                 self.status.set_title(&e.title);
                 self.status.set_description(Some(&e.detail));
                 let can_new = screen == Screen::Empty && m.can_start_conversation();
-                self.status_button.set_label("New Message");
-                self.status_button.set_visible(can_new);
-                self.status_button.set_sensitive(!paused);
+                if screen == Screen::Allow {
+                    // Pressed, it says what to do on the phone, and can ask again (the phone spaces them out)
+                    if self.asked_allow.get() {
+                        self.status
+                            .set_description(Some("Check your phone and tap Allow."));
+                        self.status_button.set_label("Ask Again");
+                    } else {
+                        self.status_button.set_label("Ask on Phone");
+                    }
+                    self.status_button
+                        .set_sensitive(!paused && m.link(now).connected);
+                    self.status_button.set_visible(true);
+                } else {
+                    self.status_button.set_label("New Message");
+                    self.status_button.set_visible(can_new);
+                    self.status_button.set_sensitive(!paused);
+                }
                 // Getting them: a spinner in the icon's place
                 if screen == Screen::Getting && m.link(now).connected {
                     if self.status.paintable().is_none() {

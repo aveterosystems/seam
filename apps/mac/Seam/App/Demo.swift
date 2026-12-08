@@ -50,19 +50,23 @@ enum Demo {
             ]
             s.apps = apps.map { a in .with { $0.appID = "demo." + a.0.lowercased(); $0.appName = a.0; $0.mode = a.1; $0.canReply = a.2 } }
         }
-        let notifications: [Seam_V1_Notification] = [
+        let mirrored: [Seam_V1_Notification] = [
             ("WhatsApp", "Sam", "on my way, 10 min", true, 0.0),
             ("Gmail", "Invoice #2041", "from Northwind", false, 12),
         ].enumerated().map { i, n in .with {
             $0.key = "demo\(i)"; $0.appID = "demo." + n.0.lowercased(); $0.appName = n.0; $0.title = n.1; $0.text = n.2
             $0.canReply = n.3; $0.postedAt = Int64(now.addingTimeInterval(-n.4 * minute).timeIntervalSince1970 * 1000)
         } }
+        let popoverState = DemoPopover.state
+        let notifications = popoverState == nil ? mirrored : DemoPopover.notifications(popoverState, now: now)
         let clips = [
             Clip(text: "https://github.com/aveterosystems/seam/pull/37", at: now.addingTimeInterval(-2 * minute), fromPhone: true),
             Clip(text: "Meeting moved to 3pm, room 4B", at: now.addingTimeInterval(-40 * minute), fromPhone: true),
         ]
         var look = LinkInput.offline
         look.route = mode == "tor" ? .tor : .lan
+        if mode == "paused" { look.pausedUntilMs = now.addingTimeInterval(3600).ms }
+        if let popoverState { DemoPopover.show(popoverState, on: controller, now: now) }
         // SEAM_DEMO_MESSAGES=<state> (DemoMessages): the main window on Messages, in that state
         let messages = env["SEAM_DEMO_MESSAGES"]
         if let messages {
@@ -81,8 +85,18 @@ enum Demo {
         if env["SEAM_DEMO_MAIN"] == "clipboard" { controller.requestedMainPane = .clipboard }
         controller.requestedSettingsPane = env["SEAM_DEMO_PANE"].flatMap { name in SettingsView.Pane.allCases.first { "\($0)" == name } }
 
+        // SEAM_DEMO_UITEST: the real menu bar popover only, for the real-input tests (SeamUITests), and
+        // with SEAM_DEMO_BANNER a real banner from the phone to click
+        if env["SEAM_DEMO_UITEST"] != nil {
+            if env["SEAM_DEMO_BANNER"] != nil, let chat = notifications.first(where: { !$0.conversationID.isEmpty }) {
+                controller.demoBanner(chat)
+            }
+            return
+        }
         // The popover in a plain window, and from it the real Settings window (its scene, its toolbar)
-        let popover = open(PopoverView(controller: controller).background(OpenSettings()), at: NSPoint(x: 80, y: 120))
+        // SEAM_DEMO_POPOVER: the popover alone, nothing else opens
+        let popover = popoverState != nil ? open(PopoverView(controller: controller), at: NSPoint(x: 80, y: 120))
+            : open(PopoverView(controller: controller).background(OpenSettings()), at: NSPoint(x: 80, y: 120))
         print("SEAM_DEMO_WINDOW \(popover.windowNumber) popover")
         // SEAM_DEMO_REPLAY=<seconds>: open the popover again then (a fresh view in the same window), to watch it open
         if let replay = env["SEAM_DEMO_REPLAY"].flatMap(Double.init) {

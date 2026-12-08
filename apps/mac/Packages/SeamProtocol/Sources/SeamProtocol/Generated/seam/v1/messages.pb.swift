@@ -182,6 +182,10 @@ public nonisolated struct Seam_V1_MessageSource: Sendable {
   /// the full flavour with send access allowed
   public var canSendSms: Bool = false
 
+  /// The computer asked for conversations and the phone holds the ask until the user allows
+  /// Messages there: nothing else comes until then. Sent alone (no threads) to each held ask.
+  public var allowPending: Bool = false
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -401,6 +405,10 @@ public nonisolated struct Seam_V1_MessageRequest: Sendable {
   /// unix ms: messages older than this; 0: the latest page
   public var before: Int64 = 0
 
+  /// With no thread_id, while the phone holds an ask (MessageSource.allow_pending): the user, on
+  /// the computer, wants to be asked on the phone again, so its Allow notification shows again.
+  public var askAgain: Bool = false
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -496,7 +504,7 @@ nonisolated extension Seam_V1_MessageSync: SwiftProtobuf.Message, SwiftProtobuf.
 
 nonisolated extension Seam_V1_MessageSource: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".MessageSource"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}sms\0\u{3}sms_available\0\u{3}can_send_sms\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}sms\0\u{3}sms_available\0\u{3}can_send_sms\0\u{3}allow_pending\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -507,6 +515,7 @@ nonisolated extension Seam_V1_MessageSource: SwiftProtobuf.Message, SwiftProtobu
       case 1: try { try decoder.decodeSingularBoolField(value: &self.sms) }()
       case 2: try { try decoder.decodeSingularBoolField(value: &self.smsAvailable) }()
       case 3: try { try decoder.decodeSingularBoolField(value: &self.canSendSms) }()
+      case 4: try { try decoder.decodeSingularBoolField(value: &self.allowPending) }()
       default: break
       }
     }
@@ -522,6 +531,9 @@ nonisolated extension Seam_V1_MessageSource: SwiftProtobuf.Message, SwiftProtobu
     if self.canSendSms != false {
       try visitor.visitSingularBoolField(value: self.canSendSms, fieldNumber: 3)
     }
+    if self.allowPending != false {
+      try visitor.visitSingularBoolField(value: self.allowPending, fieldNumber: 4)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -529,6 +541,7 @@ nonisolated extension Seam_V1_MessageSource: SwiftProtobuf.Message, SwiftProtobu
     if lhs.sms != rhs.sms {return false}
     if lhs.smsAvailable != rhs.smsAvailable {return false}
     if lhs.canSendSms != rhs.canSendSms {return false}
+    if lhs.allowPending != rhs.allowPending {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -945,7 +958,7 @@ nonisolated extension Seam_V1_PicturePiece: SwiftProtobuf.Message, SwiftProtobuf
 
 nonisolated extension Seam_V1_MessageRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".MessageRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}thread_id\0\u{1}before\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}thread_id\0\u{1}before\0\u{3}ask_again\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -955,6 +968,7 @@ nonisolated extension Seam_V1_MessageRequest: SwiftProtobuf.Message, SwiftProtob
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularStringField(value: &self.threadID) }()
       case 2: try { try decoder.decodeSingularInt64Field(value: &self.before) }()
+      case 3: try { try decoder.decodeSingularBoolField(value: &self.askAgain) }()
       default: break
       }
     }
@@ -967,12 +981,16 @@ nonisolated extension Seam_V1_MessageRequest: SwiftProtobuf.Message, SwiftProtob
     if self.before != 0 {
       try visitor.visitSingularInt64Field(value: self.before, fieldNumber: 2)
     }
+    if self.askAgain != false {
+      try visitor.visitSingularBoolField(value: self.askAgain, fieldNumber: 3)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Seam_V1_MessageRequest, rhs: Seam_V1_MessageRequest) -> Bool {
     if lhs.threadID != rhs.threadID {return false}
     if lhs.before != rhs.before {return false}
+    if lhs.askAgain != rhs.askAgain {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

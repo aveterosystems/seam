@@ -14,7 +14,8 @@ import org.junit.Test
 class ConsentTest {
     private val saved = ArrayList<Pair<Boolean, String>>()
     private var asks = 0
-    private val consent = Consent(allowed = false, ask = "", save = { a, w -> saved += a to w }, newAsk = { "ask-${asks + 1}" })
+    private var clock = 1_000_000L
+    private val consent = Consent(allowed = false, ask = "", save = { a, w -> saved += a to w }, newAsk = { "ask-${asks + 1}" }, now = { clock })
 
     private val askAll = Payload.newBuilder().setMessageRequest(MessageRequest.getDefaultInstance()).build()
     private val everything = listOf(
@@ -74,6 +75,53 @@ class ConsentTest {
         assertTrue(consent.waiting.value)
         assertTrue("the new ask's own Allow does", consent.allow(posted.last()))
         assertTrue(consent.allowed.value)
+    }
+
+    @Test fun theComputerCanRaiseTheSameAskAgainButNotOnAndOn() {
+        val again = Payload.newBuilder().setMessageRequest(MessageRequest.newBuilder().setAskAgain(true)).build()
+        lets(askAll)
+        assertFalse("still held: asking again allows nothing", lets(again))
+        assertEquals("the first ask again shows at once, even right after the first ask", 2, asks)
+        clock += Consent.REASK_MS - 1
+        assertFalse(lets(again))
+        assertEquals("not again so soon", 2, asks)
+        clock += 1
+        lets(again)
+        assertEquals(3, asks)
+        clock += Consent.REASK_MS
+        lets(again)
+        assertEquals("each one after waits twice as long", 3, asks)
+        clock += Consent.REASK_MS
+        lets(again)
+        assertEquals(listOf("ask-1", "ask-1", "ask-1", "ask-1"), posted)
+        assertEquals("the same ask, not a new one", listOf(false to "ask-1"), saved)
+        consent.allow("ask-1")
+        clock += Consent.REASK_MAX_MS
+        assertTrue(lets(again))
+        assertEquals("allowed: nothing to ask", 4, asks)
+    }
+
+    @Test fun askingAgainBacksOffToTenMinutesAtMost() {
+        assertEquals(0L, Consent.reaskGap(0))
+        assertEquals(Consent.REASK_MS, Consent.reaskGap(1))
+        assertEquals(Consent.REASK_MS * 2, Consent.reaskGap(2))
+        assertEquals(Consent.REASK_MS * 16, Consent.reaskGap(5))
+        assertEquals(Consent.REASK_MAX_MS, Consent.reaskGap(6))
+        assertEquals(Consent.REASK_MAX_MS, Consent.reaskGap(Int.MAX_VALUE))
+    }
+
+    @Test fun onlyAHeldAskHearsThatItWaitsAndNothingWhilePaused() {
+        assertTrue(Consent.saysWaiting(askAll, allowed = false, paused = false, macUnderstands = true))
+        assertFalse("paused: the phone sends nothing", Consent.saysWaiting(askAll, allowed = false, paused = true, macUnderstands = true))
+        assertFalse("allowed: it gets everything instead", Consent.saysWaiting(askAll, allowed = true, paused = false, macUnderstands = true))
+        assertFalse(Consent.saysWaiting(everything[1], allowed = false, paused = false, macUnderstands = true))
+        assertFalse("an older computer hears nothing, as before", Consent.saysWaiting(askAll, allowed = false, paused = false, macUnderstands = false))
+    }
+
+    @Test fun onlyTheAskForEverythingIsHeld() {
+        assertTrue(Consent.asksForAll(askAll))
+        assertFalse(Consent.asksForAll(everything[1]))
+        assertFalse(Consent.asksForAll(everything[2]))
     }
 
     @Test fun aWaitingAskOutlivesARestart() {

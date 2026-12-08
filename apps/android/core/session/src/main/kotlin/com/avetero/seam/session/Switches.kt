@@ -58,7 +58,7 @@ internal class Switches(
     /** [open]: the links this phone has open to the Mac now, so the Mac can close any it holds that died. */
     fun nextHello(wifi: Boolean = this.wifi, tor: Boolean = this.tor, open: List<PeerPath> = emptyList()): Payload? {
         // The pause goes in the Hello, so the Mac learns it in order (SR-32-01)
-        val facts = HelloFacts(appVersion, "android", enabled(wifi, tor), open, _settings.value.pausedUntil, coreCapabilities())
+        val facts = HelloFacts(appVersion, "android", enabled(wifi, tor), open, _settings.value.pausedUntil, coreCapabilities() + PAUSE_CAPABILITY)
         val next = device.nextHello(facts) ?: return null
         syncPeer()
         return Payload.parseFrom(next)

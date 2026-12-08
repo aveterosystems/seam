@@ -11,7 +11,7 @@ use std::sync::Arc;
 use seam_computer::computer::{self as computer, Health};
 use seam_computer::pairing::{PairingFailure, PairingState};
 use seam_computer::session::{Phone, Reconnect, State, Warning};
-use seam_computer::{Event, Problem};
+use seam_computer::{ClipSent, Event, Problem};
 
 use crate::clipboard::{AppPasteboard, ClipboardView, Pasteboard};
 use crate::notifications::{AppNotificationCentre, NotificationCentre, NotificationsView};
@@ -69,6 +69,16 @@ pub enum Event {
     Problem(Problem),
     ClipFromPhone,
     NotificationFromPhone { app_name: String },
+    ClipSent(ClipSent),
+}
+
+#[uniffi::remote(Enum)]
+pub enum ClipSent {
+    Sent,
+    Waiting,
+    Private,
+    Nothing,
+    Off,
 }
 
 #[uniffi::remote(Record)]
@@ -211,6 +221,9 @@ pub enum FeatureCommand {
         text: String,
     },
     ClearClips,
+    /// "Send clipboard": what's on the clipboard now, once, even with sync off. Answered by
+    /// `Event::ClipSent`.
+    SendClipboard,
     /// A seam.v1.NotificationSettingsChange.
     ChangeNotificationSettings {
         change: Vec<u8>,
@@ -265,6 +278,9 @@ pub enum FeatureCommand {
     LoadOlderMessages,
     /// Every conversation again, from the phone.
     RefreshMessages,
+    /// The phone waits for Messages to be allowed there (`MessageSource.allow_pending`): show
+    /// its Allow again.
+    AskToAllowMessages,
 }
 
 /// Seam on this computer. Commands return at once; what they change arrives as a snapshot.
@@ -332,6 +348,12 @@ impl Computer {
     pub fn reconnect(&self) {
         self.inner.reconnect();
     }
+    /// "Pause for 1 hour" or "Until tomorrow": asks the phone to pause until `until_ms` (unix ms,
+    /// at most 24 h ahead). Only when its Hello lists "pause.v1" (`phone_capabilities`); the
+    /// phone's next Hello says it's paused.
+    pub fn pause_phone(&self, until_ms: i64) {
+        self.inner.pause_phone(until_ms);
+    }
     /// What this computer did lately, for "Copy diagnostics" (specs/diagnostics.md). `system`:
     /// the OS and its version.
     pub fn diagnostics(&self, system: String) -> String {
@@ -372,6 +394,7 @@ fn feature_command(c: FeatureCommand) -> Option<seam_computer::features::Command
         FeatureCommand::SetClipboardSync { on } => C::Clipboard(clipboard::Command::SetSync(on)),
         FeatureCommand::CopyAgain { text } => C::Clipboard(clipboard::Command::CopyAgain(text)),
         FeatureCommand::ClearClips => C::Clipboard(clipboard::Command::ClearClips),
+        FeatureCommand::SendClipboard => C::Clipboard(clipboard::Command::SendNow),
         FeatureCommand::ChangeNotificationSettings { change } => {
             C::Notifications(notifications::Command::Change(
                 v1::NotificationSettingsChange::decode(change.as_slice()).ok()?,
@@ -429,6 +452,7 @@ fn feature_command(c: FeatureCommand) -> Option<seam_computer::features::Command
         }),
         FeatureCommand::LoadOlderMessages => C::Messages(messages::Command::LoadOlder),
         FeatureCommand::RefreshMessages => C::Messages(messages::Command::Refresh),
+        FeatureCommand::AskToAllowMessages => C::Messages(messages::Command::AskAgain),
     })
 }
 

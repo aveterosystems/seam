@@ -21,9 +21,9 @@ use std::time::Duration;
 
 use prost::Message;
 use seam_core::links::Path;
-use seam_core::proto::v1::{Envelope, control};
+use seam_core::proto::v1::{self as v1, Envelope, control};
 
-use crate::features::Features;
+use crate::features::{Features, Host};
 use crate::pairing::PairingState;
 use crate::timers::Due;
 
@@ -38,6 +38,10 @@ use core::control;
 pub const ACK_TIMEOUT: Duration = Duration::from_secs(8);
 /// A pause on the phone with no end time: until it resumes there.
 pub const UNTIL_RESUMED: i64 = i64::MAX;
+/// The phone's Hello lists this when it takes a [`Session::pause_phone`].
+pub const PAUSE: &str = "pause.v1";
+/// The longest pause this computer may ask for; the phone refuses longer.
+pub const PAUSE_MAX_MS: i64 = 24 * 3_600_000;
 
 /// One onion service as the session wants it: its secret seed and the discovery keys of the only
 /// clients that may find it. Never printed: the secret is the service's identity.
@@ -256,6 +260,23 @@ impl Session {
     /// own side can start again (`Paths::restart`).
     pub fn reconnect(&mut self) -> Option<Reconnect> {
         self.core.start_reconnect()
+    }
+
+    /// "Pause for 1 hour" or "Until tomorrow" on this computer: the phone is asked to pause until
+    /// `until_ms`, as if its user chose it there, and says so back in its Hello (only then does this
+    /// computer show it). False, with nothing sent, with no phone, a phone that can't ([`PAUSE`] not
+    /// in its Hello), one already paused, or a time that isn't within the next [`PAUSE_MAX_MS`].
+    pub fn pause_phone(&mut self, until_ms: i64) -> bool {
+        let now = self.core.timers.now_ms();
+        let ok = !self.core.paused()
+            && Host::phone_supports(&self.core, PAUSE)
+            && until_ms > now
+            && until_ms - now <= PAUSE_MAX_MS;
+        if ok {
+            let ask = control(control::Body::Pause(v1::Pause { until_ms }));
+            self.core.send_to_phone(ask, false);
+        }
+        ok
     }
 
     /// See [`Core::settle`]: call after anything happens.

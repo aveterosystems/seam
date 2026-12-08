@@ -210,11 +210,13 @@ struct Stitch: View {
 /// The status dot: green with a soft ring every 2.4 s while connected, still grey when not.
 struct StatusDot: View {
     let on: Bool
+    /// Its colour when it isn't simply on or off (paused is the calm blue).
+    var tint: Color?
     @Environment(\.accessibilityReduceMotion) private var reduce
     @State private var visible = true
 
     var body: some View {
-        Circle().fill(on ? SeamStyle.live : SeamStyle.Pop.fg3)
+        Circle().fill(tint ?? (on ? SeamStyle.live : SeamStyle.Pop.fg3))
             .frame(width: 7, height: 7)
             .background {
                 if on && !reduce {

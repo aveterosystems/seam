@@ -77,6 +77,9 @@ pub enum Command {
     /// Puts an earlier clip back on this computer's clipboard ("Copy"), without sending it back.
     CopyAgain(String),
     ClearClips,
+    /// "Send clipboard": what's on the clipboard now goes once, even with sync off (the user asked).
+    /// The answer comes as `Event::ClipSent`.
+    SendNow,
 }
 
 // What was copied never prints (rule 6)
@@ -86,6 +89,7 @@ impl std::fmt::Debug for Command {
             Command::SetSync(on) => f.debug_tuple("SetSync").field(on).finish(),
             Command::CopyAgain(_) => f.write_str("CopyAgain(..)"),
             Command::ClearClips => f.write_str("ClearClips"),
+            Command::SendNow => f.write_str("SendNow"),
         }
     }
 }
@@ -149,7 +153,63 @@ impl Clipboard {
             Command::SetSync(on) => self.set_sync(on, host).await,
             Command::CopyAgain(text) => self.copy_again(text).await,
             Command::ClearClips => self.clips.clear(),
+            Command::SendNow => {
+                let sent = self.send_now(host).await;
+                host.event(crate::Event::ClipSent(sent));
+            }
         }
+    }
+
+    /// What's on the clipboard now, sent once as the user asked: the same items as a copy would
+    /// be (never a password manager's, a file or a diagnostics export), without the repeat rule.
+    /// Off, it's held for the phone like any copy; with sync off nothing is held for later.
+    async fn send_now(&mut self, host: &mut dyn Host) -> crate::ClipSent {
+        use crate::ClipSent;
+        let reach = host.reach();
+        if reach == Reach::Off || (reach != Reach::Connected && !self.sync_on()) {
+            return ClipSent::Off;
+        }
+        let change = self.pasteboard.change_count().await;
+        let Some(item) = self.pasteboard.first_item(change).await else {
+            return ClipSent::Nothing;
+        };
+        if is_private(&item.types) {
+            return ClipSent::Private;
+        }
+        let export = item
+            .text
+            .as_deref()
+            .is_some_and(seam_diagnostics::is_export);
+        if !sendable(&item.types) || export {
+            return ClipSent::Nothing;
+        }
+        let now_ms = host.now_ms();
+        let Some(text) = self.rules.forced(item.text.as_deref(), now_ms) else {
+            return ClipSent::Nothing;
+        };
+        // Sent now: the poll mustn't send it a second time
+        self.last_change = Some(change);
+        let payload = Payload {
+            body: Some(Body::Clipboard(seam_core::proto::v1::Clipboard {
+                text: text.clone(),
+                copied_at: now_ms,
+                ..Default::default()
+            })),
+        };
+        // With sync off the history stays empty (SR-10-04)
+        if self.sync_on() {
+            self.remember(Clip {
+                text,
+                at: now_ms,
+                from_phone: false,
+            });
+        }
+        if reach != Reach::Connected {
+            self.held.hold(payload, now_ms);
+            return ClipSent::Waiting;
+        }
+        host.send(payload);
+        ClipSent::Sent
     }
 
     pub fn view(&self) -> View {

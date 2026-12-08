@@ -30,12 +30,14 @@ pub fn view(state: &str, now: i64) -> View {
             sms: false,
             sms_available: true,
             can_send_sms: false,
+            allow_pending: false,
         }),
         "msg-play" => Some(MessageSource::default()),
         _ => Some(MessageSource {
             sms: true,
             sms_available: true,
             can_send_sms: true,
+            allow_pending: false,
         }),
     };
     let mut threads: Vec<Summary> = match (state, source) {
@@ -252,7 +254,7 @@ fn play(m: &mut Model, command: Command, now: i64) -> bool {
             v.pictures_version += 1;
             changed
         }
-        Command::LoadOlder | Command::Refresh => false,
+        Command::LoadOlder | Command::Refresh | Command::AskAgain => false,
     }
 }
 
