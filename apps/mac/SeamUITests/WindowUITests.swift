@@ -111,17 +111,21 @@ final class WindowUITests: XCTestCase {
         XCTAssertTrue(to.waitForExistence(timeout: 2), "New Message opened with To: ready")
         app.typeText("07700 900111")
         let body = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == 'Text message'")).firstMatch
-        XCTAssertTrue(body.waitForExistence(timeout: 2))
+        XCTAssertTrue(body.waitForExistence(timeout: 2), "the body field is there")
         body.click()
         app.typeText("the surprise is at 8")
+        XCTAssertEqual(body.value as? String, "the surprise is at 8", "the first body really was written")
         snap("written for the first number")
         app.buttons["Cancel"].click()
         app.typeKey("n", modifierFlags: .command)
         XCTAssertTrue(to.waitForExistence(timeout: 2))
-        XCTAssertEqual(to.value as? String ?? "", "", "To: starts empty")
         app.typeText("07700 900222")
-        XCTAssertTrue(body.waitForExistence(timeout: 2))
-        XCTAssertEqual(body.value as? String ?? "", "", "the earlier words aren't there for the new number")
+        XCTAssertTrue((to.value as? String)?.hasPrefix("07700 900222") == true, "To: has the second number")
+        XCTAssertTrue(body.waitForExistence(timeout: 2), "the body field is there for the second number")
+        // Empty, or only its placeholder: never a missing value taken as empty
+        let value = body.value as? String
+        XCTAssertNotNil(value, "the body field reports its value")
+        XCTAssertTrue(value == "" || value == body.placeholderValue, "the earlier words aren't there for the new number")
         snap("new recipient, empty body")
     }
 
