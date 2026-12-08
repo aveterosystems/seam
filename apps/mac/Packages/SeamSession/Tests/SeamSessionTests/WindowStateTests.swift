@@ -33,8 +33,10 @@ import Testing
         var book = DraftBook()
         book.setDraft("the old phone's words", for: "sms:1")
         book.setDraft("for Sam", for: DraftBook.newMessage)
+        let opened = book.newMessages
         book.newRecipient()
         #expect(book.draft(DraftBook.newMessage) == "", "a body for Sam never shows in New Message to Jo")
+        #expect(book.newMessages == opened + 1, "and a New Message already open empties too")
         #expect(book.draft("sms:1") == "the old phone's words")
         _ = book.type("x", canReply: true)
         book.forget()
@@ -53,8 +55,9 @@ import Testing
     @Test func clearAllClearsOnlyWhatTheTabShows() {
         let chat = Seam_V1_Notification.with { $0.key = "c"; $0.appID = "wa"; $0.conversationID = "sam"; $0.postedAt = 2 }
         let mail = Seam_V1_Notification.with { $0.key = "m"; $0.appID = "gmail"; $0.postedAt = 1 }
-        #expect(WindowLooks.clearable([chat, mail], chatsInMessages: true).map(\.key) == ["m"], "the chat is in Messages: kept, here and on the phone")
-        #expect(WindowLooks.clearable([chat, mail], chatsInMessages: false).map(\.key) == ["c", "m"])
+        let sam = ThreadRow(thread: .with { $0.id = "app:wa:sam"; $0.appID = "wa" }, last: nil, unread: 0, local: nil)
+        #expect(WindowLooks.clearable([chat, mail], threads: [sam]).map(\.key) == ["m"], "the chat is in Messages: kept, here and on the phone")
+        #expect(WindowLooks.clearable([chat, mail], threads: []).map(\.key) == ["c", "m"], "Messages waits for Allow: it's cleared with the rest")
     }
 
     @Test func commandCAndADoubleClickTakeTheSameCopy() {

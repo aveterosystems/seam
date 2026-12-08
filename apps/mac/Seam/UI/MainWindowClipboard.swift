@@ -56,7 +56,9 @@ struct ClipboardPane: View {
                         ClipRow(clip: clip, controller: controller).tag(clip.id).transition(.arrive(reduce))
                     }
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Passwords you copy never leave this Mac.")
+                        // What's proven: the core never sends an item marked private (clipboard/tests.rs).
+                        // A password copied as plain text isn't recognised, so it isn't promised
+                        Text("Copies a password manager or app marks private never leave this Mac.")
                         Text("Copies are kept in memory for a day, and gone when Seam quits.")
                     }
                     .font(.callout).foregroundStyle(.secondary)
@@ -95,7 +97,7 @@ struct ClipboardPane: View {
     /// The chosen copy, back on this Mac's clipboard (the first, if several are chosen).
     private func copy(_ ids: Set<String>) {
         guard let clip = WindowLooks.chosenClip(ids, in: controller.clipboard.clips) else { return }
-        Task { await controller.clipboard.copyAgain(clip.text) }
+        controller.copyAgain(clip.text)
     }
 
 }
@@ -109,6 +111,7 @@ private struct ClipRow: View {
     @State private var hovering = false
     /// Which action has keyboard focus: either shows them both.
     @FocusState private var focus: String?
+    @Environment(\.accessibilityReduceMotion) private var reduce
 
     var body: some View {
         let url = clip.openableURL
@@ -139,7 +142,7 @@ private struct ClipRow: View {
             .rowActions(shown: true)
             // Catalogue 12: they slide in 6 pt and fade in on hover or focus
             .opacity(hovering || copied || focus != nil ? 1 : 0)
-            .offset(x: hovering || copied || focus != nil ? 0 : 6)
+            .offset(x: hovering || copied || focus != nil || reduce ? 0 : 6) // Reduce Motion: the fade only
             .animation(Motion.ease(0.2), value: hovering || copied || focus != nil)
         }
         .padding(.vertical, 6)
@@ -148,7 +151,7 @@ private struct ClipRow: View {
     }
 
     private func copy() {
-        Task { await controller.clipboard.copyAgain(clip.text) }
+        controller.copyAgain(clip.text)
         copied = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.3) { copied = false }
     }
@@ -156,5 +159,21 @@ private struct ClipRow: View {
     private var phoneName: String {
         let name = controller.phone?.name ?? ""
         return name.isEmpty ? "your phone" : name
+    }
+}
+
+extension SeamController {
+    /// A copy back onto this Mac's clipboard, through the core so it's known as Seam's own write:
+    /// never sent back to the phone, never listed again.
+    func copyAgain(_ text: String) {
+        #if DEBUG
+        // The demo has no core: write it directly, so the window's tests see the real pasteboard
+        if clipboard.computer == nil {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+            return
+        }
+        #endif
+        Task { await clipboard.copyAgain(text) }
     }
 }

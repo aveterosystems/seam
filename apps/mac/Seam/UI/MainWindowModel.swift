@@ -12,8 +12,11 @@ final class MainWindowModel {
     var chosen: MainTab? = UserDefaults.standard.string(forKey: "mainTab").flatMap(MainTab.init) {
         didSet { UserDefaults.standard.set(chosen?.rawValue, forKey: "mainTab") }
     }
-    /// New Message is up, over the conversation.
-    var composing = false
+    /// New Message is up, over the conversation. Each one starts empty, whichever way it opened
+    /// (⌘N, the toolbar, the popover): words written for someone else never go to whoever's next.
+    var composing = false {
+        didSet { if composing && !oldValue { book.newRecipient() } }
+    }
     /// The conversation search, kept here so ⌘↑ ⌘↓ walk what the list shows.
     var search = ""
     /// Bumped by a bubble's Reply: the composer takes the keyboard.

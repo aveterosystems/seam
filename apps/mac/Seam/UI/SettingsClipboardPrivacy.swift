@@ -63,14 +63,14 @@ struct PrivacyPane: View {
             }
             // Everything the phone can send, so nothing arrives that isn't listed here
             Section {
-                LabeledContent { Text(controller.notifications.settings.map { Looks.appsOn($0) } ?? "Off").foregroundStyle(.secondary) } label: {
+                LabeledContent { Text(controller.notifications.settings.flatMap { $0.enabled ? Looks.appsOn($0) : nil } ?? "Off").foregroundStyle(.secondary) } label: {
                     RowLabel("Notifications", "Only from the apps you turn on. Apps that are off are filtered on \(controller.phoneName).")
                 }
-                LabeledContent { Text(controller.messages.supported ? "In memory only" : "Off").foregroundStyle(.secondary) } label: {
-                    RowLabel("Texts and chats", "Your conversations, while Seam is open. Nothing is saved on this Mac.")
+                LabeledContent { Text(controller.messages.supported ? "In memory" : "Off").foregroundStyle(.secondary) } label: {
+                    RowLabel("Texts and chats", "Your conversations stay in memory while Seam is open. Only a reply waiting for the phone is kept, encrypted, until it goes or its hour is up.")
                 }
                 LabeledContent { Text(controller.clipboardSync ? "On" : "Off").foregroundStyle(.secondary) } label: {
-                    RowLabel("Copies", "What you copy, except passwords and anything marked private")
+                    RowLabel("Copies", "What you copy, except copies a password manager or app marks private")
                 }
                 LabeledContent { Text("Always").foregroundStyle(.secondary) } label: {
                     RowLabel("Phone status", "Battery, network, free storage and Do Not Disturb")

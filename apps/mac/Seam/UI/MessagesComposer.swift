@@ -143,6 +143,12 @@ struct Composer: View {
         .animation(Motion.spatial(reduce), value: attachment == nil)
         .onChange(of: attachable) { _, can in if !can { slot.set(nil) } }
         .onChange(of: text) { _, words in controller.main.book.setDraft(words, for: draftKey) }
+        // New Message for someone else while this one is open: its words and picture weren't for them
+        .onChange(of: controller.main.book.newMessages) {
+            guard thread == nil else { return }
+            text = ""
+            slot.set(nil)
+        }
         .onChange(of: attachable && reason == nil, initial: true) { _, can in pasteAttaches = can }
         .onAppear {
             text = controller.main.book.draft(draftKey)

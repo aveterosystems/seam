@@ -115,10 +115,11 @@ public enum WindowLooks {
         return StateBarLook(paused: false, text: "\(name) is offline\(seen). Replies wait and send when it's back.")
     }
 
-    /// The Notifications tab: chats live in Messages once the phone shares them, so only the rest,
-    /// by app, the app with the newest first, each app's newest first.
-    public static func notificationGroups(_ shown: [Seam_V1_Notification], chatsInMessages: Bool) -> [NotificationGroup] {
-        let kept = shown.filter { !(chatsInMessages && !$0.conversationID.isEmpty) }
+    /// The Notifications tab: a chat whose conversation Messages shows lives there, so only the rest,
+    /// by app, the app with the newest first, each app's newest first. `threads`: the conversations
+    /// Messages shows (none while it's off or waits for Allow on the phone).
+    public static func notificationGroups(_ shown: [Seam_V1_Notification], threads: [ThreadRow]) -> [NotificationGroup] {
+        let kept = shown.filter { InboxLooks.conversation(for: $0, in: threads) == nil }
             .sorted { $0.postedAt > $1.postedAt }
         var order: [String] = []
         var byApp: [String: [Seam_V1_Notification]] = [:]

@@ -8,11 +8,14 @@ import Testing
 // The main window: its tabs and where it opens, the requests from outside it, the phone chip,
 // the state bar's words, Notifications' groups and ⌘↑ ⌘↓.
 @Suite struct WindowLooksTests {
-    private func link(_ change: (inout LinkInput) -> Void = { _ in }, lastSeen: Date? = nil) -> LinkLook {
+    private func link(_ change: (inout LinkInput) -> Void = { _ in }, lastSeen: Date? = nil, now: Date = Date()) -> LinkLook {
         var input = LinkInput.offline
         change(&input)
-        return Looks.link(input, lastSeen: lastSeen)
+        return Looks.link(input, lastSeen: lastSeen, now: now)
     }
+
+    /// "until 15:00", or "until tomorrow 00:30" when an hour from now crosses midnight.
+    private func until(_ end: Date, _ now: Date) -> String { untilWords(untilMs: end.ms, nowMs: now.ms, time: SystemTime.shared) }
 
     @Test func tabsAreInToolbarOrderWithTheirShortcuts() {
         #expect(MainTab.allCases.map(\.title) == ["Messages", "Notifications", "Clipboard"])
@@ -37,11 +40,12 @@ import Testing
         let on = WindowLooks.chip(name: "Pixel 9", link: wifi, statusLine: wifi.statusLine, battery: "82%")
         #expect(on.dot == .connected && on.word == "82%" && on.statusLine == "Connected · Same Wi‑Fi · 82%")
 
+        // One clock for the look and the words, and an end always after it (any time of day)
         let now = Date()
-        let end = Calendar.current.date(bySettingHour: 23, minute: 59, second: 0, of: now)!
-        let paused = link { $0.pausedUntilMs = end.ms }
+        let end = now.addingTimeInterval(3600)
+        let paused = link({ $0.pausedUntilMs = end.ms }, now: now)
         let p = WindowLooks.chip(name: "Pixel 9", link: paused, statusLine: paused.statusLine, battery: "82%", pausedUntil: end, now: now)
-        #expect(p.dot == .paused && p.word == "Paused" && p.statusLine == "Paused until \(end.formatted(date: .omitted, time: .shortened))")
+        #expect(p.dot == .paused && p.word == "Paused" && p.statusLine == "Paused \(until(end, now))")
 
         let away = link(lastSeen: Date().addingTimeInterval(-12 * 60))
         let off = WindowLooks.chip(name: "Pixel 9", link: away, statusLine: away.statusLine, battery: "82%")
@@ -52,12 +56,11 @@ import Testing
         let now = Date()
         #expect(WindowLooks.stateBar(name: "Pixel 9", link: link { $0.route = .lan }, pausedUntil: nil, lastSeen: nil, now: now) == nil)
 
-        let until = Calendar.current.date(bySettingHour: 23, minute: 59, second: 0, of: now)!
-        let paused = WindowLooks.stateBar(name: "Pixel 9", link: link { $0.pausedUntilMs = until.ms }, pausedUntil: until, lastSeen: nil, now: now)
-        let time = until.formatted(date: .omitted, time: .shortened)
-        #expect(paused == StateBarLook(paused: true, text: "Seam is paused until \(time). Nothing is read or sent. Resume on Pixel 9."))
+        let end = now.addingTimeInterval(3600)
+        let paused = WindowLooks.stateBar(name: "Pixel 9", link: link({ $0.pausedUntilMs = end.ms }, now: now), pausedUntil: end, lastSeen: nil, now: now)
+        #expect(paused == StateBarLook(paused: true, text: "Seam is paused \(until(end, now)). Nothing is read or sent. Resume on Pixel 9."))
 
-        let forever = WindowLooks.stateBar(name: "Pixel 9", link: link { $0.pausedUntilMs = .max }, pausedUntil: .distantFuture, lastSeen: nil, now: now)
+        let forever = WindowLooks.stateBar(name: "Pixel 9", link: link({ $0.pausedUntilMs = .max }, now: now), pausedUntil: .distantFuture, lastSeen: nil, now: now)
         #expect(forever?.text == "Seam is paused. Nothing is read or sent. Resume on Pixel 9.")
 
         let seen = now.addingTimeInterval(-12 * 60)
@@ -72,10 +75,12 @@ import Testing
             .with { $0.key = key; $0.appID = app; $0.appName = app.capitalized; $0.postedAt = at; if chat { $0.conversationID = "c" } }
         }
         let shown = [n("a", "gmail", 10), n("b", "slack", 30), n("c", "gmail", 20), n("d", "whatsapp", 40, chat: true)]
-        let groups = WindowLooks.notificationGroups(shown, chatsInMessages: true)
+        let chat = ThreadRow(thread: .with { $0.id = "app:whatsapp:c"; $0.appID = "whatsapp" }, last: nil, unread: 0, local: nil)
+        let groups = WindowLooks.notificationGroups(shown, threads: [chat])
         #expect(groups.map(\.appID) == ["slack", "gmail"])
         #expect(groups[1].items.map(\.key) == ["c", "a"])
-        #expect(WindowLooks.notificationGroups(shown, chatsInMessages: false).first?.appID == "whatsapp", "no Messages: chats stay here")
+        // Messages off, or waiting for Allow on the phone: it shows no conversations, so the chat stays here
+        #expect(WindowLooks.notificationGroups(shown, threads: []).first?.appID == "whatsapp", "no conversation for it: it stays here")
     }
 
     @Test func commandArrowsMoveBetweenConversations() {

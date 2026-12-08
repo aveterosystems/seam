@@ -9,6 +9,8 @@ public struct DraftBook: Equatable, Sendable {
     private var drafts: [String: String] = [:]
     /// Letters typed in the list, for the open conversation's composer to take.
     public private(set) var typed = ""
+    /// Goes up with each New Message for someone new, so one already open empties its composer too.
+    public private(set) var newMessages = 0
 
     public init() {}
 
@@ -39,7 +41,10 @@ public struct DraftBook: Equatable, Sendable {
     public mutating func dropTyped() { typed = "" }
 
     /// New Message opened for someone else (the popover's search): its old words weren't for them.
-    public mutating func newRecipient() { drafts[Self.newMessage] = nil }
+    public mutating func newRecipient() {
+        drafts[Self.newMessage] = nil
+        newMessages += 1
+    }
 
     /// The phone was forgotten or replaced: its conversations' ids mean nothing now.
     public mutating func forget() { self = DraftBook() }
@@ -68,8 +73,8 @@ extension WindowLooks {
     }
 
     /// What Clear All clears: exactly what the Notifications tab shows (chats in Messages aren't).
-    public static func clearable(_ shown: [Seam_V1_Notification], chatsInMessages: Bool) -> [Seam_V1_Notification] {
-        notificationGroups(shown, chatsInMessages: chatsInMessages).flatMap(\.items)
+    public static func clearable(_ shown: [Seam_V1_Notification], threads: [ThreadRow]) -> [Seam_V1_Notification] {
+        notificationGroups(shown, threads: threads).flatMap(\.items)
     }
 
     /// The copy ⌘C, Return or a double-click takes: the newest of those chosen.

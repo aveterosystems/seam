@@ -14,7 +14,7 @@ struct NotificationsPane: View {
 
     var body: some View {
         // Chats are in Messages once the phone shares them; the rest by app
-        let groups = WindowLooks.notificationGroups(controller.notifications.shown, chatsInMessages: controller.messages.supported)
+        let groups = WindowLooks.notificationGroups(controller.notifications.shown, threads: controller.threadsShown)
         Group {
             if controller.phone == nil {
                 EmptyPane(symbol: "iphone", title: "No phone paired", detail: "Pair your phone to see its notifications here.",

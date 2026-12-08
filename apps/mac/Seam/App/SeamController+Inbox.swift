@@ -54,9 +54,12 @@ extension SeamController {
 
     private func openConversation(_ id: String) { openMessages(thread: id) }
 
+    /// The conversations Messages shows: none while it's off or waits for Allow on the phone.
+    var threadsShown: [ThreadRow] { messages.supported && !messages.allowPending ? messages.threads : [] }
+
     /// The conversation in Messages a notification belongs to, if Messages has it.
     func conversation(for n: Seam_V1_Notification) -> String? {
-        InboxLooks.conversation(for: n, in: messages.supported && !messages.allowPending ? messages.threads : [])
+        InboxLooks.conversation(for: n, in: threadsShown)
     }
 
     /// A banner's Mark as Read: its conversation, read here and on the phone, without showing it.

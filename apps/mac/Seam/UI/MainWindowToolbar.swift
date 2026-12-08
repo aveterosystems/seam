@@ -221,14 +221,14 @@ private struct OptionsPopover: View {
                 Divider()
                 toggle("Quiet while using \(name)", s.quietWhileUsingPhone) { n.setQuietWhileUsingPhone($0) }
                 Divider()
-                button("Apps", Looks.appsOn(s)) { openSettings(.notifications) }
+                button("Apps", s.enabled ? Looks.appsOn(s) : "Off") { openSettings(.notifications) }
             } else {
                 fact(controller.phone == nil ? "No phone paired" : "Waiting for \(name)", "")
             }
         case .clipboard:
             toggle("Sync the clipboard", controller.clipboardSync) { controller.setClipboardSync($0) }
             Divider()
-            fact("Passwords stay on this Mac", "Always")
+            fact("Copies marked private", "Stay on this Mac")
             Divider()
             fact("Copies are kept for", "A day")
         }

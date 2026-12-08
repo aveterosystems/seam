@@ -127,7 +127,7 @@ struct MainWindow: View {
 
     /// What the Notifications tab shows, so all Clear All clears (chats in Messages stay).
     private var clearable: [Seam_V1_Notification] {
-        WindowLooks.clearable(controller.notifications.shown, chatsInMessages: controller.messages.supported)
+        WindowLooks.clearable(controller.notifications.shown, threads: controller.threadsShown)
     }
 
     private var clearTitle: String {
