@@ -113,33 +113,35 @@ private struct InboxRow: View {
                 HStack(spacing: 10) {
                     icon
                     VStack(alignment: .leading, spacing: 1) {
+                        // The time on the title's line, as Notification Centre sets it
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
                             Text(item.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
                             Spacer(minLength: 0)
+                            TimelineView(.everyMinute) { tl in Text(MessageLooks.rowTime(item.at, now: tl.date)) }
+                                .font(.system(size: 11)).foregroundStyle(SeamStyle.Pop.fg2).monospacedDigit()
+                                .opacity(actions ? 0 : 1)
+                                // The time leaves before the buttons arrive, and comes back after they've gone
+                                .animation(actions ? Motion.exit.speed(1.5) : Motion.ease(0.15).delay(0.12), value: actions)
                         }
                         Text(item.line).font(.system(size: 12)).foregroundStyle(SeamStyle.Pop.fg2).lineLimit(1)
                     }
-                    // The time, or in its place Reply and Clear (Notification Centre's way)
-                    ZStack(alignment: .trailing) {
-                        TimelineView(.everyMinute) { tl in Text(MessageLooks.rowTime(item.at, now: tl.date)) }
-                            .font(.system(size: 11)).foregroundStyle(SeamStyle.Pop.fg2).monospacedDigit()
-                            .opacity(actions ? 0 : 1)
-                            // The time leaves before the buttons arrive, and comes back after they've gone
-                            .animation(actions ? Motion.exit.speed(1.5) : Motion.ease(0.15).delay(0.12), value: actions)
-                        HStack(spacing: 4) {
-                            if item.canReply {
-                                RoundAction(symbol: "arrowshape.turn.up.left", label: "Reply", on: replying) { replying.toggle() }
-                                    .disabled(controller.paused)
-                                    .help(controller.paused ? "Seam is paused on \(phone)" : "Reply")
-                            }
-                            RoundAction(symbol: "xmark", label: "Clear") { clear() }
-                                .help("Clear from this list")
+                    // Room for the buttons, so the words never run under them
+                    .padding(.trailing, actions ? (item.canReply ? 58 : 30) : 0)
+                }
+                .overlay(alignment: .trailing) {
+                    // Reply and Clear in the time's place (Notification Centre's way)
+                    HStack(spacing: 4) {
+                        if item.canReply {
+                            RoundAction(symbol: "arrowshape.turn.up.left", label: "Reply", on: replying) { replying.toggle() }
+                                .disabled(controller.paused)
+                                .help(controller.paused ? "Seam is paused on \(phone)" : "Reply")
                         }
-                        .opacity(actions ? 1 : 0)
-                        .offset(x: actions || reduce ? 0 : 6)
-                        .animation(actions ? Motion.ease(0.2).delay(0.1) : Motion.exit.speed(1.5), value: actions)
+                        RoundAction(symbol: "xmark", label: "Clear") { clear() }
+                            .help("Clear from this list")
                     }
-                    .frame(minWidth: 44, alignment: .trailing)
+                    .opacity(actions ? 1 : 0)
+                    .offset(x: actions || reduce ? 0 : 6)
+                    .animation(actions ? Motion.ease(0.2).delay(0.1) : Motion.exit.speed(1.5), value: actions)
                 }
                 .padding(.horizontal, 10)
                 .frame(height: 50)
@@ -164,10 +166,11 @@ private struct InboxRow: View {
         }
         // One highlight for the row and its reply field: they're one thing
         .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
-            .fill(selected || hovering || replying ? SeamStyle.Pop.fill2 : .clear)
+            .fill(replying ? SeamStyle.Pop.fill : selected || hovering ? SeamStyle.Pop.fill2 : .clear)
             .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .strokeBorder(SeamStyle.teal, lineWidth: selected && contrast == .increased ? 2 : 0))
-            .animation(Motion.ease(0.15), value: selected || hovering || replying))
+            // Hover fades in; the keyboard's selection moves at once, as in Apple's menus
+            .animation(selected ? nil : Motion.ease(0.15), value: hovering))
         .animation(Motion.spatial(reduce), value: replying)
     }
 
@@ -264,19 +267,25 @@ private struct AllowBlock: View {
             Text("Texts and chats from every app on \(phone) show up in this list once you allow it on the phone.")
                 .font(.system(size: 12)).foregroundStyle(SeamStyle.Pop.fg2)
                 .fixedSize(horizontal: false, vertical: true)
-            Button {
-                controller.messages.askToAllow()
-                controller.inbox.askedToAllow = true
-            } label: {
-                SwapText(asked ? "Check \(phone) and tap Allow" : "Ask on \(phone)", symbol: asked ? "iphone" : nil)
+            if asked {
+                // What to do now, at full contrast: an instruction, not a greyed button
+                Label("Check \(phone) and tap Allow", systemImage: "iphone")
+                    .font(.system(size: 12, weight: .semibold)).foregroundStyle(SeamStyle.tealInk)
+                    .padding(.top, 6)
+                    .transition(.opacity)
+            } else {
+                Button("Ask on \(phone)") {
+                    controller.messages.askToAllow()
+                    withAnimation(Motion.fade) { controller.inbox.askedToAllow = true }
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+                .disabled(controller.paused)
+                .padding(.top, 6)
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.small)
-            .disabled(asked || controller.paused)
-            .padding(.top, 6)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(EdgeInsets(top: 8, leading: 16, bottom: 14, trailing: 16))
+        .padding(EdgeInsets(top: 8, leading: 16, bottom: 18, trailing: 16))
     }
 }
 

@@ -35,7 +35,7 @@ struct PopoverView: View {
                 PopoverInbox(controller: controller, phone: phone.name.isEmpty ? "your phone" : phone.name, items: items,
                              query: query, selected: $selected, replying: $replying)
                     // Quieter, not grey: the line above says why
-                    .opacity(controller.paused ? (contrast == .increased ? 0.75 : 0.55) : 1)
+                    .opacity(controller.paused ? (contrast == .increased ? 0.85 : 0.72) : 1)
                     .animation(Motion.fade, value: controller.paused)
             } else if controller.startupError == nil {
                 notPaired
@@ -219,7 +219,7 @@ private struct PausedLine: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(until.isEmpty ? "Paused on \(phone)" : "Paused on \(phone) \(until)")
                     .font(.system(size: 13, weight: .semibold)).foregroundStyle(SeamStyle.paused)
-                Text("Nothing is read or sent, and replies can't go, until you resume it there.")
+                Text("Nothing is read or sent. Resume on \(phone).")
                     .font(.system(size: 12)).foregroundStyle(SeamStyle.Pop.fg2)
                     .fixedSize(horizontal: false, vertical: true)
             }
