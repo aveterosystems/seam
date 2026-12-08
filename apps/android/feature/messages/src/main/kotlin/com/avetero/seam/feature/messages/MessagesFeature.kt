@@ -164,7 +164,8 @@ class MessagesFeature(
         if (prefs.getBoolean(DROP_OWED, false) && !consent.allowed.value) return dropAll()
         val full = Pauses.fullNow(
             paused = session.pausedNow(),
-            answerOwed = prefs.getBoolean(ANSWER_OWED, false),
+            // On again with the removal still owed: the replacing full sync never went (Seam stopped before it, or it failed)
+            answerOwed = prefs.getBoolean(ANSWER_OWED, false) || (consent.allowed.value && prefs.getBoolean(DROP_OWED, false)),
             shared = prefs.getInt(SHARED, -1) >= 0,
             held = held,
         )

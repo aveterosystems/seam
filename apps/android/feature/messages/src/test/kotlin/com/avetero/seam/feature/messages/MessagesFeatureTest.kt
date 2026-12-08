@@ -169,6 +169,36 @@ class MessagesFeatureTest {
         }
     }
 
+    /** Back on, but Seam stopped before the replacing full sync was handed over: the next start sends it, and only then is the removal done with. */
+    @Test(timeout = 20_000) fun aStopBeforeTheFullSyncAfterTurningBackOnSendsItAtTheNextStart() {
+        val f = feature()
+        setUp(f)
+        f.turnOff()
+        f.settle()
+        // Turning back on: the worker stops inside the full sync's push, as if Seam were killed there
+        val stuck = CountDownLatch(1)
+        session.hold = stuck
+        try {
+            f.allow()
+            assertTrue(session.holding.await(5, TimeUnit.SECONDS))
+            val g = feature()
+            assertTrue("the consent was saved before the stop", g.allowed.value)
+            val count = session.sent.size
+            g.onConnected(session)
+            g.settle()
+            val after = session.sent.drop(count)
+            // On, so a full sync here is the replacing one (with nothing kept from before, it's empty too)
+            assertTrue("the replacing full sync goes", after.any { it.full })
+            // Done with now: the next connection sends neither the removal nor everything again
+            val again = session.sent.size
+            g.onConnected(session)
+            g.settle()
+            assertTrue(session.sent.drop(again).none { it.full })
+        } finally {
+            stuck.countDown()
+        }
+    }
+
     @Test(timeout = 20_000) fun theRemovalIsOwedWhilePausedAndAcrossARestartAndResentUntilANewAllow() {
         val f = feature()
         setUp(f)

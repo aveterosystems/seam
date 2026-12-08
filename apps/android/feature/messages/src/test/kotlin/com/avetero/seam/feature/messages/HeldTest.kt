@@ -14,6 +14,15 @@ class HeldTest {
     private fun flush(paused: Boolean) =
         held.flush(paused, { it in kept }, { id -> MessageThread.newBuilder().setId(id).build().takeIf { id in kept } }) { pushed += it }
 
+    /** A full sync that went nowhere is owed across a restart, though none was owed before it. */
+    @Test fun aFailedFullSyncIsKeptOwedForTheNextStart() {
+        var saved = false
+        val now = Held(owed = false) { saved = true }
+        now.fullFailed()
+        assertEquals("written down at once", true, saved)
+        assertEquals("the next start sends everything", true, Held(owed = saved).takeFullDue(paused = false))
+    }
+
     @Test fun chatsRemovedWhilePausedLeaveTheComputerOnResume() {
         val log = ChatLog()
         val wa = log.add(ChatEvent("com.whatsapp", "WhatsApp", "jo", "Jo", false, "k1", true, listOf(ChatMessage("Jo", "Hi", 1_000)))).single()

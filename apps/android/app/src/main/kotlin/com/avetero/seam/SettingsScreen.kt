@@ -101,7 +101,8 @@ fun SettingsScreen(
             SwitchItem(
                 // At 360 dp it wraps beside the switch; the row title's balanced breaks split it evenly
                 "Keep passwords on this phone",
-                if (keepPasswords) "Never sent to your computer" else "Sent to your computer too",
+                // Only copies apps mark sensitive are held back: what you share on purpose goes as it is
+                if (keepPasswords) "Passwords and codes you copy aren't sent" else "Sent to your computer too",
                 checked = keepPasswords, onChange = { keepPasswords = it; onSendSensitive(!it) },
                 lead = painterResource(R.drawable.ic_key),
             )
