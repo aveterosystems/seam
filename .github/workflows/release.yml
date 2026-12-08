@@ -171,6 +171,17 @@ jobs:
       - name: This build's version (a release's files already carry it)
         env: { VERSION: "${{ needs.versions.outputs.version }}", BUILD: "${{ needs.versions.outputs.build }}" }
         run: scripts/set-version.sh "$VERSION" "$BUILD"
+      # The image's runtimes sit in a lower overlayfs layer, where flatpak's update can't rename them
+      # ("Invalid cross-device link"). Copied up into the container's own layer, they update in place
+      - name: Let flatpak update the image's runtimes
+        run: |
+          set -eu
+          for d in /var/lib/flatpak "$HOME/.local/share/flatpak"; do
+            [ -d "$d" ] || continue
+            cp -a "$d" "$d.up"
+            rm -rf "$d"
+            mv "$d.up" "$d"
+          done
       # No build cache in a release: everything is built from the tagged sources
       - uses: flatpak/flatpak-github-actions/flatpak-builder@79327416609af08178ad73b352877e51450790b3 # v6.8
         with:

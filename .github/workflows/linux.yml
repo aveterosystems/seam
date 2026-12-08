@@ -61,6 +61,17 @@ jobs:
       options: --privileged
     steps:
       - uses: actions/checkout@v5
+      # The image's runtimes sit in a lower overlayfs layer, where flatpak's update can't rename them
+      # ("Invalid cross-device link"). Copied up into the container's own layer, they update in place
+      - name: Let flatpak update the image's runtimes
+        run: |
+          set -eu
+          for d in /var/lib/flatpak "$HOME/.local/share/flatpak"; do
+            [ -d "$d" ] || continue
+            cp -a "$d" "$d.up"
+            rm -rf "$d"
+            mv "$d.up" "$d"
+          done
       - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
         with:
           bundle: seam.flatpak
