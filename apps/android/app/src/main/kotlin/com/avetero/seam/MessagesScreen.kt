@@ -38,7 +38,7 @@ internal fun messagesLine(
     allowed: Boolean = true, pause: String? = null, textsInBuild: Boolean = true,
 ): String = when {
     // The computer asked and nothing goes until you allow it here (the one-time ask's notification offers the same)
-    waiting -> "Off · your computer is asking"
+    waiting -> "Off · computer is asking"
     !allowed -> "Off"
     !asked -> "Open Messages on your computer"
     // On, but nothing can come yet: the line says what it waits for, never "Off" beside an on switch

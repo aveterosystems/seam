@@ -188,7 +188,7 @@ fun NotificationsScreen(feature: NotificationsFeature, messages: MessagesSummary
         if (!access) item("access") { Box(apart) { Section(null) { NotificationAccessItem(access, why = "Lets banners from your apps show on your computer") } } }
         item("master") {
             Box(apart.graphicsLayer { alpha = picking }) {
-                MasterCard(on, if (access) notificationsLine(prefs, macPaused) else "Off", access && !selecting, { locked }, feature::setEnabled,
+                MasterCard(on, if (access) notificationsLine(prefs, macPaused) else "Allow Notifications and chats above first", access && !selecting, { locked }, feature::setEnabled,
                     // Light, picking: the card eases to the surface so only the toolbar stays mint; dark's dim already does it
                     quiet = selecting && MaterialTheme.colorScheme.surface.luminance() > 0.5f, paused = macPaused)
             }
