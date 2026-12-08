@@ -18,7 +18,7 @@ The Mac app is a menu bar app (`LSUIElement`), so it has no Dock icon. The main 
 
 **Keyboard:** typing searches; ↑ ↓ move the selection; Return opens it (or, searching, the first match; with no match, New Message); Tab opens the selected row's reply; ⌘K goes back to the search; ⌘Z undoes the last Clear; Escape closes the reply, then clears the search and selection, then closes the popover.
 
-**The menu bar icon:** the mark, with the count of rows in the list beside it; the paused blue while paused; faded while the phone is away. It pops once when something arrives (catalogue 5) and VoiceOver says what. Right-click: Open Seam ⌘0, Settings ⌘, and Quit Seam ⌘Q. The main window's shortcut is ⌘0.
+**The menu bar icon** (`SeamMark` in SeamSession, with tests): one 22 × 18 pt template glyph built from SF Symbols, so it has the system's shapes and weight, macOS tints it like its own for light, dark, a tinted or an inactive menu bar, and the item never changes width. Connected, it's `laptopcomputer.and.iphone`; away, the same dimmed, as Wi‑Fi is while it can't reach a network; not paired, the laptop alone, dimmed; paused, slashed through with a knockout, as `bell.slash` is while notifications are silenced. Anything in the list (or an update) lights the phone's screen (filled): the menu bar never shows a number. The count is in the list and in what VoiceOver reads ("Seam, connected, 3 new"). It pops once when something arrives (catalogue 5) and VoiceOver says what. Right-click: Open Seam ⌘0, Settings ⌘, and Quit Seam ⌘Q. The main window's shortcut is ⌘0.
 
 **Banners:** clicking a phone notification's banner opens where it belongs: a chat's conversation in Messages, anything else the notifications history.
 
