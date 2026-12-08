@@ -87,8 +87,15 @@ internal class Consent(
         /** How long after the last ask the computer's next `ask_again` may show it, when it has raised [reasks] already. */
         fun reaskGap(reasks: Int): Long = if (reasks == 0) 0 else minOf(REASK_MS shl minOf(reasks - 1, 10), REASK_MAX_MS)
 
-        /** A held ask for everything gets the answer that it waits for Allow; paused, it gets nothing. */
-        fun saysWaiting(p: Payload, allowed: Boolean, paused: Boolean): Boolean = !allowed && asksForAll(p) && !paused
+        /**
+         * A held ask for everything gets the answer that it waits for Allow, from a computer that
+         * understands it ([ALLOW_CAPABILITY]); an older one hears nothing, as before. Paused, nothing.
+         */
+        fun saysWaiting(p: Payload, allowed: Boolean, paused: Boolean, macUnderstands: Boolean): Boolean =
+            !allowed && asksForAll(p) && !paused && macUnderstands
+
+        /** The computer's Hello lists it when it understands `MessageSource.allow_pending` (core: `messages::ALLOW_CAPABILITY`). */
+        const val ALLOW_CAPABILITY = "messages.allow.v1"
 
         /** The computer's ask for everything: the one held until Allow. */
         fun asksForAll(p: Payload): Boolean = p.hasMessageRequest() && p.messageRequest.threadId.isEmpty()

@@ -15,6 +15,11 @@ mod tests;
 /// What both sides say in their Hello when they speak Messages.
 pub const CAPABILITY: &str = "messages.v1";
 
+/// What a computer says in its Hello when it understands `MessageSource.allow_pending`: only to
+/// such a computer does the phone say it holds the ask until Allow (an older one hears nothing,
+/// as before, and keeps asking).
+pub const ALLOW_CAPABILITY: &str = "messages.allow.v1";
+
 /// The longest text sent from the computer: a long SMS splits into many parts, and anything
 /// longer is a document, not a text.
 pub const MAX_TEXT: usize = 2_000;

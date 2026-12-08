@@ -352,7 +352,8 @@ impl Messages {
             }
             Command::AskAgain => {
                 let pending = self.source.is_some_and(|s| s.allow_pending);
-                if pending && host.reach() != Reach::Off {
+                // Only to a phone that's here now: away, it would wait, and the phone show nothing
+                if pending && host.reach() == Reach::Connected {
                     host.send(body(Body::MessageRequest(MessageRequest {
                         ask_again: true,
                         ..Default::default()
@@ -708,9 +709,11 @@ impl Messages {
         } else if sync.source.is_some() {
             self.source = sync.source;
         }
-        // Held for the phone's Allow: nothing more is coming until then
+        // Held for the phone's Allow (again, if it was taken back): nothing more is coming until
+        // then, and nothing from before stays here
         if sync.source.is_some_and(|s| s.allow_pending) {
             self.syncing = false;
+            self.threads.clear();
         }
         for t in &sync.threads {
             // An id too long is left out, not cut: two cut ids could become one

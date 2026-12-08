@@ -184,6 +184,7 @@ impl Core {
             paused_until_ms: 0, // a computer never pauses: only the phone does
             capabilities: catalogue::CAPABILITIES
                 .iter()
+                .chain([&seam_core::features::messages::ALLOW_CAPABILITY])
                 .map(|c| c.to_string())
                 .filter(|c| !self.withheld.contains(c))
                 .collect(),

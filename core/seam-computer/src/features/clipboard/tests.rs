@@ -290,6 +290,13 @@ async fn send_clipboard_never_sends_a_password_or_a_file() {
         true,
     );
     assert_eq!(send_now(&mut c, &mut host).await, ClipSent::Nothing);
+    // A diagnostics export stays on this computer, and so does text too long to be a copy
+    let export = format!("{}\nwhat Seam did lately", seam_diagnostics::FIRST_LINE);
+    let mut c = holding(&["public.utf8-plain-text"], &export, true);
+    assert_eq!(send_now(&mut c, &mut host).await, ClipSent::Nothing);
+    let long = "x".repeat(seam_core::features::clipboard::MAX_BYTES + 1);
+    let mut c = holding(&["public.utf8-plain-text"], &long, true);
+    assert_eq!(send_now(&mut c, &mut host).await, ClipSent::Nothing);
     assert!(host.sent.is_empty());
 }
 

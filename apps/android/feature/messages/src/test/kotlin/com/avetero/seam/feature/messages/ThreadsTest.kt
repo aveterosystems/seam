@@ -13,10 +13,10 @@ import org.junit.Test
 
 class ThreadsTest {
     @Test fun anAskHeldForAllowSaysOnlyThat() {
-        val s = MessageSource.newBuilder().setSms(true).setSmsAvailable(true).build()
-        val sync = Threads.allowPending(s)
+        val sync = Threads.allowPending(smsAvailable = true)
         assertTrue(sync.source.allowPending)
         assertTrue(sync.source.smsAvailable)
+        assertFalse("no permission the user granted, before Allow", sync.source.sms || sync.source.canSendSms)
         assertEquals("nothing of the phone's conversations", 0, sync.threadsCount)
         assertFalse("never replaces what the computer has", sync.full)
         assertFalse(sync.hasAnswers())

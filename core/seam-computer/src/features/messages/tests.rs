@@ -105,6 +105,30 @@ fn the_first_connection_asks_for_everything_and_later_ones_dont() {
     assert_eq!(requests(&host).len(), 1, "it has them this run");
 }
 
+/// Allow taken back on the phone: what it shared before goes from here too.
+#[test]
+fn a_held_ask_after_allow_was_taken_back_clears_what_was_shared() {
+    let mut m = Messages::new();
+    let mut host = FakeHost::default();
+    m.connected(&mut host);
+    m.receive(
+        &full(vec![thread("a", 1, vec![msg("1", 10, false)])]),
+        &mut host,
+    );
+    assert_eq!(m.view().threads.len(), 1);
+    m.receive(
+        &Body::MessageSync(MessageSync {
+            source: Some(MessageSource {
+                allow_pending: true,
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
+        &mut host,
+    );
+    assert!(m.view().threads.is_empty());
+}
+
 /// The phone holds our ask until Messages is allowed there, and says so: it's asked for again on
 /// each connection, and Ask again shows its Allow once more, only while it's pending.
 #[test]
@@ -145,6 +169,9 @@ fn an_ask_held_for_the_phones_allow_is_asked_again_and_can_be_raised() {
     host.reach = Reach::Off;
     m.command(Command::AskAgain, &mut host);
     assert_eq!(requests(&host).len(), asked, "paused: nothing goes");
+    host.reach = Reach::Away;
+    m.command(Command::AskAgain, &mut host);
+    assert_eq!(requests(&host).len(), asked, "away: it would only wait");
     host.reach = FakeHost::default().reach;
     m.receive(
         &full(vec![thread("a", 1, vec![msg("1", 10, false)])]),

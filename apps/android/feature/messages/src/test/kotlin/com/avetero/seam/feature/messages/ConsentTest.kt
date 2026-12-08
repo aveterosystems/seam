@@ -111,10 +111,11 @@ class ConsentTest {
     }
 
     @Test fun onlyAHeldAskHearsThatItWaitsAndNothingWhilePaused() {
-        assertTrue(Consent.saysWaiting(askAll, allowed = false, paused = false))
-        assertFalse("paused: the phone sends nothing", Consent.saysWaiting(askAll, allowed = false, paused = true))
-        assertFalse("allowed: it gets everything instead", Consent.saysWaiting(askAll, allowed = true, paused = false))
-        assertFalse(Consent.saysWaiting(everything[1], allowed = false, paused = false))
+        assertTrue(Consent.saysWaiting(askAll, allowed = false, paused = false, macUnderstands = true))
+        assertFalse("paused: the phone sends nothing", Consent.saysWaiting(askAll, allowed = false, paused = true, macUnderstands = true))
+        assertFalse("allowed: it gets everything instead", Consent.saysWaiting(askAll, allowed = true, paused = false, macUnderstands = true))
+        assertFalse(Consent.saysWaiting(everything[1], allowed = false, paused = false, macUnderstands = true))
+        assertFalse("an older computer hears nothing, as before", Consent.saysWaiting(askAll, allowed = false, paused = false, macUnderstands = false))
     }
 
     @Test fun onlyTheAskForEverythingIsHeld() {
