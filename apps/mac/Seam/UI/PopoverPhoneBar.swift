@@ -29,7 +29,7 @@ struct PhoneBar: View {
                             Button(choice.label) { controller.pausePhone(choice) }
                         }
                     } label: {
-                        QuietGlyph(symbol: "pause.circle", hovering: pauseHover)
+                        QuietGlyph(symbol: "pause", hovering: pauseHover)
                     }
                     .menuStyle(.button)
                     .buttonStyle(PressableStyle(scale: 0.92))
@@ -41,7 +41,7 @@ struct PhoneBar: View {
                     .accessibilityLabel("Pause Seam on \(controller.phoneName)")
                     .transition(.opacity)
                 }
-                if controller.clipboardSync || controller.connected {
+                if (controller.clipboardSync || controller.connected) && !controller.paused {
                     QuietButton(symbol: "doc.on.clipboard", label: controller.connected ? "Send clipboard to \(controller.phoneName)"
                                 : "Send clipboard to \(controller.phoneName) · sends when it's back") { controller.sendClipboard() }
                         .disabled(controller.paused)

@@ -31,7 +31,7 @@ struct PopoverView: View {
                 if controller.paused {
                     StateLine(symbol: "pause.circle.fill", tint: SeamStyle.paused, ink: SeamStyle.pausedText,
                               words: controller.pausedUntil.map { $0.isEmpty ? "Paused" : "Paused \($0)" } ?? "Paused",
-                              more: "Nothing is read or sent. Resume on \(phone.name.isEmpty ? "your phone" : phone.name).").transition(.unfold(reduce))
+                              more: "Resume on \(phone.name.isEmpty ? "your phone" : phone.name)").transition(.unfold(reduce))
                 } else if !controller.connected {
                     StateLine(symbol: "clock", tint: SeamStyle.Pop.fg2, ink: SeamStyle.Pop.fg, words: "\(phone.name.isEmpty ? "Your phone" : phone.name) is out of reach",
                               more: "Replies wait until it's back").transition(.unfold(reduce))

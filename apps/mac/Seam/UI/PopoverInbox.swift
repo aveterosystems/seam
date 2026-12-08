@@ -208,7 +208,7 @@ private struct InboxRow: View {
 
     /// Where the reply goes, in the field's own words: away, it waits for the phone.
     private var prompt: String {
-        controller.connected ? "Reply to \(item.title)" : "Reply to \(item.title) · sends when \(phone) is back"
+        "Reply to \(item.title)" // away, the line above and "Waiting · sends when…" say it waits
     }
 
     private var doneWords: String {
@@ -291,8 +291,8 @@ private struct AllowBlock: View {
             } label: {
                 // Every label lays out, so the button keeps the widest one's size
                 ZStack {
-                    Text("Ask").opacity(!asked ? 1 : 0)
-                    Text("✓ Asked").foregroundStyle(SeamStyle.ok).opacity(asked && confirming ? 1 : 0)
+                    Text("Ask on \(phone)").opacity(!asked ? 1 : 0)
+                    Text("\(Text("✓").foregroundStyle(SeamStyle.ok)) Asked").opacity(asked && confirming ? 1 : 0)
                     Text("Ask again").opacity(asked && !confirming ? 1 : 0)
                 }
             }
@@ -300,7 +300,7 @@ private struct AllowBlock: View {
             .controlSize(.small)
             // Away, an ask would only wait: nothing would show on the phone
             .disabled(!controller.connected || controller.paused || confirming)
-            .help("Shows the Allow on \(phone) again")
+            .help(controller.connected ? "Shows the Allow on \(phone)" : "Ask when \(phone) is back")
             .accessibilityLabel(asked ? "Ask again" : "Ask on \(phone)")
             .task(id: confirming) {
                 // Catalogue 8: the button itself confirms, then offers to ask again
