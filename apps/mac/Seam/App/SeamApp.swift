@@ -89,7 +89,7 @@ private struct OpenMainCommand: View {
     }
 }
 
-/// The menu bar icon: the mark, with the count of what's new beside it. It's always on screen, so
+/// The menu bar icon (`SeamMark`), with what's new in its VoiceOver label. It's always on screen, so
 /// it also opens the main window for what isn't a view (a banner clicked, the right-click menu).
 private struct MenuBarLabel: View {
     let controller: SeamController
@@ -98,9 +98,11 @@ private struct MenuBarLabel: View {
 
     var body: some View {
         let paired = controller.phone != nil
-        Image(nsImage: SeamMark.image(connected: controller.connected && paired, paused: controller.paused && paired,
-                                      update: Updates.shared.found != nil, away: paired && !controller.connected,
-                                      unread: paired ? controller.inboxItems.count : 0))
+        let mark = SeamMark.image(connected: controller.connected && paired, paused: controller.paused && paired,
+                                  update: Updates.shared.found != nil, away: paired && !controller.connected,
+                                  unread: paired ? controller.inboxItems.count : 0)
+        Image(nsImage: mark)
+            .accessibilityLabel(mark.accessibilityDescription ?? "Seam")
             .onChange(of: controller.inbox.openMain) {
                 NSApp.activate()
                 openWindow(id: "main")
