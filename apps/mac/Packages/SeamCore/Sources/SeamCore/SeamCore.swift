@@ -8219,6 +8219,93 @@ public func FfiConverterTypeThreadSummary_lower(_ value: ThreadSummary) -> RustB
 }
 
 
+
+public enum ClipSent: Equatable, Hashable {
+    
+    case sent
+    case waiting
+    case `private`
+    case nothing
+    case off
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension ClipSent: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeClipSent: FfiConverterRustBuffer {
+    typealias SwiftType = ClipSent
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ClipSent {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .sent
+        
+        case 2: return .waiting
+        
+        case 3: return .`private`
+        
+        case 4: return .nothing
+        
+        case 5: return .off
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: ClipSent, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .sent:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .waiting:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .`private`:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .nothing:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .off:
+            writeInt(&buf, Int32(5))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeClipSent_lift(_ buf: RustBuffer) throws -> ClipSent {
+    return try FfiConverterTypeClipSent.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeClipSent_lower(_ value: ClipSent) -> RustBuffer {
+    return FfiConverterTypeClipSent.lower(value)
+}
+
+
+
 /**
  * For the app's log (codes only, never contents) or to announce.
  */
@@ -8229,6 +8316,8 @@ public enum Event: Equatable, Hashable {
     )
     case clipFromPhone
     case notificationFromPhone(appName: String
+    )
+    case clipSent(ClipSent
     )
 
 
@@ -8259,6 +8348,9 @@ public struct FfiConverterTypeEvent: FfiConverterRustBuffer {
         case 3: return .notificationFromPhone(appName: try FfiConverterString.read(from: &buf)
         )
         
+        case 4: return .clipSent(try FfiConverterTypeClipSent.read(from: &buf)
+        )
+        
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
@@ -8279,6 +8371,11 @@ public struct FfiConverterTypeEvent: FfiConverterRustBuffer {
         case let .notificationFromPhone(appName):
             writeInt(&buf, Int32(3))
             FfiConverterString.write(appName, into: &buf)
+            
+        
+        case let .clipSent(v1):
+            writeInt(&buf, Int32(4))
+            FfiConverterTypeClipSent.write(v1, into: &buf)
             
         }
     }
@@ -8313,6 +8410,11 @@ public enum FeatureCommand: Equatable, Hashable {
     case copyAgain(text: String
     )
     case clearClips
+    /**
+     * "Send clipboard": what's on the clipboard now, once, even with sync off. Answered by
+     * `Event::ClipSent`.
+     */
+    case sendClipboard
     /**
      * A seam.v1.NotificationSettingsChange.
      */
@@ -8366,6 +8468,11 @@ public enum FeatureCommand: Equatable, Hashable {
      * Every conversation again, from the phone.
      */
     case refreshMessages
+    /**
+     * The phone waits for Messages to be allowed there (`MessageSource.allow_pending`): show
+     * its Allow again.
+     */
+    case askToAllowMessages
 
 
 
@@ -8395,40 +8502,44 @@ public struct FfiConverterTypeFeatureCommand: FfiConverterRustBuffer {
         
         case 3: return .clearClips
         
-        case 4: return .changeNotificationSettings(change: try FfiConverterData.read(from: &buf)
+        case 4: return .sendClipboard
+        
+        case 5: return .changeNotificationSettings(change: try FfiConverterData.read(from: &buf)
         )
         
-        case 5: return .actOnNotification(action: try FfiConverterData.read(from: &buf)
+        case 6: return .actOnNotification(action: try FfiConverterData.read(from: &buf)
         )
         
-        case 6: return .dismissNotification(key: try FfiConverterString.read(from: &buf)
+        case 7: return .dismissNotification(key: try FfiConverterString.read(from: &buf)
         )
         
-        case 7: return .batteryChanged
+        case 8: return .batteryChanged
         
-        case 8: return .askPhoneStatus
+        case 9: return .askPhoneStatus
         
-        case 9: return .openThread(threadId: try FfiConverterOptionString.read(from: &buf)
+        case 10: return .openThread(threadId: try FfiConverterOptionString.read(from: &buf)
         )
         
-        case 10: return .sendText(threadId: try FfiConverterOptionString.read(from: &buf), addresses: try FfiConverterSequenceString.read(from: &buf), text: try FfiConverterString.read(from: &buf)
+        case 11: return .sendText(threadId: try FfiConverterOptionString.read(from: &buf), addresses: try FfiConverterSequenceString.read(from: &buf), text: try FfiConverterString.read(from: &buf)
         )
         
-        case 11: return .retryText(clientId: try FfiConverterString.read(from: &buf)
+        case 12: return .retryText(clientId: try FfiConverterString.read(from: &buf)
         )
         
-        case 12: return .discardText(clientId: try FfiConverterString.read(from: &buf)
+        case 13: return .discardText(clientId: try FfiConverterString.read(from: &buf)
         )
         
-        case 13: return .sendPicture(threadId: try FfiConverterOptionString.read(from: &buf), addresses: try FfiConverterSequenceString.read(from: &buf), text: try FfiConverterString.read(from: &buf), picture: try FfiConverterData.read(from: &buf), mime: try FfiConverterString.read(from: &buf), width: try FfiConverterUInt32.read(from: &buf), height: try FfiConverterUInt32.read(from: &buf)
+        case 14: return .sendPicture(threadId: try FfiConverterOptionString.read(from: &buf), addresses: try FfiConverterSequenceString.read(from: &buf), text: try FfiConverterString.read(from: &buf), picture: try FfiConverterData.read(from: &buf), mime: try FfiConverterString.read(from: &buf), width: try FfiConverterUInt32.read(from: &buf), height: try FfiConverterUInt32.read(from: &buf)
         )
         
-        case 14: return .openPicture(threadId: try FfiConverterString.read(from: &buf), messageId: try FfiConverterString.read(from: &buf), pictureId: try FfiConverterString.read(from: &buf)
+        case 15: return .openPicture(threadId: try FfiConverterString.read(from: &buf), messageId: try FfiConverterString.read(from: &buf), pictureId: try FfiConverterString.read(from: &buf)
         )
         
-        case 15: return .loadOlderMessages
+        case 16: return .loadOlderMessages
         
-        case 16: return .refreshMessages
+        case 17: return .refreshMessages
+        
+        case 18: return .askToAllowMessages
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -8452,53 +8563,57 @@ public struct FfiConverterTypeFeatureCommand: FfiConverterRustBuffer {
             writeInt(&buf, Int32(3))
         
         
-        case let .changeNotificationSettings(change):
+        case .sendClipboard:
             writeInt(&buf, Int32(4))
+        
+        
+        case let .changeNotificationSettings(change):
+            writeInt(&buf, Int32(5))
             FfiConverterData.write(change, into: &buf)
             
         
         case let .actOnNotification(action):
-            writeInt(&buf, Int32(5))
+            writeInt(&buf, Int32(6))
             FfiConverterData.write(action, into: &buf)
             
         
         case let .dismissNotification(key):
-            writeInt(&buf, Int32(6))
+            writeInt(&buf, Int32(7))
             FfiConverterString.write(key, into: &buf)
             
         
         case .batteryChanged:
-            writeInt(&buf, Int32(7))
-        
-        
-        case .askPhoneStatus:
             writeInt(&buf, Int32(8))
         
         
-        case let .openThread(threadId):
+        case .askPhoneStatus:
             writeInt(&buf, Int32(9))
+        
+        
+        case let .openThread(threadId):
+            writeInt(&buf, Int32(10))
             FfiConverterOptionString.write(threadId, into: &buf)
             
         
         case let .sendText(threadId,addresses,text):
-            writeInt(&buf, Int32(10))
+            writeInt(&buf, Int32(11))
             FfiConverterOptionString.write(threadId, into: &buf)
             FfiConverterSequenceString.write(addresses, into: &buf)
             FfiConverterString.write(text, into: &buf)
             
         
         case let .retryText(clientId):
-            writeInt(&buf, Int32(11))
-            FfiConverterString.write(clientId, into: &buf)
-            
-        
-        case let .discardText(clientId):
             writeInt(&buf, Int32(12))
             FfiConverterString.write(clientId, into: &buf)
             
         
-        case let .sendPicture(threadId,addresses,text,picture,mime,width,height):
+        case let .discardText(clientId):
             writeInt(&buf, Int32(13))
+            FfiConverterString.write(clientId, into: &buf)
+            
+        
+        case let .sendPicture(threadId,addresses,text,picture,mime,width,height):
+            writeInt(&buf, Int32(14))
             FfiConverterOptionString.write(threadId, into: &buf)
             FfiConverterSequenceString.write(addresses, into: &buf)
             FfiConverterString.write(text, into: &buf)
@@ -8509,18 +8624,22 @@ public struct FfiConverterTypeFeatureCommand: FfiConverterRustBuffer {
             
         
         case let .openPicture(threadId,messageId,pictureId):
-            writeInt(&buf, Int32(14))
+            writeInt(&buf, Int32(15))
             FfiConverterString.write(threadId, into: &buf)
             FfiConverterString.write(messageId, into: &buf)
             FfiConverterString.write(pictureId, into: &buf)
             
         
         case .loadOlderMessages:
-            writeInt(&buf, Int32(15))
+            writeInt(&buf, Int32(16))
         
         
         case .refreshMessages:
-            writeInt(&buf, Int32(16))
+            writeInt(&buf, Int32(17))
+        
+        
+        case .askToAllowMessages:
+            writeInt(&buf, Int32(18))
         
         }
     }

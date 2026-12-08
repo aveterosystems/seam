@@ -10,14 +10,16 @@ struct ReplyField: View {
     let close: () -> Void
     /// "✓ Sent" has shown for its 1.1 s.
     var sent: () -> Void = {}
+    /// What shows once it's handed over.
+    var done: String = "✓ Sent to your phone"
     @State private var text = ""
-    @State private var done = false
+    @State private var isDone = false
     @FocusState private var focused: Bool
 
     var body: some View {
         HStack(spacing: 6) {
-            if done {
-                Text("✓ Sent to your phone").font(.system(size: 11, weight: .semibold)).foregroundStyle(SeamStyle.live)
+            if isDone {
+                Text(done).font(.system(size: 11, weight: .semibold)).foregroundStyle(done.hasPrefix("✓") ? SeamStyle.live : SeamStyle.Pop.fg2)
                     .transition(.opacity)
                 Spacer(minLength: 0)
             } else {
@@ -40,9 +42,9 @@ struct ReplyField: View {
             try? await Task.sleep(for: .seconds(0.25))
             focused = true
         }
-        .task(id: done) {
+        .task(id: isDone) {
             // Tied to this field: closed sooner, it's cancelled and never touches a later one
-            guard done else { return }
+            guard isDone else { return }
             try? await Task.sleep(for: .seconds(1.1))
             if !Task.isCancelled { sent() }
         }
@@ -54,6 +56,6 @@ struct ReplyField: View {
         guard !trimmed.isEmpty else { return }
         send(trimmed)
         text = ""
-        withAnimation(Motion.fade) { done = true }
+        withAnimation(Motion.fade) { isDone = true }
     }
 }

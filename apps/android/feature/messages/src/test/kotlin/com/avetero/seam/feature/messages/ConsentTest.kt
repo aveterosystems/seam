@@ -14,7 +14,8 @@ import org.junit.Test
 class ConsentTest {
     private val saved = ArrayList<Pair<Boolean, String>>()
     private var asks = 0
-    private val consent = Consent(allowed = false, ask = "", save = { a, w -> saved += a to w }, newAsk = { "ask-${asks + 1}" })
+    private var clock = 1_000_000L
+    private val consent = Consent(allowed = false, ask = "", save = { a, w -> saved += a to w }, newAsk = { "ask-${asks + 1}" }, now = { clock })
 
     private val askAll = Payload.newBuilder().setMessageRequest(MessageRequest.getDefaultInstance()).build()
     private val everything = listOf(
@@ -74,6 +75,28 @@ class ConsentTest {
         assertTrue(consent.waiting.value)
         assertTrue("the new ask's own Allow does", consent.allow(posted.last()))
         assertTrue(consent.allowed.value)
+    }
+
+    @Test fun theComputerCanRaiseTheSameAskAgainButNotOnAndOn() {
+        val again = Payload.newBuilder().setMessageRequest(MessageRequest.newBuilder().setAskAgain(true)).build()
+        lets(askAll)
+        clock += Consent.REASK_MS - 1
+        assertFalse(lets(again))
+        assertEquals("not again so soon", 1, asks)
+        clock += 1
+        assertFalse("still held: asking again allows nothing", lets(again))
+        assertEquals(listOf("ask-1", "ask-1"), posted)
+        assertEquals("the same ask, not a new one", listOf(false to "ask-1"), saved)
+        consent.allow("ask-1")
+        clock += Consent.REASK_MS
+        assertTrue(lets(again))
+        assertEquals("allowed: nothing to ask", 2, asks)
+    }
+
+    @Test fun onlyTheAskForEverythingIsHeld() {
+        assertTrue(Consent.asksForAll(askAll))
+        assertFalse(Consent.asksForAll(everything[1]))
+        assertFalse(Consent.asksForAll(everything[2]))
     }
 
     @Test fun aWaitingAskOutlivesARestart() {

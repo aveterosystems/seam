@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import AppKit
+import SeamCore
+import SeamSession
+import SwiftUI
+
+/// The popover's last line, as a connected device sits in the Bluetooth menu: the status dot, the
+/// phone's name, its state in words, the path's glyph and its battery. One line, no details panel.
+/// Hover names the path, a click opens the phone's settings, VoiceOver reads it whole. On the right,
+/// quiet buttons for what's done to the phone from here.
+struct PhoneBar: View {
+    let controller: SeamController
+    let openSettings: (SettingsView.Pane?) -> Void
+    @State private var hovering = false
+    @State private var toast: String?
+    @Environment(\.accessibilityReduceMotion) private var reduce
+
+    var body: some View {
+        HStack(spacing: 2) {
+            if let phone = controller.phone {
+                phoneLine(phone.name.isEmpty ? "Your phone" : phone.name)
+                Spacer(minLength: 4)
+                if controller.clipboardSync || controller.connected {
+                    QuietButton(symbol: "doc.on.clipboard", label: "Send clipboard to \(controller.phoneName)") { controller.sendClipboard() }
+                        .disabled(controller.paused)
+                }
+            } else {
+                Spacer()
+            }
+            QuietButton(symbol: "gearshape", label: "Settings") { openSettings(nil) }
+        }
+        .padding(EdgeInsets(top: 4, leading: 6, bottom: 6, trailing: 8))
+        // "Send clipboard" answers above the bar for a moment (catalogue 8)
+        .overlay(alignment: .top) {
+            if let toast {
+                ToastPill(text: toast).offset(y: -34)
+                    .transition(reduce ? .opacity : .offset(y: 10).combined(with: .opacity))
+            }
+        }
+        .animation(Motion.css(0.35), value: toast)
+        .onChange(of: controller.inbox.clipSent?.1) {
+            guard let (sent, _) = controller.inbox.clipSent else { return }
+            let words = sent.words(controller.phoneName)
+            toast = words
+            Task {
+                try? await Task.sleep(for: .seconds(1.4))
+                if toast == words { toast = nil }
+            }
+        }
+    }
+
+    private func phoneLine(_ name: String) -> some View {
+        TimelineView(.periodic(from: .now, by: 30)) { tl in
+            let look = controller.link(at: tl.date)
+            let battery = controller.status.status.flatMap { Looks.phone($0, link: look, at: controller.status.statusAt) }
+            Button { openSettings(.phone) } label: {
+                HStack(spacing: 7) {
+                    StatusDot(on: look.connected, tint: controller.paused ? SeamStyle.paused : nil)
+                    Text(name).font(.system(size: 13, weight: .semibold)).lineLimit(1).layoutPriority(1)
+                    SwapText(look.statusLine)
+                        .font(.system(size: 12))
+                        .foregroundStyle(controller.paused ? SeamStyle.paused : SeamStyle.Pop.fg2)
+                    if look.connected, let symbol = look.icon?.symbol {
+                        Image(systemName: symbol).font(.system(size: 11, weight: .medium)).foregroundStyle(SeamStyle.Pop.fg2)
+                            .contentTransition(.symbolEffect(.replace))
+                    }
+                    if let battery, !battery.stale {
+                        Text("\(battery.percent)%").font(.system(size: 12)).monospacedDigit()
+                            .foregroundStyle(battery.low ? SeamStyle.warn : SeamStyle.Pop.fg2)
+                            .contentTransition(.numericText(value: Double(battery.percent)))
+                            .animation(Motion.count, value: battery.percent)
+                    }
+                }
+                .padding(.horizontal, 8)
+                .frame(height: 30)
+                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(hovering ? SeamStyle.Pop.fill2 : .clear))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .onHover { h in withAnimation(Motion.ease(0.15)) { hovering = h } }
+            .help(path(look))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel([name, look.sentence.replacingOccurrences(of: " · ", with: ", "), battery.map { "battery \($0.percent) percent" }]
+                .compactMap { $0 }.joined(separator: ", "))
+            .accessibilityHint("Opens \(name)'s settings")
+            .accessibilityAddTraits(.isButton)
+        }
+    }
+
+    /// The tooltip: the path in words, and that it's encrypted.
+    private func path(_ look: LinkLook) -> String {
+        look.connected ? "\(look.label) · end-to-end encrypted" : (look.detail ?? look.sentence)
+    }
+}
+
+/// A 30 pt icon button, as the Wi‑Fi menu's: just the glyph until hovered.
+private struct QuietButton: View {
+    let symbol: String
+    let label: String
+    let action: () -> Void
+    @State private var hovering = false
+    @Environment(\.isEnabled) private var enabled
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 13))
+                .frame(width: 30, height: 30)
+                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(hovering && enabled ? SeamStyle.Pop.fill : .clear))
+                .foregroundStyle(enabled ? SeamStyle.Pop.fg2 : SeamStyle.Pop.fg3)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressableStyle(scale: 0.92))
+        .onHover { h in withAnimation(Motion.ease(0.15)) { hovering = h } }
+        .help(label)
+        .accessibilityLabel(label)
+    }
+}

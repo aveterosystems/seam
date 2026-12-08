@@ -29,6 +29,13 @@ struct MessagesPane: View {
             } else if messages.source == nil, !controller.connected {
                 EmptyPane(symbol: "message", title: "Waiting for \(phoneName)",
                           detail: "Your conversations show here once it connects. Turn on its screen to connect now.")
+            } else if messages.allowPending {
+                EmptyPane(symbol: "message", title: "Allow Messages on \(phoneName)",
+                          detail: "Texts and chats from every app on \(phoneName) show here once you allow it on the phone.",
+                          action: controller.inbox.askedToAllow ? nil : ("Ask on \(phoneName)", {
+                              messages.askToAllow()
+                              controller.inbox.askedToAllow = true
+                          }))
             } else if messages.source == nil {
                 // The empty pages' frame and title, a spinner where their symbol goes
                 ContentUnavailableView {

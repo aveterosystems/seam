@@ -41,6 +41,8 @@ pub enum Screen {
     Unsupported,
     /// Before the phone's first sync this run.
     Getting,
+    /// The phone holds the ask until Messages is allowed on it.
+    Allow,
     /// Synced, and nothing to show.
     Empty,
     List,
@@ -191,6 +193,8 @@ impl Model {
             Screen::Unsupported
         } else if self.messages.source.is_none() {
             Screen::Getting
+        } else if self.messages.source.is_some_and(|s| s.allow_pending) {
+            Screen::Allow
         } else if self.messages.threads.is_empty() {
             Screen::Empty
         } else {
@@ -227,6 +231,12 @@ impl Model {
                 icon: "chat-message-new-symbolic",
                 title: "Getting Your Conversations".into(),
                 detail: format!("From {}. Nothing is saved on this computer.", self.phone_name(false)),
+                action: None,
+            },
+            Screen::Allow => Empty {
+                icon: "chat-message-new-symbolic",
+                title: "Allow Messages on Your Phone".into(),
+                detail: format!("Texts and chats from every app on {name} show here once you allow it on the phone."),
                 action: None,
             },
             Screen::Empty => Empty {

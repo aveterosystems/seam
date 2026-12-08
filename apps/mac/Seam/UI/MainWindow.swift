@@ -7,7 +7,7 @@ import SwiftUI
 
 /// The main window (boards M04, M05 and M06, with what's built): the phone's conversations (when
 /// the phone speaks Messages), its notifications and the clipboard history, in a standard sidebar
-/// window. Files joins the sidebar when it exists. Opens from the popover or with ⌘O; Seam shows in the Dock only while it's open.
+/// window. Files joins the sidebar when it exists. Opens from the popover or with ⌘0; Seam shows in the Dock only while it's open.
 struct MainWindow: View {
     let controller: SeamController
     @Environment(\.openWindow) private var openWindow
@@ -118,6 +118,8 @@ struct MainWindow: View {
         guard let p = controller.requestedMainPane else { return }
         chosen = p
         controller.requestedMainPane = nil
+        // From the popover's search: New Message, its To: filled in (NewMessageView takes it)
+        if p == .messages, controller.inbox.newMessageTo != nil { composing = true }
     }
 
     private func openSettings(_ p: SettingsView.Pane) {

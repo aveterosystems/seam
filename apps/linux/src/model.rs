@@ -487,7 +487,7 @@ pub fn announcement(e: &Event) -> Option<String> {
     match e {
         Event::ClipFromPhone => Some("Copied from your phone".into()),
         Event::NotificationFromPhone { app_name } => Some(format!("Notification from {app_name}")),
-        Event::Problem(_) => None,
+        Event::Problem(_) | Event::ClipSent(_) => None,
     }
 }
 

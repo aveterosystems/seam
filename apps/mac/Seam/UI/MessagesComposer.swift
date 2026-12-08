@@ -313,6 +313,11 @@ struct NewMessageView: View {
             if let new, new != old { AccessibilityNotification.Announcement(new).post() }
         }
         .onAppear {
+            // Typed in the popover's search: it starts here, to pick a number or contact
+            if let typed = controller.inbox.newMessageTo {
+                to = typed
+                controller.inbox.newMessageTo = nil
+            }
             #if DEBUG
             if let s = ProcessInfo.processInfo.environment["SEAM_DEMO_TO"] {
                 to = s

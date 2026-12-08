@@ -28,6 +28,8 @@ final class SeamController {
     let notifications = NotificationsFeature()
     let status = StatusFeature()
     let messages = MessagesFeature()
+    /// The popover's list and what it asks of the windows.
+    let inbox = InboxState()
     /// Clipboard both ways (menu toggle, on by default).
     private(set) var clipboardSync = true
     /// Set to open Settings at a pane (the popover's "Notification settings"); Settings clears it.
@@ -90,7 +92,8 @@ final class SeamController {
         clipboard.computer = computer
         notifications.computer = computer
         messages.computer = computer
-        banners.start { [weak self] action in self?.notifications.act(action) }
+        banners.start(onAction: { [weak self] action in self?.notifications.act(action) },
+                      onOpen: { [weak self] key in self?.openFromBanner(key) })
         watchSystem()
     }
 
@@ -148,6 +151,7 @@ final class SeamController {
         notifications.show(s.features?.notifications)
         status.show(s.features?.status)
         messages.show(s.features?.messages, capabilities: session?.phoneCapabilities ?? [], phone: session?.phone?.id)
+        if !messages.allowPending, inbox.askedToAllow { inbox.askedToAllow = false } // answered, or another phone
         refreshLink()
         if let whenOpen, s.opens >= waitingFor.opens {
             self.whenOpen = nil
@@ -164,6 +168,10 @@ final class SeamController {
         case .problem(let problem): log.error("\(String(describing: problem), privacy: .public)") // a code, never contents
         case .clipFromPhone: announce("Copied from your phone")
         case .notificationFromPhone(let app): announce("Notification from \(app)")
+        case .clipSent(let sent):
+            inbox.heard(sent)
+            NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
+                                 userInfo: [.announcement: sent.words(phoneName), .priority: NSAccessibilityPriorityLevel.high.rawValue])
         }
     }
 
@@ -298,6 +306,14 @@ final class SeamController {
         computer?.feature(command: .setClipboardSync(on: on))
     }
 
+    /// "Send clipboard": what's on the clipboard now goes once; the core answers with `.clipSent`.
+    func sendClipboard() {
+        #if DEBUG
+        if computer == nil, phone != nil { return heard(.clipSent(connected ? .sent : .waiting)) } // a demo
+        #endif
+        computer?.feature(command: .sendClipboard)
+    }
+
     // MARK: Connection
 
     /// The core keeps one switch on: turning off the last one comes back on in the next snapshot.
@@ -337,11 +353,11 @@ final class SeamController {
         self.phone = phone
         self.status.showDemo(status, at: Date().addingTimeInterval(-12 * 60))
         let look = Looks.link(input)
-        if link.connected, !look.connected { lastSeen = Date() }
+        if link.connected, !look.connected { lastSeen = Date().addingTimeInterval(-12 * 60) }
         linkInput = input
         link = Looks.link(input, lastSeen: lastSeen)
         self.waiting = waiting
-        self.notifications.showDemo(settings: settings, shown: notifications, images: DemoMessages.icons)
+        self.notifications.showDemo(settings: settings, shown: notifications, images: DemoMessages.icons.merging(DemoPopover.icons) { a, _ in a })
         clipboard.showDemo(clips: clips)
         demoCode = "482 913"
         paused = input.pausedUntilMs != nil

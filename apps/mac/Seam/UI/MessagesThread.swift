@@ -313,6 +313,8 @@ struct Avatar: View {
     let title: String
     var app: AppBadge?
     var size: CGFloat = 36
+    /// Around the badge, to part it from the avatar: the window's background; nil on glass.
+    var ring: Color? = SeamStyle.Win.background
 
     private static let colours: [UInt32] = [0x4F5BD5, 0xC2410C, 0x15803D, 0x7C3AED, 0xBE185D, 0x0E7490, 0x4D7C0F, 0xA16207]
 
@@ -328,7 +330,8 @@ struct Avatar: View {
                 if let app {
                     AppIcon(image: app.image, size: size * 0.4, name: app.name)
                         .clipShape(RoundedRectangle(cornerRadius: size * 0.1, style: .continuous))
-                        .background(RoundedRectangle(cornerRadius: size * 0.12, style: .continuous).fill(SeamStyle.Win.background).padding(-1.5))
+                        .background(RoundedRectangle(cornerRadius: size * 0.12, style: .continuous).fill(ring ?? .clear).padding(-1.5))
+                        .shadow(color: .black.opacity(ring == nil ? 0.25 : 0), radius: 1, y: 0.5)
                         .offset(x: 5, y: 5)
                 }
             }

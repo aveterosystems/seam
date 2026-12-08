@@ -44,6 +44,7 @@ fn full(threads: Vec<MessageThread>) -> Body {
             sms: true,
             sms_available: true,
             can_send_sms: true,
+            ..Default::default()
         }),
         answers: Some(MessageRequest::default()),
         ..Default::default()
@@ -102,6 +103,53 @@ fn the_first_connection_asks_for_everything_and_later_ones_dont() {
     assert!(!m.view().syncing);
     m.connected(&mut host);
     assert_eq!(requests(&host).len(), 1, "it has them this run");
+}
+
+/// The phone holds our ask until Messages is allowed there, and says so: it's asked for again on
+/// each connection, and Ask again shows its Allow once more, only while it's pending.
+#[test]
+fn an_ask_held_for_the_phones_allow_is_asked_again_and_can_be_raised() {
+    let mut m = Messages::new();
+    let mut host = FakeHost::default();
+    m.connected(&mut host);
+    m.command(Command::AskAgain, &mut host);
+    assert_eq!(requests(&host).len(), 1, "nothing is pending yet");
+    let pending = Body::MessageSync(MessageSync {
+        source: Some(MessageSource {
+            sms_available: true,
+            allow_pending: true,
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    m.receive(&pending, &mut host);
+    assert!(m.view().source.is_some_and(|s| s.allow_pending));
+    assert!(m.view().threads.is_empty());
+    m.command(Command::AskAgain, &mut host);
+    assert_eq!(
+        requests(&host).last(),
+        Some(&MessageRequest {
+            ask_again: true,
+            ..Default::default()
+        })
+    );
+    m.connected(&mut host);
+    assert_eq!(
+        requests(&host).last(),
+        Some(&MessageRequest::default()),
+        "still to come: asked for on the next connection"
+    );
+    let asked = requests(&host).len();
+    host.reach = Reach::Off;
+    m.command(Command::AskAgain, &mut host);
+    assert_eq!(requests(&host).len(), asked, "paused: nothing goes");
+    host.reach = FakeHost::default().reach;
+    m.receive(
+        &full(vec![thread("a", 1, vec![msg("1", 10, false)])]),
+        &mut host,
+    );
+    m.command(Command::AskAgain, &mut host);
+    assert_eq!(requests(&host).len(), asked, "allowed: nothing to ask");
 }
 
 #[test]
@@ -387,7 +435,8 @@ fn older_messages_are_asked_for_once_and_merged_in_front() {
         asked,
         [MessageRequest {
             thread_id: "a".into(),
-            before: 51
+            before: 51,
+            ..Default::default()
         }]
     );
     assert!(m.view().loading_older);

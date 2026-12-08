@@ -3,7 +3,7 @@ import AppKit
 import SeamSession
 import SwiftUI
 
-/// A menu bar app (no Dock icon): the popover (board M01), the main window (⌘O) and Settings
+/// A menu bar app (no Dock icon): the popover (board M01), the main window (⌘0) and Settings
 /// (board M03, ⌘,).
 @main
 struct SeamApp: App {
@@ -13,7 +13,7 @@ struct SeamApp: App {
         MenuBarExtra {
             PopoverView(controller: appDelegate.controller)
         } label: {
-            Image(nsImage: SeamMark.image(connected: appDelegate.controller.connected && appDelegate.controller.phone != nil, paused: appDelegate.controller.paused, update: Updates.shared.found != nil))
+            MenuBarLabel(controller: appDelegate.controller)
         }
         .menuBarExtraStyle(.window)
 
@@ -42,6 +42,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         AppearanceFade.start()
+        StatusMenu.start(controller)
         #if DEBUG
         if let demo = ProcessInfo.processInfo.environment["SEAM_DEMO"] { return Demo.run(demo, controller) }
         #endif
@@ -75,7 +76,7 @@ enum ResetPrompt {
     }
 }
 
-/// ⌘O opens the main window.
+/// ⌘0 opens the main window, as Window › Main Window does in Apple's own apps.
 private struct OpenMainCommand: View {
     @Environment(\.openWindow) private var openWindow
 
@@ -84,7 +85,67 @@ private struct OpenMainCommand: View {
             NSApp.activate()
             openWindow(id: "main")
         }
-        .keyboardShortcut("o")
+        .keyboardShortcut("0")
+    }
+}
+
+/// The menu bar icon: the mark, with the count of what's new beside it. It's always on screen, so
+/// it also opens the main window for what isn't a view (a banner clicked, the right-click menu).
+private struct MenuBarLabel: View {
+    let controller: SeamController
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        let paired = controller.phone != nil
+        Image(nsImage: SeamMark.image(connected: controller.connected && paired, paused: controller.paused && paired,
+                                      update: Updates.shared.found != nil, away: paired && !controller.connected,
+                                      unread: paired ? controller.inboxItems.count : 0))
+            .onChange(of: controller.inbox.openMain) {
+                NSApp.activate()
+                openWindow(id: "main")
+            }
+    }
+}
+
+/// Right-clicking the menu bar icon: the few things the popover no longer lists.
+@MainActor
+enum StatusMenu {
+    private static var monitor: Any?
+    private static var menu: NSMenu?
+
+    static func start(_ controller: SeamController) {
+        guard monitor == nil else { return }
+        let menu = NSMenu()
+        menu.addItem(Item("Open Seam", "0") { controller.showMain(nil) })
+        menu.addItem(Item("Settings", ",") {
+            NSApp.activate()
+            NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+        })
+        menu.addItem(.separator())
+        menu.addItem(Item("Quit Seam", "q") { NSApp.terminate(nil) })
+        self.menu = menu
+        // shortcut: MenuBarExtra gives no handle on its status item, so the right-click is caught by
+        // its window's class name; if a macOS release renames it, right-click opens the popover instead
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.rightMouseDown]) { event in
+            guard let window = event.window, window.className.contains("StatusBarWindow"), let view = window.contentView,
+                  let menu = StatusMenu.menu else { return event }
+            menu.popUp(positioning: nil, at: NSPoint(x: 0, y: view.bounds.minY - 4), in: view)
+            return nil
+        }
+    }
+
+    private final class Item: NSMenuItem {
+        private let run: () -> Void
+
+        init(_ title: String, _ key: String, run: @escaping () -> Void) {
+            self.run = run
+            super.init(title: title, action: #selector(fire), keyEquivalent: key)
+            target = self
+        }
+
+        @available(*, unavailable) required init(coder: NSCoder) { fatalError() }
+
+        @objc private func fire() { run() }
     }
 }
 

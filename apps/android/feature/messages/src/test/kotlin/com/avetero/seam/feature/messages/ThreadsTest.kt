@@ -12,6 +12,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ThreadsTest {
+    @Test fun anAskHeldForAllowSaysOnlyThat() {
+        val s = MessageSource.newBuilder().setSms(true).setSmsAvailable(true).build()
+        val sync = Threads.allowPending(s)
+        assertTrue(sync.source.allowPending)
+        assertTrue(sync.source.smsAvailable)
+        assertEquals("nothing of the phone's conversations", 0, sync.threadsCount)
+        assertFalse("never replaces what the computer has", sync.full)
+        assertFalse(sync.hasAnswers())
+    }
+
     private val sam = "07700 900123"
     private val uk: (String) -> String? = { n -> n.filter(Char::isDigit).let { d -> if (n.trim().startsWith("0") && !d.startsWith("00")) "+44" + d.drop(1) else null } }
     private fun incoming(id: String, at: Long, read: Boolean = true) = StoredText(id, sam, "hi $id", at, outgoing = false, read = read)

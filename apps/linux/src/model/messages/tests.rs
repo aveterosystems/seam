@@ -123,6 +123,22 @@ fn before_the_first_sync_it_says_its_getting_them() {
 }
 
 #[test]
+fn an_ask_held_for_the_phones_allow_says_to_allow_it_there() {
+    let m = model(View {
+        source: Some(MessageSource {
+            allow_pending: true,
+            ..source(false, true)
+        }),
+        ..Default::default()
+    });
+    assert_eq!(m.messages_screen(), Screen::Allow);
+    assert_eq!(
+        m.messages_empty(NOW).unwrap().title,
+        "Allow Messages on Your Phone"
+    );
+}
+
+#[test]
 fn getting_while_the_phone_is_away_says_its_waiting_for_it() {
     let mut s = session();
     s.phone_capabilities = vec![CAPABILITY.into()];

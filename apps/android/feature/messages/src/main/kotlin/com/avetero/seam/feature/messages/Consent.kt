@@ -20,7 +20,10 @@ internal class Consent(
     ask: String,
     private val save: (allowed: Boolean, ask: String) -> Unit,
     private val newAsk: () -> String = { UUID.randomUUID().toString() },
+    private val now: () -> Long = System::currentTimeMillis,
 ) {
+    /** When the user was last asked, so a computer asking again can't make the phone ring on and on. */
+    private var askedAt = Long.MIN_VALUE / 2
     private var ask = if (allowed) "" else ask
     private val _allowed = MutableStateFlow(allowed)
     private val _waiting = MutableStateFlow(this.ask.isNotEmpty())
@@ -28,15 +31,22 @@ internal class Consent(
     /** The computer asked for conversations and the user hasn't allowed it yet. */
     val waiting: StateFlow<Boolean> = _waiting
 
-    /** Messages may act on [payload] now. Before Allow nothing may; the first ask for everything is held and [ask]s the user. */
+    /**
+     * Messages may act on [payload] now. Before Allow nothing may; the first ask for everything is held and [ask]s the user.
+     * The user, on the computer, can ask to be asked again (`ask_again`): the same ask shows again, at most once a [REASK_MS].
+     */
     fun lets(payload: Payload, ask: (id: String) -> Unit): Boolean {
         if (_allowed.value) return true
-        if (payload.hasMessageRequest() && payload.messageRequest.threadId.isEmpty()) {
+        if (asksForAll(payload)) {
             // Asked once: after Not now, Messages' settings keep the Allow, and a reconnect doesn't ask again
             if (this.ask.isEmpty()) {
                 this.ask = newAsk()
                 _waiting.value = true
                 save(false, this.ask)
+                askedAt = now()
+                ask(this.ask)
+            } else if (payload.messageRequest.askAgain && now() - askedAt >= REASK_MS) {
+                askedAt = now()
                 ask(this.ask)
             }
         }
@@ -66,6 +76,12 @@ internal class Consent(
     }
 
     companion object {
+        /** The least time between two asks the computer raises again. */
+        const val REASK_MS = 30_000L
+
+        /** The computer's ask for everything: the one held until Allow. */
+        fun asksForAll(p: Payload): Boolean = p.hasMessageRequest() && p.messageRequest.threadId.isEmpty()
+
         /** Saved, or for a phone that already had Messages set up before the consent existed: allowed, so the update doesn't interrupt it. */
         fun initial(saved: Boolean?, setUpBefore: Boolean): Boolean = saved ?: setUpBefore
     }

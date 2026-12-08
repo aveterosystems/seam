@@ -35,6 +35,22 @@ pub enum Event {
     NotificationFromPhone {
         app_name: String,
     },
+    /// What "Send clipboard" did with what's on this computer's clipboard.
+    ClipSent(ClipSent),
+}
+
+/// The answer to "Send clipboard", in the order the app says it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClipSent {
+    Sent,
+    /// The phone is away: it goes when it's back (sync on only).
+    Waiting,
+    /// A password manager's item: it stays on this computer.
+    Private,
+    /// Nothing that can go as text (empty, a file, a picture, too long, a diagnostics export).
+    Nothing,
+    /// No phone, Seam is paused on it, or it's away with sync off: nothing went, nor will.
+    Off,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

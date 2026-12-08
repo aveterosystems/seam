@@ -25,6 +25,9 @@ message MessageSource {
   bool sms = 1; // texts from the SMS store: the full flavour with SMS access allowed
   bool sms_available = 2; // this build could read texts if allowed (false in the play flavour)
   bool can_send_sms = 3; // the full flavour with send access allowed
+  // The computer asked for conversations and the phone holds the ask until the user allows
+  // Messages there: nothing else comes until then. Sent alone (no threads) to each held ask.
+  bool allow_pending = 4;
 }
 
 message MessageThread {
@@ -119,6 +122,9 @@ message PicturePiece {
 message MessageRequest {
   string thread_id = 1;
   int64 before = 2; // unix ms: messages older than this; 0: the latest page
+  // With no thread_id, while the phone holds an ask (MessageSource.allow_pending): the user, on
+  // the computer, wants to be asked on the phone again, so its Allow notification shows again.
+  bool ask_again = 3;
 }
 
 // Computer → phone: a thread was read on the computer, so the phone's count can follow.

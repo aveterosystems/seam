@@ -118,6 +118,10 @@ public final class MessagesFeature {
     public func discard(_ clientID: String) { computer?.feature(command: .discardText(clientId: clientID)) }
     public func loadOlder() { computer?.feature(command: .loadOlderMessages) }
     public func refresh() { computer?.feature(command: .refreshMessages) }
+    /// The phone holds our ask until Messages is allowed there (`source.allowPending`): show its Allow again.
+    public func askToAllow() { computer?.feature(command: .askToAllowMessages) }
+    /// Waiting for the user to allow Messages on the phone.
+    public var allowPending: Bool { source?.allowPending == true }
 
     public func show(_ view: MessagesView?, capabilities: [String], phone: String?) {
         if phone != self.phone {
