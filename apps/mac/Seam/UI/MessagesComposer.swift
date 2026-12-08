@@ -194,8 +194,10 @@ struct Composer: View {
         attach(data)
     }
 
-    private func attach(_ data: Data) {
-        let turn = slot.preparing()
+    /// `turn`: taken when a drop arrived, so a picture still loading from it is only taken if
+    /// nothing changed since (New Message for someone else empties the slot and ends the turn).
+    private func attach(_ data: Data, turn: Int? = nil) {
+        let turn = turn ?? slot.preparing()
         Task {
             let made = await PictureImages.prepare(data)
             // Removed or replaced while it was being made: that one stays gone
@@ -203,19 +205,26 @@ struct Composer: View {
         }
     }
 
+    /// A drop: its turn starts now, before the file loads, so a reset while it loads (a new
+    /// recipient) leaves it nowhere to land: never in someone else's message.
     private func take(_ provider: NSItemProvider) {
+        let turn = slot.preparing()
         if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
             _ = provider.loadObject(ofClass: URL.self) { url, _ in
-                guard let url, UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true,
-                      let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return }
-                Task { @MainActor in attach(data) }
+                let data = url.flatMap { url in
+                    UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true ? try? Data(contentsOf: url, options: .mappedIfSafe) : nil
+                }
+                Task { @MainActor in loaded(data, turn: turn) }
             }
         } else {
             provider.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { data, _ in
-                guard let data else { return }
-                Task { @MainActor in attach(data) }
+                Task { @MainActor in loaded(data, turn: turn) }
             }
         }
+    }
+
+    private func loaded(_ data: Data?, turn: Int) {
+        if let data { attach(data, turn: turn) } else { slot.made(.unusable, turn: turn) }
     }
 
     /// ⌘V with a picture on the pasteboard (and no words) attaches it, while this field is focused.

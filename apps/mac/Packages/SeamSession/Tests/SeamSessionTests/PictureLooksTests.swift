@@ -90,6 +90,20 @@ import UniformTypeIdentifiers
         #expect(slot.attachment == nil)
     }
 
+    @Test func aDroppedPictureStillLoadingWhenTheRecipientChangesNeverLandsInTheNewMessage() {
+        let photo = PreparedPicture(data: Data([1]), mime: "image/jpeg", width: 1, height: 1)
+        var slot = AttachmentSlot()
+        let drop = slot.preparing() // dropped for Sam: its turn starts before the file loads
+        slot.set(nil) // New Message for Jo: the composer empties
+        slot.made(.ready(photo), turn: drop) // the file finishes loading afterwards
+        #expect(slot.attachment == nil, "Sam's picture never goes to Jo")
+        slot.made(.unusable, turn: drop) // nor does a late failure show in Jo's message
+        #expect(slot.attachment == nil)
+        let mine = slot.preparing() // a picture dropped for Jo still works
+        slot.made(.ready(photo), turn: mine)
+        #expect(slot.attachment == .ready(photo))
+    }
+
     @Test func whatIsntAPictureOrCantFitIsRefused() {
         #expect(PicturePrep.prepare(Data("not a picture".utf8)) == nil)
         #expect(PicturePrep.prepare(Data()) == nil)
