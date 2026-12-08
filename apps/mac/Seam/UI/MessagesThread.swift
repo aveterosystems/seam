@@ -49,7 +49,8 @@ struct ThreadView: View {
                         }
                         let items = MessageLooks.items(messages.bubbles, group: t.group)
                         ForEach(items) { item in
-                            ItemView(item: item, thread: t, messages: messages, phoneName: phoneName, open: open).id(item.id)
+                            ItemView(item: item, thread: t, messages: messages, phoneName: phoneName, open: open,
+                                     reply: { controller.main.replyAsked += 1 }).id(item.id)
                                 .transition(.asymmetric(insertion: reduce ? .opacity : .move(edge: .bottom).combined(with: .opacity), removal: .leave))
                         }
                     }
@@ -130,6 +131,8 @@ private struct ItemView: View {
     let messages: MessagesFeature
     let phoneName: String
     let open: (String) -> Void
+    /// The right-click's Reply: the composer takes the keyboard.
+    let reply: () -> Void
 
     var body: some View {
         switch item {
@@ -144,7 +147,7 @@ private struct ItemView: View {
                 }
                 HStack(alignment: .center, spacing: 6) {
                     if m.outgoing { Spacer(minLength: 60) }
-                    BubbleShape(message: m, pending: b.local != nil, tail: tail, thread: thread, messages: messages, phone: phoneName, open: open)
+                    BubbleShape(message: m, pending: b.local != nil, tail: tail, thread: thread, messages: messages, phone: phoneName, open: open, reply: reply)
                     if !m.outgoing { Spacer(minLength: 60) }
                 }
                 if let status {
@@ -172,6 +175,7 @@ private struct BubbleShape: View {
     /// The phone's own name, for where a picture is.
     let phone: String
     let open: (String) -> Void
+    let reply: () -> Void
 
     var body: some View {
         // A caption sits as close to its picture as the next message does to it
@@ -225,6 +229,7 @@ private struct BubbleShape: View {
         .contextMenu {
             Button("Copy") { copyText(message.text) }
             .disabled(message.text.isEmpty)
+            if !message.outgoing { Button("Reply", action: reply) }
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibility)

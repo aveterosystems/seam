@@ -164,6 +164,7 @@ struct Composer: View {
             if NSApp.keyWindow?.firstResponder is NSTableView { return }
             await focusAtEnd()
         }
+        .onChange(of: controller.main.replyAsked) { if reason == nil { Task { await focusAtEnd() } } }
         // Letters typed while the list has the keyboard: they start the reply
         .onChange(of: controller.main.typed) { _, typed in
             guard !typed.isEmpty, reason == nil else { return }

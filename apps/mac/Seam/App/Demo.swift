@@ -95,6 +95,8 @@ enum Demo {
             if env["SEAM_DEMO_BANNER"] != nil, let chat = notifications.first(where: { !$0.conversationID.isEmpty }) {
                 controller.demoBanner(chat)
             }
+            // =window: the main window alone (WindowUITests), opened as the popover opens it
+            if env["SEAM_DEMO_UITEST"] == "window" { controller.showMain(controller.requestedMainPane ?? .messages) }
             return
         }
         // The popover in a plain window, and from it the real Settings window (its scene, its toolbar)

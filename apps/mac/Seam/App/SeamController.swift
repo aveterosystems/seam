@@ -94,6 +94,8 @@ final class SeamController {
         clipboard.computer = computer
         notifications.computer = computer
         messages.computer = computer
+        banners.conversation = { [weak self] n in self?.conversation(for: n) }
+        banners.onMarkRead = { [weak self] key in self?.markReadFromBanner(key) }
         banners.start(onAction: { [weak self] action in self?.notifications.act(action) },
                       onOpen: { [weak self] key in self?.openFromBanner(key) })
         watchSystem()

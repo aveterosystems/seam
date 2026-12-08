@@ -12,6 +12,9 @@ final class PhoneNotifications: NSObject, UNUserNotificationCenterDelegate {
     private var asked = false
     private var onAction: (Seam_V1_NotificationAction) -> Void = { _ in }
     private var onOpen: (String) -> Void = { _ in }
+    /// A chat's banner gets Mark as Read when its conversation is in Messages; the key goes here.
+    var conversation: (Seam_V1_Notification) -> String? = { _ in nil }
+    var onMarkRead: (String) -> Void = { _ in }
 
     /// `onAction` gets what the user did to a banner, to send to the phone; `onOpen` the key of a
     /// banner clicked, to show where it belongs.
@@ -63,8 +66,10 @@ final class PhoneNotifications: NSObject, UNUserNotificationCenterDelegate {
         if n.canReply {
             actions.append(UNTextInputNotificationAction(identifier: Self.reply, title: "Reply", options: [], textInputButtonTitle: "Send", textInputPlaceholder: "Message"))
         }
+        let markable = conversation(n) != nil
+        if markable { actions.append(UNNotificationAction(identifier: Self.markRead, title: "Mark as Read", options: [])) }
         actions += n.buttons.map { UNNotificationAction(identifier: Self.button + $0.id, title: $0.title, options: []) }
-        let id = "phone" + (n.canReply ? ".r" : "") + n.buttons.map { ".\($0.id)=\($0.title)" }.joined()
+        let id = "phone" + (n.canReply ? ".r" : "") + (markable ? ".m" : "") + n.buttons.map { ".\($0.id)=\($0.title)" }.joined()
         if !categories.contains(where: { $0.identifier == id }) {
             // Titles that change every time ("Copy 482913") would add one each: start over past the cap (SR-19-04)
             if categories.count >= Self.maxCategories { categories.removeAll() }
@@ -90,6 +95,8 @@ final class PhoneNotifications: NSObject, UNUserNotificationCenterDelegate {
             a.buttonID = String(action.dropFirst(Self.button.count))
         case UNNotificationDefaultActionIdentifier:
             return await open(a.key) // the banner itself: where it belongs, on this Mac
+        case Self.markRead:
+            return await markRead(a.key)
         default:
             return
         }
@@ -108,8 +115,14 @@ final class PhoneNotifications: NSObject, UNUserNotificationCenterDelegate {
         onOpen(key)
     }
 
+    private func markRead(_ key: String) {
+        dismiss(key: key)
+        onMarkRead(key)
+    }
+
     private static let maxCategories = 64
     private nonisolated static let prefix = "phone:"
     private nonisolated static let reply = "reply"
+    private nonisolated static let markRead = "markRead"
     private nonisolated static let button = "button:"
 }

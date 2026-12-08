@@ -15,6 +15,8 @@ final class MainWindowModel {
     var composing = false
     /// Letters typed while the conversation list has the keyboard, for the composer to take.
     var typed = ""
+    /// Bumped by a bubble's Reply: the composer takes the keyboard.
+    var replyAsked = 0
     /// Bumped by ⌘F: the conversation search takes the keyboard.
     var findAsked = 0
     /// Each conversation's unsent words, by thread id ("" for New Message): kept while Seam runs.

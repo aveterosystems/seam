@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import AppKit
+import XCTest
+
+/// The main window with real keys and clicks, in the debug build's demo (every name is invented;
+/// nothing touches a phone or the installed Seam). They take over the keyboard and mouse, so they
+/// run only when asked: `scripts/mac-ui-test.sh`.
+final class WindowUITests: XCTestCase {
+    private var app: XCUIApplication!
+
+    override func setUp() {
+        continueAfterFailure = false
+        app = XCUIApplication()
+        app.launchEnvironment = ["SEAM_DEMO": "online", "SEAM_DEMO_MESSAGES": "normal", "SEAM_DEMO_UITEST": "window"]
+    }
+
+    override func tearDown() {
+        app.terminate()
+    }
+
+    /// The main window, frontmost with the keyboard: keys must never reach another app.
+    private func openWindow() -> XCUIElement {
+        app.launch()
+        let window = app.windows.matching(NSPredicate(format: "title IN {'Messages', 'Notifications', 'Clipboard'}")).firstMatch
+        XCTAssertTrue(window.waitForExistence(timeout: 10), "the main window opened")
+        window.click()
+        XCTAssertTrue(app.state == .runningForeground, "Seam Debug is frontmost")
+        return window
+    }
+
+    private func snap(_ step: String) {
+        let window = app.windows.firstMatch
+        if window.exists {
+            let shot = XCTAttachment(screenshot: window.screenshot())
+            shot.name = step
+            shot.lifetime = .keepAlways
+            add(shot)
+        }
+        print("SEAM_UI_STEP \(name) \(step) at \(Int(Date().timeIntervalSince1970 * 1000))")
+    }
+
+    private func titled(_ title: String) -> XCUIElement {
+        app.windows.matching(NSPredicate(format: "title == %@", title)).firstMatch
+    }
+
+    private func text(_ words: String) -> XCUIElement {
+        app.staticTexts.matching(NSPredicate(format: "value BEGINSWITH %@ OR label BEGINSWITH %@", words, words)).firstMatch
+    }
+
+    private func row(_ title: String) -> XCUIElement {
+        app.cells.containing(.staticText, identifier: title).firstMatch
+    }
+
+    func testCommandDigitsSwitchTabs() {
+        _ = openWindow()
+        app.typeKey("2", modifierFlags: .command)
+        XCTAssertTrue(titled("Notifications").waitForExistence(timeout: 2), "⌘2")
+        app.typeKey("3", modifierFlags: .command)
+        XCTAssertTrue(titled("Clipboard").waitForExistence(timeout: 2), "⌘3")
+        app.typeKey("1", modifierFlags: .command)
+        XCTAssertTrue(titled("Messages").waitForExistence(timeout: 2), "⌘1")
+        snap("back on Messages")
+    }
+
+    func testFindThenEscapeClears() {
+        _ = openWindow()
+        app.typeKey("f", modifierFlags: .command)
+        app.typeText("jo")
+        let search = app.textFields["Search conversations"]
+        XCTAssertEqual(search.value as? String, "jo", "⌘F gave the search the keyboard")
+        XCTAssertFalse(row("Sam Carter").exists, "filtered out")
+        snap("searched")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertEqual(search.value as? String ?? "", "", "Escape clears it")
+        XCTAssertTrue(row("Sam Carter").waitForExistence(timeout: 2))
+    }
+
+    func testArrowKeysMoveThroughTheConversations() {
+        _ = openWindow()
+        row("Sam Carter").click()
+        app.typeKey(.downArrow, modifierFlags: [])
+        XCTAssertTrue(row("Jo Lee").isSelected, "↓ selects the next conversation")
+        XCTAssertTrue(text("WhatsApp · replies are text only").waitForExistence(timeout: 2), "and opens it")
+        app.typeKey(.upArrow, modifierFlags: [])
+        XCTAssertTrue(row("Sam Carter").isSelected, "↑ goes back")
+        snap("arrowed")
+    }
+
+    func testTypingInTheListStartsAReply() {
+        _ = openWindow()
+        row("Mum").click()
+        app.typeText("On my way")
+        let field = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == 'Text message'")).firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 2))
+        XCTAssertEqual(field.value as? String, "On my way", "the words went into the reply")
+        snap("typed a reply")
+    }
+
+    func testCommandNStartsANewMessage() {
+        _ = openWindow()
+        app.typeKey("n", modifierFlags: .command)
+        XCTAssertTrue(text("To:").waitForExistence(timeout: 2), "New Message opened")
+        snap("new message")
+    }
+
+    func testDeleteDismissesANotification() {
+        _ = openWindow()
+        app.typeKey("2", modifierFlags: .command)
+        let review = row("Design review")
+        XCTAssertTrue(review.waitForExistence(timeout: 2))
+        review.click()
+        app.typeKey(.delete, modifierFlags: [])
+        XCTAssertTrue(review.waitForNonExistence(timeout: 3), "Delete dismissed it")
+        snap("dismissed")
+    }
+
+    func testCommandCCopiesAClipboardRow() {
+        _ = openWindow()
+        // The test borrows the clipboard, then puts back what was on it
+        let saved = NSPasteboard.general.string(forType: .string)
+        defer {
+            NSPasteboard.general.clearContents()
+            if let saved { NSPasteboard.general.setString(saved, forType: .string) }
+        }
+        app.typeKey("3", modifierFlags: .command)
+        let meeting = row("Meeting moved to 3pm, room 4B")
+        XCTAssertTrue(meeting.waitForExistence(timeout: 2))
+        meeting.click()
+        app.typeKey("c", modifierFlags: .command)
+        XCTAssertEqual(NSPasteboard.general.string(forType: .string), "Meeting moved to 3pm, room 4B", "⌘C copied the row")
+        snap("copied")
+    }
+}

@@ -54,6 +54,17 @@ extension SeamController {
 
     private func openConversation(_ id: String) { openMessages(thread: id) }
 
+    /// The conversation in Messages a notification belongs to, if Messages has it.
+    func conversation(for n: Seam_V1_Notification) -> String? {
+        InboxLooks.conversation(for: n, in: messages.supported && !messages.allowPending ? messages.threads : [])
+    }
+
+    /// A banner's Mark as Read: its conversation, read here and on the phone, without showing it.
+    func markReadFromBanner(_ key: String) {
+        guard let n = notifications.shown.first(where: { $0.key == key }), let id = conversation(for: n) else { return }
+        messages.markRead(id)
+    }
+
     /// A banner was clicked: a text opens its conversation, anything else the notifications history.
     func openFromBanner(_ key: String) {
         guard let n = notifications.shown.first(where: { $0.key == key }) else { return showMain(.notifications) }
