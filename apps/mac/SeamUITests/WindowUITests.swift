@@ -103,6 +103,28 @@ final class WindowUITests: XCTestCase {
         snap("new message")
     }
 
+    /// Words written to one number never come back in a New Message to another (CodeRabbit, #120).
+    func testCancelledNewMessageBodyNeverReachesTheNextRecipient() {
+        _ = openWindow()
+        app.typeKey("n", modifierFlags: .command)
+        let to = app.textFields["To"]
+        XCTAssertTrue(to.waitForExistence(timeout: 2), "New Message opened with To: ready")
+        app.typeText("07700 900111")
+        let body = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == 'Text message'")).firstMatch
+        XCTAssertTrue(body.waitForExistence(timeout: 2))
+        body.click()
+        app.typeText("the surprise is at 8")
+        snap("written for the first number")
+        app.buttons["Cancel"].click()
+        app.typeKey("n", modifierFlags: .command)
+        XCTAssertTrue(to.waitForExistence(timeout: 2))
+        XCTAssertEqual(to.value as? String ?? "", "", "To: starts empty")
+        app.typeText("07700 900222")
+        XCTAssertTrue(body.waitForExistence(timeout: 2))
+        XCTAssertEqual(body.value as? String ?? "", "", "the earlier words aren't there for the new number")
+        snap("new recipient, empty body")
+    }
+
     func testDeleteDismissesANotification() {
         _ = openWindow()
         app.typeKey("2", modifierFlags: .command)
