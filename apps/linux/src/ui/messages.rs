@@ -319,7 +319,10 @@ impl Page {
         let weak = Rc::downgrade(self);
         self.status_button.connect_clicked(move |_| {
             let Some(p) = weak.upgrade() else { return };
-            let allow = p.controller.upgrade().filter(|c| c.model().messages_screen() == Screen::Allow);
+            let allow = p
+                .controller
+                .upgrade()
+                .filter(|c| c.model().messages_screen() == Screen::Allow);
             match allow {
                 Some(c) => {
                     c.messages(Command::AskAgain);
@@ -686,8 +689,13 @@ impl Page {
                 if screen == Screen::Allow {
                     // Pressed, it says what to do on the phone until the phone answers
                     let asked = self.asked_allow.get();
-                    self.status_button.set_label(if asked { "Check Your Phone and Tap Allow" } else { "Ask on Phone" });
-                    self.status_button.set_sensitive(!asked && m.link(now).connected);
+                    self.status_button.set_label(if asked {
+                        "Check Your Phone and Tap Allow"
+                    } else {
+                        "Ask on Phone"
+                    });
+                    self.status_button
+                        .set_sensitive(!asked && m.link(now).connected);
                     self.status_button.set_visible(true);
                 } else {
                     self.asked_allow.set(false);
