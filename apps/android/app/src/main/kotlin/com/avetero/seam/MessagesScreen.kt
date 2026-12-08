@@ -197,8 +197,9 @@ fun MessagesScreen(
             above = when {
                 live -> null
                 waiting -> ({ Footnote("Tap Allow above to change these") })
-                !asked -> ({ Footnote("Open Messages on your computer to change these") })
+                // Turned off here: the switch above, not the computer, is the way back
                 !allowed -> ({ Footnote("Turn on Show on your computer to change these") })
+                !asked -> ({ Footnote("Open Messages on your computer to change these") })
                 else -> ({ Footnote("Allow Notifications and chats above to change these") })
             },
             footnote = if (list.isEmpty()) null else "RCS messages you send from this phone don't show on your computer.\nTouch and hold an app to remove it.",
@@ -297,7 +298,10 @@ internal fun rememberMessages(feature: MessagesFeature, pause: String? = null): 
     val on = apps.listed(rememberDefaultSms(feature), rememberFoundChatApps()).filter { apps.on(it.id) }
     val access = rememberNotificationAccess()
     val line = messagesLine(asked, access, textsInThisBuild && rememberTextsAllowed(), on.size, waiting, allowed, pause, textsInThisBuild)
-    // Chats go only as the page's list is live: allowed, asked for, and with access
     val sending = allowed && asked
-    return MessagesSummary(line, waiting, if (sending && access) on.mapTo(HashSet()) { it.id } else emptySet(), sending)
+    return MessagesSummary(line, waiting, carriedApps(on.map { it.id }, sending, access, pause != null), sending)
 }
+
+/** The apps whose chats Messages takes now: only while it's [sending], with access, and not paused (a paused phone hands Messages nothing). */
+internal fun carriedApps(on: List<String>, sending: Boolean, access: Boolean, paused: Boolean): Set<String> =
+    if (sending && access && !paused) on.toSet() else emptySet()

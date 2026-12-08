@@ -134,10 +134,15 @@ internal class ChatAppsStore(context: Context, old: () -> NotificationPrefs) {
     val state: StateFlow<ChatApps> = _state
 
     @Synchronized
-    fun update(f: (ChatApps) -> ChatApps) {
+    fun update(f: (ChatApps) -> ChatApps) = update(durable = false, f)
+
+    /** [durable]: written to disk before this returns, for a wipe that must hold even if Seam stops right after. */
+    @Synchronized
+    fun update(durable: Boolean, f: (ChatApps) -> ChatApps) {
         val new = f(_state.value)
         if (new == _state.value) return
-        prefs.edit().putString(KEY, new.toJson()).apply()
+        val edit = prefs.edit().putString(KEY, new.toJson())
+        if (durable) edit.commit() else edit.apply()
         _state.value = new
     }
 

@@ -211,8 +211,9 @@ class MessagesFeature(
         reads.clear()
         names.clear()
         signatures = emptyMap()
+        // When chats came is the user's activity too: wiped on disk first, so a stop part-way never leaves it behind Messages' own wipe
+        appSwitches.update(durable = true) { it.copy(last = emptyMap()) }
         prefs.edit().clear().apply { if (dropOwed) putBoolean(DROP_OWED, true) }.commit()
-        appSwitches.update { it.copy(last = emptyMap()) } // when chats came is the user's activity too
         consent.reset()
         askedState.value = false
     }

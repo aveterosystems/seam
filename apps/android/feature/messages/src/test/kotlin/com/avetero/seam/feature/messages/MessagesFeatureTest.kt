@@ -53,18 +53,23 @@ class MessagesFeatureTest {
     /** Messages' prefs as they'd be on disk after each write: where Seam could stop. */
     private val written = CopyOnWriteArrayList<Map<String, *>>()
 
-    /** The app's context, but each write to Messages' prefs is recorded in [written] once it's made. */
+    /**
+     * The app's context, but each write to Messages' prefs or its apps' (their "apps" key) is recorded in
+     * [written] once it's made, as both files then stand.
+     */
     private val recording = object : ContextWrapper(context) {
         override fun getApplicationContext(): Context = this
+        private fun both(): Map<String, *> =
+            HashMap(super.getSharedPreferences("messages", 0).all) + super.getSharedPreferences("message-apps", 0).all
         override fun getSharedPreferences(name: String, mode: Int): SharedPreferences {
             val real = super.getSharedPreferences(name, mode)
-            if (name != "messages") return real
+            if (name != "messages" && name != "message-apps") return real
             return object : SharedPreferences by real {
                 override fun edit(): SharedPreferences.Editor {
                     val e = real.edit()
                     return object : SharedPreferences.Editor by e {
-                        override fun commit() = e.commit().also { written += HashMap(real.all) }
-                        override fun apply() { e.apply(); written += HashMap(real.all) }
+                        override fun commit() = e.commit().also { written += both() }
+                        override fun apply() { e.apply(); written += both() }
                         override fun putBoolean(key: String?, value: Boolean) = also { e.putBoolean(key, value) }
                         override fun putString(key: String?, value: String?) = also { e.putString(key, value) }
                         override fun putInt(key: String?, value: Int) = also { e.putInt(key, value) }
@@ -147,16 +152,21 @@ class MessagesFeatureTest {
         assertFalse(session.sent.last().source.sms || session.sent.last().source.canSendSms)
     }
 
-    /** Seam stopping after any one write while turning off still leaves the computer's removal owed, or Messages as it was. */
+    /** Seam stopping after any one write while turning off leaves Messages as it was, or off with the removal owed and when chats came gone. */
     @Test(timeout = 20_000) fun stoppingPartWayThroughTurningOffNeverLosesTheRemoval() {
         val f = feature(on = recording)
         setUp(f)
+        assertTrue("there is activity to wipe", f.apps.value.last.isNotEmpty())
         val from = written.size
         f.turnOff()
         f.settle()
         val during = written.drop(from)
         assertTrue(during.isNotEmpty())
-        for (w in during) assertTrue("a stop here loses the removal: $w", w["asked"] == true || w["drop_owed"] == true)
+        for (w in during) {
+            val activity = ChatApps.fromJson(w["apps"] as String).last
+            assertTrue("a stop here leaves Messages on, or off with the removal owed and no activity kept: $w",
+                w["asked"] == true || (w["drop_owed"] == true && activity.isEmpty()))
+        }
     }
 
     @Test(timeout = 20_000) fun theRemovalIsOwedWhilePausedAndAcrossARestartAndResentUntilANewAllow() {

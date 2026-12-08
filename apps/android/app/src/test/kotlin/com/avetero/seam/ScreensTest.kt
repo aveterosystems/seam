@@ -246,6 +246,13 @@ class ScreensTest(private val dark: Boolean) {
         assertTrue("turning it on is Allow", off)
     }
 
+    /** Turned off on this phone, which also leaves it not asked for: the way back is the switch here, not the computer. */
+    @Test fun messagesTurnedOffHerePointsToTheSwitch() {
+        show { MessagesScreen(active, textingApp, asked = false, { _, _ -> }, allowed = false, now = now) {} }
+        rule.onNodeWithText("Turn on Show on your computer to change these").assertExists()
+        rule.onNodeWithText("Open Messages on your computer to change these").assertDoesNotExist()
+    }
+
     @Test fun messagesTurnOff() {
         var off = false
         show { MessagesScreen(active, textingApp, asked = true, { _, _ -> }, onTurnOff = { off = true }, now = now) {} }

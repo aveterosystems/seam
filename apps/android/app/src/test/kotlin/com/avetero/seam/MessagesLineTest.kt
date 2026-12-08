@@ -20,6 +20,14 @@ class MessagesLineTest {
     @Test fun thePlayBuildsAskIsForChatsOnly() =
         assertEquals("Your computer is asking for your chats", line(waiting = true, allowed = false, textsInBuild = false))
 
+    @Test fun pausedNoChatsGoToMessages() {
+        val on = listOf("com.whatsapp", "com.google.android.apps.messaging")
+        assertEquals(on.toSet(), carriedApps(on, sending = true, access = true, paused = false))
+        assertEquals("paused: none, so Computer notifications doesn't say they go", emptySet<String>(), carriedApps(on, sending = true, access = true, paused = true))
+        assertEquals(emptySet<String>(), carriedApps(on, sending = true, access = false, paused = false))
+        assertEquals(emptySet<String>(), carriedApps(on, sending = false, access = true, paused = false))
+    }
+
     @Test fun turnedOffIsOff() = assertEquals("Off", line(allowed = false))
 
     @Test fun chatsOnTextsOffSaysSo() {

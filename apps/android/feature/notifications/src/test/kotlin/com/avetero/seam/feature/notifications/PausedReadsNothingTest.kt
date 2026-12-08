@@ -22,13 +22,16 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], application = Application::class)
 class PausedReadsNothingTest {
     private val context: Application = RuntimeEnvironment.getApplication()
-    private var paused = true
+    /** The session's pause, as `Session.pause(until)` holds it; 0 when not paused. */
+    private var pausedUntil = 0L
     private val sent = ArrayList<Payload>()
     private val feature = NotificationsFeature(context, object : SessionApi {
         override fun send(payload: Payload) { sent += payload }
-        override fun pausedNow() = paused
+        override fun pausedNow() = pausedUntil > System.currentTimeMillis()
     })
     private val chats = ArrayList<StatusBarNotification>()
+    /** Each time anything opened the notification itself: its title, text, extras and actions are all behind this. */
+    private var reads = 0
 
     init {
         feature.chats = object : ChatSink {
@@ -42,22 +45,51 @@ class PausedReadsNothingTest {
         val n = Notification.Builder(context, "x").setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle("Bank").setContentText("Your code is 482913").build()
         @Suppress("DEPRECATION")
-        return StatusBarNotification("com.bank", "com.bank", 7, null, Process.myUid(), 0, 0, n, Process.myUserHandle(), 1_000)
+        return object : StatusBarNotification("com.bank", "com.bank", 7, null, Process.myUid(), 0, 0, n, Process.myUserHandle(), 1_000) {
+            override fun getNotification(): Notification { reads++; return super.getNotification() }
+        }.also { reads = 0 } // building it reads it; only what comes after counts
     }
 
     private val ranking: RankingMap = RankingMap::class.java.getDeclaredConstructor(Array<Ranking>::class.java)
         .apply { isAccessible = true }.newInstance(arrayOf<Ranking>())
 
-    @Test fun whilePausedNothingOfANotificationIsRead() {
+    /**
+     * Every pause is `Session.pause(until)`, so they differ only in when they end: Pause's timed choices,
+     * until tomorrow morning, no end time (also the quick tile's), and the computer's Control.Pause (at most
+     * a few hours, its own test in the session).
+     */
+    private val pauses = System.currentTimeMillis().let { now ->
+        mapOf("timed" to now + 30 * 60_000L, "until tomorrow" to now + 18 * 3_600_000L, "no end" to Long.MAX_VALUE, "the computer's" to now + 2 * 3_600_000L)
+    }
+
+    private fun nothingRead(kind: String) {
         feature.posted(sbn(), ranking)
-        assertTrue("Messages isn't handed it", chats.isEmpty())
-        assertTrue(sent.isEmpty())
-        assertTrue("not even its app is noted", feature.prefs.value.apps.none { it.id == "com.bank" })
+        assertEquals("$kind: its content is never opened", 0, reads)
+        assertTrue("$kind: Messages isn't handed it", chats.isEmpty())
+        assertTrue("$kind: nothing goes", sent.none { it.hasNotification() })
+        assertTrue("$kind: not even its app is noted", feature.prefs.value.apps.none { it.id == "com.bank" })
+    }
+
+    /** The session's pause: the first half of the early return. */
+    @Test fun whilePausedNothingOfANotificationIsRead() {
+        for ((kind, until) in pauses) {
+            pausedUntil = until
+            nothingRead(kind)
+        }
+    }
+
+    /** The pause as the settings hold it, before the session has heard: the other half. */
+    @Test fun pausedInTheSettingsOnlyNothingIsReadEither() {
+        for ((kind, until) in pauses) {
+            feature.pause(until)
+            nothingRead(kind)
+        }
     }
 
     @Test fun unpausedItIsReadAsBefore() {
-        paused = false
+        feature.pause(System.currentTimeMillis() - 1) // a pause that has ended
         feature.posted(sbn(), ranking)
+        assertTrue("the fixture sees a read", reads > 0)
         assertEquals(1, chats.size)
         assertTrue(feature.prefs.value.apps.any { it.id == "com.bank" })
     }
