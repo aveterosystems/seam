@@ -199,6 +199,25 @@ class MessagesFeatureTest {
         }
     }
 
+    /** A notification already showing when the listener connects, while paused: Messages doesn't open it; unpaused, it does. */
+    @Test(timeout = 20_000) fun seenWhilePausedOpensNothing() {
+        val f = feature()
+        var reads = 0
+        val n = chat()
+        @Suppress("DEPRECATION")
+        val showing = object : StatusBarNotification("com.whatsapp", "com.whatsapp", 8, null, Process.myUid(), 0, 0, n.notification, Process.myUserHandle(), 1_000) {
+            override fun getNotification(): Notification { reads++; return super.getNotification() }
+        }.also { reads = 0 }
+        session.paused = true
+        f.seen(showing, "WhatsApp")
+        assertEquals(0, reads)
+        assertTrue(f.apps.value.seen.none { it.id == "com.whatsapp" })
+        session.paused = false
+        f.seen(showing, "WhatsApp")
+        assertTrue(reads > 0)
+        assertTrue(f.apps.value.seen.any { it.id == "com.whatsapp" })
+    }
+
     @Test(timeout = 20_000) fun theRemovalIsOwedWhilePausedAndAcrossARestartAndResentUntilANewAllow() {
         val f = feature()
         setUp(f)

@@ -14,7 +14,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Robolectric
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /** The pause sheet's "Nothing is read or sent": a notification posted while paused is dropped before anything of it is read or noted, by banners or by Messages. */
@@ -84,6 +86,26 @@ class PausedReadsNothingTest {
             feature.pause(until)
             nothingRead(kind)
         }
+    }
+
+    /** The listener connecting while paused: the notifications already showing aren't opened either. */
+    @Test fun connectingWhilePausedReadsNothingShowing() {
+        val service = Robolectric.buildService(MirrorService::class.java).get()
+        shadowOf(service).addActiveNotification(sbn()) // built once: building it resets the count
+        for ((kind, until) in pauses) {
+            pausedUntil = until
+            feature.listenerConnected(service)
+            assertEquals("$kind (session): nothing showing is opened", 0, reads)
+            pausedUntil = 0
+            feature.pause(until)
+            feature.listenerConnected(service)
+            assertEquals("$kind (settings): nothing showing is opened", 0, reads)
+            feature.pause(0)
+        }
+        assertTrue("Messages isn't handed any", chats.isEmpty())
+        // Unpaused, the same connection hands them to Messages, which reads them (MessagesFeatureTest)
+        feature.listenerConnected(service)
+        assertEquals(1, chats.size)
     }
 
     @Test fun unpausedItIsReadAsBefore() {

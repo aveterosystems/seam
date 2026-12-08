@@ -320,7 +320,7 @@ class MessagesFeature(
 
     override fun seen(sbn: StatusBarNotification, appName: String) {
         // Listed in Messages' settings even before it's set up; never Seam's own, nor while paused
-        if (NotificationsFeature.isConversation(sbn.notification) && sbn.packageName != app.packageName && !session.pausedNow()) {
+        if (!session.pausedNow() && sbn.packageName != app.packageName && NotificationsFeature.isConversation(sbn.notification)) {
             appSwitches.update { it.seen(sbn.packageName, appName) }
         }
     }
