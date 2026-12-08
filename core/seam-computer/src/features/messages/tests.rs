@@ -122,9 +122,11 @@ fn an_ask_held_for_the_phones_allow_is_asked_again_and_can_be_raised() {
         }),
         ..Default::default()
     });
+    assert!(m.view().syncing, "asked for everything");
     m.receive(&pending, &mut host);
     assert!(m.view().source.is_some_and(|s| s.allow_pending));
     assert!(m.view().threads.is_empty());
+    assert!(!m.view().syncing, "held: nothing is coming until Allow");
     m.command(Command::AskAgain, &mut host);
     assert_eq!(
         requests(&host).last(),

@@ -207,14 +207,14 @@ object Threads {
             .build()
     }
 
-    /**
-     * The answer to a request for everything: SMS conversations and chats together, newest first,
-     * marked full with what the phone can share, and saying what it answers.
-     */
     /** The answer to an ask held until Messages is allowed: what the phone could share, and that it waits. No threads. */
     fun allowPending(source: MessageSource): MessageSync =
         MessageSync.newBuilder().setSource(source.toBuilder().setAllowPending(true)).build()
 
+    /**
+     * The answer to a request for everything: SMS conversations and chats together, newest first,
+     * marked full with what the phone can share, and saying what it answers.
+     */
     fun full(sms: List<MessageThread>, chats: List<MessageThread>, more: Boolean, source: MessageSource): MessageSync =
         MessageSync.newBuilder()
             .addAllThreads((sms + chats).sortedByDescending { it.updatedAt })

@@ -679,6 +679,10 @@ impl Page {
 
         // Whole-page states, unless New Message is open from one
         let screen = m.messages_screen();
+        if screen != Screen::Allow {
+            // Asked and since answered (or forgotten): a later Allow page starts fresh
+            self.asked_allow.set(false);
+        }
         let empty = m.messages_empty(now);
         match (&empty, self.new_mode.get() && screen == Screen::Empty) {
             (Some(e), false) => {
@@ -687,18 +691,18 @@ impl Page {
                 self.status.set_description(Some(&e.detail));
                 let can_new = screen == Screen::Empty && m.can_start_conversation();
                 if screen == Screen::Allow {
-                    // Pressed, it says what to do on the phone until the phone answers
-                    let asked = self.asked_allow.get();
-                    self.status_button.set_label(if asked {
-                        "Check Your Phone and Tap Allow"
+                    // Pressed, it says what to do on the phone, and can ask again (the phone spaces them out)
+                    if self.asked_allow.get() {
+                        self.status
+                            .set_description(Some("Check your phone and tap Allow."));
+                        self.status_button.set_label("Ask Again");
                     } else {
-                        "Ask on Phone"
-                    });
+                        self.status_button.set_label("Ask on Phone");
+                    }
                     self.status_button
-                        .set_sensitive(!asked && m.link(now).connected);
+                        .set_sensitive(!paused && m.link(now).connected);
                     self.status_button.set_visible(true);
                 } else {
-                    self.asked_allow.set(false);
                     self.status_button.set_label("New Message");
                     self.status_button.set_visible(can_new);
                     self.status_button.set_sensitive(!paused);

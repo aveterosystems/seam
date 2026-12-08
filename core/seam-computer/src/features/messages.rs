@@ -708,6 +708,10 @@ impl Messages {
         } else if sync.source.is_some() {
             self.source = sync.source;
         }
+        // Held for the phone's Allow: nothing more is coming until then
+        if sync.source.is_some_and(|s| s.allow_pending) {
+            self.syncing = false;
+        }
         for t in &sync.threads {
             // An id too long is left out, not cut: two cut ids could become one
             if t.id.is_empty() || t.id.starts_with(NEW_PREFIX) || t.id.len() > MAX_ID {
