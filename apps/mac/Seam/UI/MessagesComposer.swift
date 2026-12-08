@@ -312,6 +312,13 @@ struct NewMessageView: View {
         .onChange(of: error) { old, new in
             if let new, new != old { AccessibilityNotification.Announcement(new).post() }
         }
+        // Typed in the popover's search while New Message is already open: it goes to To: too
+        .onChange(of: controller.inbox.newMessageTo) { _, typed in
+            if let typed {
+                to = typed
+                controller.inbox.newMessageTo = nil
+            }
+        }
         .onAppear {
             // Typed in the popover's search: it starts here, to pick a number or contact
             if let typed = controller.inbox.newMessageTo {

@@ -13,6 +13,7 @@ struct PhoneBar: View {
     let openSettings: (SettingsView.Pane?) -> Void
     @State private var hovering = false
     @State private var toast: String?
+    @State private var toastTimer: Task<Void, Never>?
     @Environment(\.accessibilityReduceMotion) private var reduce
 
     var body: some View {
@@ -20,6 +21,26 @@ struct PhoneBar: View {
             if let phone = controller.phone {
                 phoneLine(phone.name.isEmpty ? "Your phone" : phone.name)
                 Spacer(minLength: 4)
+                if controller.canPausePhone {
+                    // Paused from here for a while only: the phone resumes itself, or on the phone
+                    Menu {
+                        ForEach(PauseChoice.allCases, id: \.self) { choice in
+                            Button(choice.label) { controller.pausePhone(choice) }
+                        }
+                    } label: {
+                        Image(systemName: "pause.circle").font(.system(size: 14))
+                            .frame(width: 30, height: 30)
+                            .foregroundStyle(SeamStyle.Pop.fg2)
+                            .contentShape(Rectangle())
+                    }
+                    .menuStyle(.button)
+                    .buttonStyle(.plain)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .help("Pause Seam on \(controller.phoneName)")
+                    .accessibilityLabel("Pause Seam on \(controller.phoneName)")
+                    .transition(.opacity)
+                }
                 if controller.clipboardSync || controller.connected {
                     QuietButton(symbol: "doc.on.clipboard", label: controller.connected ? "Send clipboard to \(controller.phoneName)"
                                 : "Send clipboard to \(controller.phoneName) · sends when it's back") { controller.sendClipboard() }
@@ -43,9 +64,10 @@ struct PhoneBar: View {
             guard let (sent, _) = controller.inbox.clipSent else { return }
             let words = sent.words(controller.phoneName)
             toast = words
-            Task {
+            toastTimer?.cancel() // a second answer gets its own full 1.4 s
+            toastTimer = Task {
                 try? await Task.sleep(for: .seconds(1.4))
-                if toast == words { toast = nil }
+                if !Task.isCancelled { toast = nil }
             }
         }
     }

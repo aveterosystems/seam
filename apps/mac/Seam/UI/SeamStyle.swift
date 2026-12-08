@@ -44,7 +44,7 @@ enum SeamStyle {
         static let fg = Color(light: 0x1D1D1F, dark: 0xF2F2F2)
         // At least 4.5:1 on the popover's lightest and darkest fill (design-system.md, text2/text3)
         static let fg2 = Color(light: 0x000000, dark: 0xFFFFFF, lightAlpha: 0.68, darkAlpha: 0.74)
-        static let fg3 = Color(light: 0x000000, dark: 0xFFFFFF, lightAlpha: 0.58, darkAlpha: 0.6)
+        static let fg3 = Color(light: 0x000000, dark: 0xFFFFFF, lightAlpha: 0.64, darkAlpha: 0.66)
         static let fill = Color(light: 0x000000, dark: 0xFFFFFF, lightAlpha: 0.06, darkAlpha: 0.08)
         static let fill2 = Color(light: 0x000000, dark: 0xFFFFFF, lightAlpha: 0.035, darkAlpha: 0.05)
         static let line = Color(light: 0x000000, dark: 0xFFFFFF, lightAlpha: 0.08, darkAlpha: 0.09)

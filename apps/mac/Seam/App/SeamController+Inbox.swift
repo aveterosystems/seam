@@ -44,9 +44,12 @@ extension SeamController {
     /// Marks a conversation read here and on the phone without showing it: opened, then back to what was.
     func markRead(_ item: InboxItem) {
         guard case .chat(let row) = item.kind else { return inbox.clear([item]) }
-        let was = messages.open
-        messages.openThread(row.id)
-        messages.openThread(was)
+        messages.markRead(row.id)
+    }
+
+    /// A new message can start from the popover's search: the phone sends texts, and isn't paused.
+    var canStartMessage: Bool {
+        messages.supported && messages.source?.canSendSms == true && !paused
     }
 
     private func openConversation(_ id: String) {
@@ -57,18 +60,10 @@ extension SeamController {
     /// A banner was clicked: a text opens its conversation, anything else the notifications history.
     func openFromBanner(_ key: String) {
         guard let n = notifications.shown.first(where: { $0.key == key }) else { return showMain(.notifications) }
-        if let thread = Self.conversation(for: n, in: messages.supported && !messages.allowPending ? messages.threads : []) {
+        if let thread = InboxLooks.conversation(for: n, in: messages.supported && !messages.allowPending ? messages.threads : []) {
             openConversation(thread)
         } else {
             showMain(.notifications)
         }
-    }
-
-    /// The conversation a chat app's notification belongs to: its own id ("app:<app>:<conversation>"),
-    /// else that app's newest conversation by the same title.
-    nonisolated static func conversation(for n: Seam_V1_Notification, in threads: [ThreadRow]) -> String? {
-        let own = "app:\(n.appID):\(n.conversationID)"
-        if !n.conversationID.isEmpty, threads.contains(where: { $0.id == own }) { return own }
-        return threads.first { !n.appID.isEmpty && $0.thread.appID == n.appID && $0.thread.title == n.title }?.id
     }
 }

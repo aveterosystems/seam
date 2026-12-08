@@ -94,6 +94,7 @@ private struct OpenMainCommand: View {
 private struct MenuBarLabel: View {
     let controller: SeamController
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         let paired = controller.phone != nil
@@ -103,6 +104,10 @@ private struct MenuBarLabel: View {
             .onChange(of: controller.inbox.openMain) {
                 NSApp.activate()
                 openWindow(id: "main")
+            }
+            .onChange(of: controller.inbox.openSettings) {
+                NSApp.activate()
+                openSettings()
             }
     }
 }
@@ -117,17 +122,16 @@ enum StatusMenu {
         guard monitor == nil else { return }
         let menu = NSMenu()
         menu.addItem(Item("Open Seam", "0") { controller.showMain(nil) })
-        menu.addItem(Item("Settings", ",") {
-            NSApp.activate()
-            NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
-        })
+        menu.addItem(Item("Settings", ",") { controller.inbox.showSettings() })
         menu.addItem(.separator())
         menu.addItem(Item("Quit Seam", "q") { NSApp.terminate(nil) })
         self.menu = menu
         // shortcut: MenuBarExtra gives no handle on its status item, so the right-click is caught by
         // its window's class name; if a macOS release renames it, right-click opens the popover instead
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.rightMouseDown]) { event in
-            guard let window = event.window, window.className.contains("StatusBarWindow"), let view = window.contentView,
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.rightMouseDown, .leftMouseDown]) { event in
+            // A right-click, or a Control-click, as every menu bar item takes it
+            guard event.type == .rightMouseDown || event.modifierFlags.contains(.control),
+                  let window = event.window, window.className.contains("StatusBarWindow"), let view = window.contentView,
                   let menu = StatusMenu.menu else { return event }
             menu.popUp(positioning: nil, at: NSPoint(x: 0, y: view.bounds.minY - 4), in: view)
             return nil

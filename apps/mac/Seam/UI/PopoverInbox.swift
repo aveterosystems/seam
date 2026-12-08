@@ -29,7 +29,7 @@ struct PopoverInbox: View {
                 heading
                 list
             } else if !query.trimmingCharacters(in: .whitespaces).isEmpty {
-                NoMatch(query: query.trimmingCharacters(in: .whitespaces), canStart: canStartMessage, phone: phone)
+                NoMatch(query: query.trimmingCharacters(in: .whitespaces), canStart: controller.canStartMessage, phone: phone)
             } else if !(controller.messages.supported && controller.messages.allowPending) {
                 CaughtUp()
             }
@@ -37,10 +37,6 @@ struct PopoverInbox: View {
         .padding(.bottom, 6)
         .animation(Motion.spatial(reduce), value: items.map(\.id))
         .animation(Motion.fade, value: items.isEmpty)
-    }
-
-    private var canStartMessage: Bool {
-        controller.messages.supported && controller.messages.source?.canSendSms == true && !controller.paused
     }
 
     private var heading: some View {
@@ -105,6 +101,7 @@ private struct InboxRow: View {
     @State private var hovering = false
     @Environment(\.accessibilityReduceMotion) private var reduce
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         let actions = hovering || selected || replying
@@ -112,7 +109,7 @@ private struct InboxRow: View {
             Button { open() } label: {
                 HStack(spacing: 10) {
                     // Paused, the pictures go quiet; the words stay readable (the blue line says why)
-                    icon.saturation(controller.paused ? 0.25 : 1).animation(Motion.fade, value: controller.paused)
+                    icon.saturation(controller.paused ? 0 : 1).animation(Motion.fade, value: controller.paused)
                     VStack(alignment: .leading, spacing: 1) {
                         // The time on the title's line, as Notification Centre sets it
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -133,7 +130,7 @@ private struct InboxRow: View {
                     // Reply and Clear in the time's place (Notification Centre's way)
                     HStack(spacing: 4) {
                         if item.canReply {
-                            RoundAction(symbol: "arrowshape.turn.up.left", label: "Reply", on: replying) { replying.toggle() }
+                            RoundAction(symbol: "arrowshape.turn.up.left", label: "Reply") { replying.toggle() }
                                 .disabled(controller.paused)
                                 .help(controller.paused ? "Seam is paused on \(phone)" : "Reply")
                         }
@@ -160,7 +157,9 @@ private struct InboxRow: View {
             .accessibilityAction(named: "Reply") { if item.canReply, !controller.paused { replying = true } }
             .accessibilityAction(named: "Clear") { clear() }
             if replying {
-                ReplyField(prompt: prompt, send: send, close: { replying = false }, sent: { clear() }, done: doneWords)
+                // Once "✓ Sent" has shown, a chat is read (you answered it), so it doesn't come back
+                // showing your own reply; a notification is cleared
+                ReplyField(prompt: prompt, send: send, close: { replying = false }, sent: { answered() }, done: doneWords)
                     .padding(EdgeInsets(top: 0, leading: 52, bottom: 10, trailing: 10))
                     .transition(.unfold(reduce))
             }
@@ -173,6 +172,8 @@ private struct InboxRow: View {
             // Hover fades in; the keyboard's selection moves at once, as in Apple's menus
             .animation(selected ? nil : Motion.ease(0.15), value: hovering))
         .animation(Motion.spatial(reduce), value: replying)
+        // Paused, nothing is sent or kept for later: a reply open then closes rather than say "✓ Sent"
+        .onChange(of: controller.paused) { _, paused in if paused { replying = false } }
     }
 
     /// A conversation is a person: their initials on a round avatar, the chat app badged on it. Any
@@ -224,11 +225,17 @@ private struct InboxRow: View {
     private func open() {
         select()
         controller.open(item)
-        NSApp.keyWindow?.close()
+        dismiss()
     }
 
     private func clear() {
         withAnimation(Motion.spatial(reduce)) { controller.inbox.clear([item]) }
+    }
+
+    private func answered() {
+        withAnimation(Motion.spatial(reduce)) {
+            if case .chat(let row) = item.kind { controller.messages.markRead(row.id) } else { controller.inbox.clear([item]) }
+        }
     }
 }
 
@@ -257,43 +264,55 @@ private struct RoundAction: View {
     }
 }
 
-/// Messages asked, and the phone waits for the user's Allow: what it'll be, and a nudge on the phone.
+/// Messages asked, and the phone waits for the user's Allow: one row like the list's, and a button
+/// that keeps its place and size while only its label changes: Ask, ✓ Asked, Ask again.
 private struct AllowBlock: View {
     let controller: SeamController
     let phone: String
+    @State private var confirming = false
 
     var body: some View {
         let asked = controller.inbox.askedToAllow
-        VStack(alignment: .leading, spacing: 4) {
-            Text("Your messages, here").font(.system(size: 13, weight: .semibold))
-            Text("Texts and chats from every app on \(phone) show up in this list once you allow it on the phone.")
-                .font(.system(size: 12)).foregroundStyle(SeamStyle.Pop.fg2)
-                .fixedSize(horizontal: false, vertical: true)
-            // One button that never moves or resizes: only its label and the line beside it change
-            HStack(spacing: 10) {
-                Button {
-                    controller.messages.askToAllow() // the phone shows the first at once, then spaces them out
-                    withAnimation(Motion.fade) { controller.inbox.askedToAllow = true }
-                } label: {
-                    // Both labels lay out, so the button keeps the wider one's size
-                    ZStack {
-                        Text("Ask on \(phone)").opacity(asked ? 0 : 1)
-                        Text("Ask again").opacity(asked ? 1 : 0)
-                    }
-                    .animation(Motion.fade, value: asked)
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
-                .disabled(controller.paused)
-                .accessibilityLabel(asked ? "Ask again" : "Ask on \(phone)")
-                SwapText(asked ? "Check \(phone) and tap Allow" : "Then tap Allow there")
-                    .font(.system(size: 12, weight: asked ? .medium : .regular))
-                    .foregroundStyle(asked ? SeamStyle.Pop.fg : SeamStyle.Pop.fg2)
+        HStack(spacing: 10) {
+            Image(nsImage: AppBadge.text.image!).resizable().frame(width: 32, height: 32)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Show texts and chats here").font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                SwapText(asked ? "Check \(phone) and tap Allow" : "Allow on \(phone) to see every app's messages", lines: 2)
+                    .font(.system(size: 12)).foregroundStyle(SeamStyle.Pop.fg2)
             }
-            .padding(.top, 6)
+            Spacer(minLength: 4)
+            Button {
+                controller.messages.askToAllow() // the phone shows the first at once, then spaces them out
+                withAnimation(Motion.fade) {
+                    controller.inbox.askedToAllow = true
+                    confirming = true
+                }
+            } label: {
+                // Every label lays out, so the button keeps the widest one's size
+                ZStack {
+                    Text("Ask").opacity(!asked ? 1 : 0)
+                    Text("✓ Asked").foregroundStyle(SeamStyle.ok).opacity(asked && confirming ? 1 : 0)
+                    Text("Ask again").opacity(asked && !confirming ? 1 : 0)
+                }
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            // Away, an ask would only wait: nothing would show on the phone
+            .disabled(!controller.connected || controller.paused || confirming)
+            .help("Shows the Allow on \(phone) again")
+            .accessibilityLabel(asked ? "Ask again" : "Ask on \(phone)")
+            .task(id: confirming) {
+                // Catalogue 8: the button itself confirms, then offers to ask again
+                guard confirming else { return }
+                try? await Task.sleep(for: .seconds(1.3))
+                withAnimation(Motion.fade) { confirming = false }
+            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(EdgeInsets(top: 8, leading: 16, bottom: 12, trailing: 16))
+        .padding(.horizontal, 10)
+        .padding(.vertical, 9)
+        .padding(EdgeInsets(top: 4, leading: 6, bottom: 4, trailing: 6))
+        .accessibilityElement(children: .contain)
     }
 }
 
@@ -323,9 +342,8 @@ private struct NoMatch: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: canStart ? "square.and.pencil" : "magnifyingglass")
-                .font(.system(size: 13, weight: .medium))
+                .font(.system(size: 17, weight: .regular))
                 .frame(width: 32, height: 32)
-                .background(Circle().fill(SeamStyle.Pop.fill))
                 .foregroundStyle(canStart ? SeamStyle.tealInk : SeamStyle.Pop.fg2)
             VStack(alignment: .leading, spacing: 1) {
                 Text(canStart ? "New message to “\(query)”" : "Nothing new matches “\(query)”")

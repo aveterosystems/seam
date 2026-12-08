@@ -29,9 +29,12 @@ import Testing
     @Test func aChatShowsOnceAsItsConversationNotAlsoAsANotification() {
         let items = InboxLooks.items(
             threads: [chat("app:wa:1", unread: 1, at: 300, app: "wa")],
-            notifications: [note("wa1", app: "wa", at: 300, reply: true), note("wa-backup", app: "wa", at: 200),
-                            note("wa2", app: "wa", at: 250, conversation: "c")])
-        #expect(items.map(\.id) == ["t:app:wa:1", "n:wa-backup"], "the app's other notifications stay")
+            notifications: [note("wa1", app: "wa", at: 300, reply: true, conversation: "1"), note("wa-backup", app: "wa", at: 200),
+                            note("wa2", app: "wa", at: 250, reply: true, conversation: "c")])
+        #expect(items.map(\.id) == ["t:app:wa:1", "n:wa2", "n:wa-backup"],
+                "a chat Messages doesn't have yet, and the app's other notifications, stay")
+        #expect(InboxLooks.conversation(for: note("App:Wa:1", app: "wa", at: 1), in: [chat("app:wa:1", unread: 1, at: 1, app: "wa")]) == "app:wa:1",
+                "found by its title when the phone gave no conversation id")
     }
 
     @Test func withoutMessagesAChatNotificationStaysAndCanBeAnswered() {
@@ -88,5 +91,23 @@ import Testing
         #expect(c.hidden.keys.sorted() == ["n:a"])
         c.undoLast()
         #expect(c.hidden.isEmpty && !c.canUndo)
+    }
+}
+
+@Suite struct PauseChoiceTests {
+    @Test func everyChoiceEndsAfterNowAndWithinTheDayThePhoneTakes() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Europe/London")!
+        let midnight = calendar.startOfDay(for: Date(timeIntervalSince1970: 1_765_000_000))
+        for hour in 0..<24 {
+            let now = midnight.addingTimeInterval(Double(hour) * 3600 + 120)
+            for choice in PauseChoice.allCases {
+                let until = choice.until(now, calendar: calendar)
+                #expect(until > now)
+                #expect(until.timeIntervalSince(now) <= PauseChoice.longest)
+            }
+        }
+        let evening = midnight.addingTimeInterval(21 * 3600)
+        #expect(calendar.component(.hour, from: PauseChoice.tomorrow.until(evening, calendar: calendar)) == 8, "08:00 tomorrow")
     }
 }

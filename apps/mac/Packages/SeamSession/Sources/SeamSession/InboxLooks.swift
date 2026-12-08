@@ -34,14 +34,22 @@ public enum InboxLooks {
     /// until something newer arrives for it.
     public static func items(threads: [ThreadRow], notifications: [Seam_V1_Notification], cleared: [String: Int64] = [:]) -> [InboxItem] {
         let chats = threads.filter { $0.unread > 0 }.map(chat)
-        // A chat app's notifications are its conversations here once Messages has them: shown once, as the conversation
-        let chatApps = Set(threads.map(\.thread.appID).filter { !$0.isEmpty })
+        // A chat's notification is its conversation here once Messages has that conversation: shown
+        // once, as the conversation. A chat Messages doesn't have yet stays a notification
         let others = notifications
-            .filter { n in !(chatApps.contains(n.appID) && (n.canReply || !n.conversationID.isEmpty)) }
+            .filter { conversation(for: $0, in: threads) == nil }
             .map(notification)
         return (chats + others)
             .filter { item in cleared[item.id].map { item.at > $0 } ?? true }
             .sorted { $0.at != $1.at ? $0.at > $1.at : $0.id < $1.id }
+    }
+
+    /// The conversation a chat app's notification belongs to: its own id ("app:<app>:<conversation>"),
+    /// else that app's newest conversation by the same title.
+    public static func conversation(for n: Seam_V1_Notification, in threads: [ThreadRow]) -> String? {
+        let own = "app:\(n.appID):\(n.conversationID)"
+        if !n.conversationID.isEmpty, threads.contains(where: { $0.id == own }) { return own }
+        return threads.first { !n.appID.isEmpty && $0.thread.appID == n.appID && $0.thread.title == n.title }?.id
     }
 
     /// Search: the name and the line, ignoring case and accents.
@@ -97,5 +105,33 @@ public enum InboxCursor {
         guard !ids.isEmpty else { return nil }
         guard let current, let i = ids.firstIndex(of: current) else { return step < 0 ? ids.last : ids.first }
         return ids[min(max(i + step, 0), ids.count - 1)]
+    }
+}
+
+/// "Pause for 1 Hour" and "Pause Until Tomorrow" in the popover: when each ends. Tomorrow is 08:00,
+/// as the phone's own "Until tomorrow morning", and never more than the day the phone takes.
+public enum PauseChoice: CaseIterable, Sendable {
+    case hour, tomorrow
+
+    /// The phone's Hello lists it when it takes a pause asked for here.
+    public static let capability = "pause.v1"
+    /// The longest pause the phone takes from here.
+    public static let longest: TimeInterval = 24 * 3600
+
+    public var label: String {
+        switch self {
+        case .hour: "Pause for 1 Hour"
+        case .tomorrow: "Pause Until Tomorrow"
+        }
+    }
+
+    public func until(_ now: Date, calendar: Calendar = .current) -> Date {
+        switch self {
+        case .hour: return now.addingTimeInterval(3600)
+        case .tomorrow:
+            let morning = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now))
+                .flatMap { calendar.date(bySettingHour: 8, minute: 0, second: 0, of: $0) }
+            return min(morning ?? now.addingTimeInterval(Self.longest), now.addingTimeInterval(Self.longest))
+        }
     }
 }

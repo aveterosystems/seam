@@ -28,8 +28,12 @@ struct PopoverView: View {
             if let banner { BannerView(banner: banner, controller: controller).transition(.unfold(reduce)) }
             if let phone = controller.phone, controller.startupError == nil {
                 SearchField(query: $query, focus: $searching)
-                if let until = controller.pausedUntil {
-                    PausedLine(phone: phone.name.isEmpty ? "your phone" : phone.name, until: until).transition(.unfold(reduce))
+                if controller.paused {
+                    StateLine(symbol: "pause.circle.fill", tint: SeamStyle.paused, ink: SeamStyle.pausedText, words: "Nothing is read or sent",
+                              more: "Resume on \(phone.name.isEmpty ? "your phone" : phone.name)").transition(.unfold(reduce))
+                } else if !controller.connected {
+                    StateLine(symbol: "clock", tint: SeamStyle.Pop.fg2, ink: SeamStyle.Pop.fg, words: "\(phone.name.isEmpty ? "Your phone" : phone.name) is out of reach",
+                              more: "Replies wait until it's back").transition(.unfold(reduce))
                 }
                 PopoverInbox(controller: controller, phone: phone.name.isEmpty ? "your phone" : phone.name, items: items,
                              query: query, selected: $selected, replying: $replying)
@@ -57,6 +61,16 @@ struct PopoverView: View {
         // Searching, the first match is selected, so Return opens it (Spotlight's way)
         .onChange(of: query) { _, q in
             selected = q.trimmingCharacters(in: .whitespaces).isEmpty ? nil : visibleItems.first?.id
+        }
+        // VoiceOver hears the row the arrows select
+        .onChange(of: selected) { _, id in
+            if let item = visibleItems.first(where: { $0.id == id }) {
+                AccessibilityNotification.Announcement("\(item.title), \(item.line)").post()
+            }
+        }
+        // Gone from the front (MenuBarExtra keeps its view between openings): the next opening starts fresh
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { note in
+            if (note.object as? NSWindow) === window { reset() }
         }
         .onChange(of: items.map(\.id)) { _, ids in
             if let s = selected, !ids.contains(s) { selected = nil }
@@ -89,6 +103,10 @@ struct PopoverView: View {
     private func closed() {
         if let keys { NSEvent.removeMonitor(keys) }
         keys = nil
+        reset()
+    }
+
+    private func reset() {
         query = ""
         selected = nil
         replying = nil
@@ -96,15 +114,26 @@ struct PopoverView: View {
 
     /// One key; true if it was the popover's. A reply field keeps its own keys, except Escape.
     private func key(_ event: NSEvent) -> Bool {
+        // Typing in an input method (Japanese, Chinese…): its keys are the field's until it's done
+        if let editor = window?.firstResponder as? NSTextView, editor.hasMarkedText() { return false }
         let items = visibleItems
-        let command = event.modifierFlags.contains(.command)
-        switch (event.keyCode, command) {
-        case (40, true): // ⌘K
+        let mods = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        let command = mods == .command
+        // ⌘K and ⌘Z by the letter, on any keyboard layout
+        switch event.charactersIgnoringModifiers?.lowercased() {
+        case "k" where command:
             replying = nil
             searching = true
-        case (6, true): // ⌘Z
-            guard controller.inbox.cleared.canUndo, replying == nil else { return false }
+            return true
+        case "z" where command:
+            // Searching, ⌘Z undoes the typing; only an empty search undoes a Clear
+            guard controller.inbox.cleared.canUndo, replying == nil, query.isEmpty else { return false }
             withAnimation(Motion.spatial(reduce)) { controller.inbox.undoClear() }
+            return true
+        default: break
+        }
+        guard mods.isEmpty else { return false }
+        switch (event.keyCode, false) {
         case (53, _): // Escape: the reply, then the search, then the popover
             if replying != nil {
                 replying = nil
@@ -122,7 +151,7 @@ struct PopoverView: View {
             guard replying == nil else { return false }
             if let item = items.first(where: { $0.id == selected }) ?? (query.isEmpty ? nil : items.first) {
                 open(item)
-            } else if !query.trimmingCharacters(in: .whitespaces).isEmpty, items.isEmpty, canStartMessage {
+            } else if !query.trimmingCharacters(in: .whitespaces).isEmpty, items.isEmpty, controller.canStartMessage {
                 controller.newMessage(to: query.trimmingCharacters(in: .whitespaces))
                 dismiss()
             } else {
@@ -135,10 +164,6 @@ struct PopoverView: View {
             return false
         }
         return true
-    }
-
-    private var canStartMessage: Bool {
-        controller.messages.supported && controller.messages.source?.canSendSms == true && !controller.paused
     }
 
     private func open(_ item: InboxItem) {
@@ -203,16 +228,20 @@ private struct SearchField: View {
     }
 }
 
-/// Paused on the phone: the calm paused blue, the user's own choice, never a warning. Only the
-/// phone resumes, so the line says where.
-private struct PausedLine: View {
-    let phone: String
-    let until: String
+/// What the phone's state means here, in one line above the list: paused (the calm paused blue,
+/// the user's own choice, never a warning; only the phone resumes, so it says where) or out of reach.
+/// The phone bar below says the state itself.
+private struct StateLine: View {
+    let symbol: String
+    let tint: Color
+    let ink: Color
+    let words: String
+    let more: String
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 7) {
-            Image(systemName: "pause.circle.fill").foregroundStyle(SeamStyle.paused)
-            Text("\(Text(until.isEmpty ? "Paused" : "Paused \(until)").foregroundStyle(SeamStyle.pausedText).fontWeight(.semibold)) · Nothing is read or sent. Resume on \(phone).")
+            Image(systemName: symbol).foregroundStyle(tint)
+            Text("\(Text(words).foregroundStyle(ink).fontWeight(.semibold)) · \(more)")
                 .foregroundStyle(SeamStyle.Pop.fg2)
                 .fixedSize(horizontal: false, vertical: true)
         }

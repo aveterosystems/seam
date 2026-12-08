@@ -151,6 +151,7 @@ final class SeamController {
         notifications.show(s.features?.notifications)
         status.show(s.features?.status)
         messages.show(s.features?.messages, capabilities: session?.phoneCapabilities ?? [], phone: session?.phone?.id)
+        phoneCapabilities = session?.phoneCapabilities ?? []
         if !messages.allowPending, inbox.askedToAllow { inbox.askedToAllow = false } // answered, or another phone
         refreshLink()
         if let whenOpen, s.opens >= waitingFor.opens {
@@ -248,6 +249,18 @@ final class SeamController {
     /// own side starts again and the line says to wake the phone.
     func reconnect() {
         computer?.reconnect() // a second tap while one is under way does nothing (SR-55-03)
+    }
+
+    /// What the phone said it can do in its last Hello.
+    private(set) var phoneCapabilities: [String] = []
+
+    /// The phone can be asked to pause from here: connected (so not paused) and it takes it.
+    var canPausePhone: Bool { connected && phoneCapabilities.contains(PauseChoice.capability) }
+
+    /// "Pause for 1 Hour" or "Pause Until Tomorrow": the phone pauses as if chosen there, and its
+    /// Hello brings the pause here. Only the phone resumes (a paused phone keeps no connection).
+    func pausePhone(_ choice: PauseChoice) {
+        computer?.pausePhone(untilMs: choice.until(Date()).ms)
     }
 
     /// "Copy diagnostics": what Seam did lately on this Mac, onto the clipboard for a bug report.
@@ -361,6 +374,7 @@ final class SeamController {
         clipboard.showDemo(clips: clips)
         demoCode = "482 913"
         paused = input.pausedUntilMs != nil
+        phoneCapabilities = [PauseChoice.capability]
         pairedAt = Calendar.current.date(from: DateComponents(year: 2026, month: 9, day: 14))
     }
 

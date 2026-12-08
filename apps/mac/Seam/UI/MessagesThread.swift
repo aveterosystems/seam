@@ -352,7 +352,7 @@ struct AppBadge {
         NSColor(srgbRed: 0x0B / 255, green: 0x7F / 255, blue: 0x6F / 255, alpha: 1).setFill()
         NSBezierPath(roundedRect: r, xRadius: 14, yRadius: 14).fill()
         let config = NSImage.SymbolConfiguration(pointSize: 32, weight: .semibold).applying(.init(paletteColors: [.white]))
-        if let glyph = NSImage(systemSymbolName: "message.fill", accessibilityDescription: nil)?.withSymbolConfiguration(config) {
+        if let glyph = NSImage(systemSymbolName: "text.bubble.fill", accessibilityDescription: nil)?.withSymbolConfiguration(config) {
             glyph.draw(in: NSRect(x: (64 - glyph.size.width) / 2, y: (64 - glyph.size.height) / 2, width: glyph.size.width, height: glyph.size.height))
         }
         return true

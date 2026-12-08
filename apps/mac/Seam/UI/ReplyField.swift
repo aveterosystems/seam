@@ -30,9 +30,11 @@ struct ReplyField: View {
                         .font(.system(size: 12))
                         .focused($focused)
                         .onSubmit(submit)
+                        .accessibilityLabel(prompt)
                     Button(action: submit) {
-                        Image(systemName: "arrow.up.circle.fill").font(.system(size: 17))
+                        Image(systemName: trimmed.isEmpty ? "arrow.up.circle" : "arrow.up.circle.fill").font(.system(size: 17))
                             .foregroundStyle(trimmed.isEmpty ? SeamStyle.Pop.fg3 : SeamStyle.teal)
+                            .contentTransition(.symbolEffect(.replace))
                     }
                     .buttonStyle(PressableStyle(scale: 0.9))
                     .disabled(trimmed.isEmpty)
@@ -41,7 +43,8 @@ struct ReplyField: View {
                 }
                 .padding(.leading, 10).padding(.trailing, 4)
                 .frame(height: 26)
-                .background(Capsule().fill(SeamStyle.Pop.fill))
+                // Lighter than the row it sits in, as Notification Centre's quick reply
+                .background(Capsule().fill(SeamStyle.Pop.module))
                 // The focus ring, as the system draws it: only while typing here
                 .overlay(Capsule().strokeBorder(SeamStyle.teal, lineWidth: focused ? 2 : 0))
                 .animation(Motion.ease(0.15), value: focused)
