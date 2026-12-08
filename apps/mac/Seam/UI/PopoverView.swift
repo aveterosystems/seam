@@ -214,18 +214,15 @@ private struct PausedLine: View {
     let until: String
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        HStack(alignment: .firstTextBaseline, spacing: 7) {
             Image(systemName: "pause.circle.fill").foregroundStyle(SeamStyle.paused)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(until.isEmpty ? "Paused on \(phone)" : "Paused on \(phone) \(until)")
-                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(SeamStyle.paused)
-                Text("Nothing is read or sent. Resume on \(phone).")
-                    .font(.system(size: 12)).foregroundStyle(SeamStyle.Pop.fg2)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            Text("\(Text(until.isEmpty ? "Paused" : "Paused \(until)").foregroundStyle(SeamStyle.pausedText).fontWeight(.semibold)) · Nothing is read or sent. Resume on \(phone).")
+                .foregroundStyle(SeamStyle.Pop.fg2)
+                .fixedSize(horizontal: false, vertical: true)
         }
+        .font(.system(size: 12))
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+        .padding(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
         .accessibilityElement(children: .combine)
     }
 }

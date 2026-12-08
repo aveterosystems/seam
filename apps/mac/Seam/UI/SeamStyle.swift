@@ -13,6 +13,8 @@ enum SeamStyle {
     static let danger = Color(light: 0xB4232F, dark: 0xFF7B86)
     /// Paused: the user's own choice, so a calm blue (Android's tertiary), never the warning amber.
     static let paused = Color(light: 0x32628D, dark: 0x5B8FC4)
+    /// Paused, as words: lighter in dark so small text keeps 4.5:1 on the popover's glass (Linux's value).
+    static let pausedText = Color(light: 0x32628D, dark: 0xA0C6F0)
     /// The live dot and done ticks ("✓ Copied"): the same green in both themes, as in the prototypes.
     static let live = Color(light: 0x34C759, dark: 0x34C759)
     /// The bolt and the moon: the yellow of the prototypes' ⚡ and 🌙.

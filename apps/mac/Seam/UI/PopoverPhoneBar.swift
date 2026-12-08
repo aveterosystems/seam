@@ -60,7 +60,7 @@ struct PhoneBar: View {
                     Text(name).font(.system(size: 13, weight: .semibold)).lineLimit(1).layoutPriority(1)
                     SwapText(controller.pausedUntil.map { $0.isEmpty ? "Paused" : "Paused \($0)" } ?? look.statusLine)
                         .font(.system(size: 12))
-                        .foregroundStyle(controller.paused ? SeamStyle.paused : SeamStyle.Pop.fg2)
+                        .foregroundStyle(controller.paused ? SeamStyle.pausedText : SeamStyle.Pop.fg2)
                     if look.connected, let symbol = look.icon?.symbol {
                         Image(systemName: symbol).font(.system(size: 11, weight: .medium)).foregroundStyle(SeamStyle.Pop.fg2)
                             .contentTransition(.symbolEffect(.replace))

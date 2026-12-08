@@ -51,13 +51,13 @@ enum DemoPopover {
         }
     }
 
-    /// `SEAM_DEMO_KEYS=down,down,tab,esc`: presses those keys in the popover's own window, 0.8 s apart,
+    /// `SEAM_DEMO_KEYS=down,down,tab,esc`: presses those keys in the popover's own window, 1.6 s apart,
     /// and prints each step, to walk a keyboard flow without taking anyone's focus.
     static func press(in window: NSWindow?) {
         guard let window, let keys = ProcessInfo.processInfo.environment["SEAM_DEMO_KEYS"] else { return }
         let codes: [String: UInt16] = ["down": 125, "up": 126, "tab": 48, "return": 36, "esc": 53, "cmdz": 6, "cmdk": 40]
         for (i, key) in keys.split(separator: ",").enumerated() {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2 + 0.8 * Double(i)) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2 + 1.6 * Double(i)) {
                 guard let code = codes[String(key)] else { return }
                 let started = Date()
                 let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: key.hasPrefix("cmd") ? .command : [],

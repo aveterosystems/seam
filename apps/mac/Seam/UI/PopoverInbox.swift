@@ -268,11 +268,17 @@ private struct AllowBlock: View {
                 .font(.system(size: 12)).foregroundStyle(SeamStyle.Pop.fg2)
                 .fixedSize(horizontal: false, vertical: true)
             if asked {
-                // What to do now, at full contrast: an instruction, not a greyed button
-                Label("Check \(phone) and tap Allow", systemImage: "iphone")
-                    .font(.system(size: 12, weight: .semibold)).foregroundStyle(SeamStyle.tealInk)
-                    .padding(.top, 6)
-                    .transition(.opacity)
+                // What to do now, as status, with a quiet way to ask again (the phone takes one every 30 s)
+                HStack(spacing: 8) {
+                    Label("Check \(phone) and tap Allow", systemImage: "iphone")
+                        .font(.system(size: 12, weight: .medium)).foregroundStyle(SeamStyle.Pop.fg)
+                    Spacer(minLength: 0)
+                    Button("Ask again") { controller.messages.askToAllow() }
+                        .buttonStyle(.bordered).controlSize(.small)
+                        .disabled(controller.paused)
+                }
+                .padding(.top, 6)
+                .transition(.opacity)
             } else {
                 Button("Ask on \(phone)") {
                     controller.messages.askToAllow()
@@ -285,7 +291,7 @@ private struct AllowBlock: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(EdgeInsets(top: 8, leading: 16, bottom: 18, trailing: 16))
+        .padding(EdgeInsets(top: 8, leading: 16, bottom: 12, trailing: 16))
     }
 }
 
@@ -293,9 +299,9 @@ private struct AllowBlock: View {
 private struct CaughtUp: View {
     var body: some View {
         VStack(spacing: 6) {
-            // The stitch, solid and still: connected, nothing waiting
-            Capsule().fill(SeamStyle.teal).frame(width: 32, height: 2.5)
-            .padding(.bottom, 4)
+            // Seam's own stitch, solid: connected, nothing waiting
+            Stitch(line: .solid).frame(width: 56)
+                .padding(.bottom, 4)
             .accessibilityHidden(true)
             Text("All caught up").font(.system(size: 13, weight: .semibold))
             Text("New messages and notifications show here").font(.system(size: 12)).foregroundStyle(SeamStyle.Pop.fg2)
