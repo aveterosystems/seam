@@ -68,7 +68,8 @@ internal fun TextsItem(allowed: Boolean, inSettings: Boolean = false, onChanged:
         }
     }
     Item(
-        title = "Texts on your computer",
+        // Short, so it stays one line beside Allow; the section or checklist around it says where they go
+        title = "Texts",
         // Settings' rows lead with their state, as "On · sends your copies" does; the checklist's say Allowed
         subtitle = when {
             inSettings -> if (allowed) "On · read and reply there" else "Off · allow to read and reply there"

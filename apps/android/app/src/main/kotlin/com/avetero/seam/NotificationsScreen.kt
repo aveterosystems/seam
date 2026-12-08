@@ -188,7 +188,7 @@ fun NotificationsScreen(feature: NotificationsFeature, messages: MessagesSummary
         if (!access) item("access") { Box(apart) { Section(null) { NotificationAccessItem(access, why = "Lets banners from your apps show on your computer") } } }
         item("master") {
             Box(apart.graphicsLayer { alpha = picking }) {
-                MasterCard(on, if (access) notificationsLine(prefs, macPaused) else "Allow Notifications and chats above first", access && !selecting, { locked }, feature::setEnabled,
+                MasterCard(on, if (access) notificationsLine(prefs, macPaused) else "Off", access && !selecting, { locked }, feature::setEnabled,
                     // Light, picking: the card eases to the surface so only the toolbar stays mint; dark's dim already does it
                     quiet = selecting && MaterialTheme.colorScheme.surface.luminance() > 0.5f, paused = macPaused)
             }
@@ -234,7 +234,7 @@ fun NotificationsScreen(feature: NotificationsFeature, messages: MessagesSummary
         if (prefs.apps.isEmpty()) item("empty") {
             Unfold(access) { Box(apart.then(dimmed)) { Section(null) { Item("No apps yet", "Apps that can notify show here once Notifications and chats is allowed") } } }
         } else item("search") {
-            Unfold(access) { Box(apart.then(stilled).padding(bottom = 10.dp)) { SearchField(query, enabled = live) { query = it } } }
+            Unfold(access) { Box(apart.then(stilled)) { Section("Apps", above = { SearchField(query, enabled = live) { query = it } }) {} } }
         }
         // Each row is its own item, so a long list composes only what's on screen; filtering moves them (catalogue 5, 6)
         items(prefs.apps.filter { it.id in ids || it.id in drawn }, key = { it.id }) { a ->
@@ -305,8 +305,14 @@ internal fun MasterCard(on: Boolean, summary: String, enabled: Boolean, locked: 
                 Text(it, color = ink.copy(alpha = 0.8f), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"))
             }
         }
-        // Material's own disabled-off colours, composited over this card rather than the page (its default), so the outline shows
-        MaterialExpressiveTheme(colorScheme = MaterialTheme.colorScheme.copy(surface = bg)) { SeamSwitch(on, null, enabled) }
+        // Material's own disabled-off colours, composited over this card rather than the page (its default), so the outline shows;
+        // paused, the switch takes the paused blue with its card
+        val p = on && paused && !quiet
+        MaterialExpressiveTheme(colorScheme = scheme.copy(
+            surface = bg,
+            primary = if (p) scheme.tertiary else scheme.primary, onPrimary = if (p) scheme.onTertiary else scheme.onPrimary,
+            onPrimaryContainer = if (p) scheme.onTertiaryContainer else scheme.onPrimaryContainer,
+        )) { SeamSwitch(on, null, enabled) }
     }
 }
 
