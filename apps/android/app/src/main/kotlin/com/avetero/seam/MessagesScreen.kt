@@ -4,7 +4,8 @@ package com.avetero.seam
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
@@ -38,7 +39,7 @@ internal fun messagesLine(
     allowed: Boolean = true, pause: String? = null, textsInBuild: Boolean = true,
 ): String = when {
     // The computer asked and nothing goes until you allow it here (the one-time ask's notification offers the same)
-    waiting -> "Off · computer is asking"
+    waiting -> "Your computer is asking for your texts and chats"
     !allowed -> "Off"
     !asked -> "Open Messages on your computer"
     // On, but nothing can come yet: the line says what it waits for, never "Off" beside an on switch
@@ -85,7 +86,7 @@ private fun rememberFoundChatApps(): List<ChatApp> {
 
 /** Settings › Messages, bound to the feature. [pause]: the status chip's words while paused here. */
 @Composable
-fun MessagesPage(feature: MessagesFeature, pause: String? = null, onBack: () -> Unit) {
+fun MessagesPage(feature: MessagesFeature, pause: String? = null, onResume: () -> Unit = {}, onBack: () -> Unit) {
     val apps by feature.apps.collectAsStateWithLifecycle()
     val asked by feature.asked.collectAsStateWithLifecycle()
     val waiting by feature.waitingForAllow.collectAsStateWithLifecycle()
@@ -99,7 +100,7 @@ fun MessagesPage(feature: MessagesFeature, pause: String? = null, onBack: () -> 
         },
         detected = rememberFoundChatApps(), onAdd = feature::addApp, onRemove = feature::removeApp,
         launchable = { withContext(Dispatchers.IO) { runCatching { ChatAppFinder.launchable(context) }.getOrDefault(emptyList()) } },
-        allowed = allowed, onTurnOff = feature::turnOff, pause = pause,
+        allowed = allowed, onTurnOff = feature::turnOff, pause = pause, onResume = onResume,
         onBack = onBack,
     )
 }
@@ -121,6 +122,7 @@ fun MessagesScreen(
     allowed: Boolean = true,
     onTurnOff: () -> Unit = {},
     pause: String? = null,
+    onResume: () -> Unit = {},
     now: Long = System.currentTimeMillis(),
     onBack: () -> Unit,
 ) {
@@ -130,21 +132,37 @@ fun MessagesScreen(
     var picking by remember { mutableStateOf(adding) }
     var removing by remember { mutableStateOf<ChatApp?>(null) }
     // Off, or without access, no chat can arrive: the list dims and holds, as Computer notifications' does
-    val live = access && allowed
+    val live = access && allowed && asked
     val dim by animateFloatAsState(if (live) 1f else 0.4f, Motion.ease(400), label = "dim")
     SubScreen("Messages", onBack) {
         // The same switch as Computer notifications' card: on is Allow, off withdraws it
         MasterCard(
-            allowed, messagesLine(asked, access, texts, list.count { apps.on(it.id) }, waiting, allowed, pause, textsInThisBuild),
+            allowed,
+            // Asking, the card is the question itself, worded as the ask's notification
+            when {
+                waiting -> "Nothing from your texts or chats leaves this phone until you allow it"
+                // The Home and Settings line names the access; here the rows below hold it
+                allowed && !access && !texts -> "On · needs access below"
+                else -> messagesLine(asked, access, texts, list.count { apps.on(it.id) }, waiting, allowed, pause, textsInThisBuild)
+            },
             enabled = true, locked = { 1f }, onChange = { if (it) onAllow() else onTurnOff() }, paused = pause != null,
             // On, but nothing can come until texts or access is allowed below: not the healthy teal
-            quiet = !access && !texts,
+            // Nor before the computer has asked: nothing flows yet
+            quiet = (!access && !texts) || !asked,
+            // The computer's ask is a decision, not Off: Allow is the card's one action
+            onAllow = if (waiting) onAllow else null,
+            title = if (waiting) "Show texts and chats on your computer?" else "Show on your computer",
         )
-        Unfold(textsInThisBuild || !access) {
+        // Paused here, as Computer notifications' paused row: what it means, and the way out
+        if (pause != null && allowed && asked) Section(null) {
+            Item("Nothing is read or sent while paused") { Pill("Resume", onResume, PillKind.Filled) }
+        }
+        // Asking, the card's Allow is the one thing to do: the rest waits under it
+        Unfold(!waiting && (textsInThisBuild || !access)) {
             Section("Where they come from") {
                 if (textsInThisBuild) TextsItem(texts, inSettings = true)
                 // Chats come from their notifications: Messages' own ask, whatever Computer notifications is set to
-                Unfold(!access) { NotificationAccessItem(false, why = "So chats from your messaging apps can show") }
+                Unfold(!access) { NotificationAccessItem(false, why = "Lets chats from your apps show") }
             }
         }
         Section(
@@ -152,10 +170,12 @@ fun MessagesScreen(
             // The reason sits by the dimmed list, so it still reads once the switch or access row scrolls away
             above = when {
                 live -> null
+                waiting -> ({ Footnote("Tap Allow above to change these") })
+                !asked -> ({ Footnote("Open Messages on your computer to change these") })
                 !allowed -> ({ Footnote("Turn on Show on your computer to change these") })
                 else -> ({ Footnote("Allow Notifications and chats above to change these") })
             },
-            footnote = if (list.isEmpty()) null else "Touch and hold an app to remove it. RCS messages you send from this phone don't show on your computer.",
+            footnote = if (list.isEmpty()) null else "RCS messages you send from this phone don't show on your computer.\nTouch and hold an app to remove it.",
         ) {
             // A row, as Computer notifications' "No apps yet": a page-sized empty state would outweigh the card above
             if (list.isEmpty()) Item("No chat apps found", "Apps show here when a chat arrives, or add one. All start switched on.", lead = painterResource(R.drawable.ic_message), faded = dim)
@@ -169,7 +189,8 @@ fun MessagesScreen(
                 Item(
                     if (texting) "RCS chats" else a.name,
                     when {
-                        texting -> "${a.name} · ${activity.replaceFirstChar { it.lowercase() }}"
+                        // "Messages · …" under the Messages page read as the feature itself
+                        texting -> "${if (a.name == "Messages") "Your texting app" else a.name}\n$activity"
                         apps.byHand(a.id) -> "Added by you · ${activity.replaceFirstChar { it.lowercase() }}"
                         else -> activity
                     },
@@ -180,7 +201,7 @@ fun MessagesScreen(
                     onLongClick = if (live && !texting) ({ removing = a }) else null, longClickLabel = "Remove",
                 ) {
                     // Held, the switch fades with its row, so it never looks usable
-                    Box(Modifier.graphicsLayer { alpha = dim }) { SeamSwitch(on, null, enabled = live) }
+                    HeldSwitch(on, live, dim)
                 }
             }
             Item(
@@ -193,7 +214,7 @@ fun MessagesScreen(
     removing?.let { a ->
         SeamDialog("Remove ${a.name}?", "Its chats leave your computer, and no new ones come. You can add it again.", onDismiss = { removing = null }) { close ->
             Pill("Cancel", close, PillKind.Text)
-            Pill("Remove", { close(); onRemove(a.id) })
+            Pill("Remove", { close(); onRemove(a.id) }, PillKind.Destructive)
         }
     }
 }
@@ -206,7 +227,7 @@ fun MessagesScreen(
 private fun AddChatAppSheet(listed: Set<String>, launchable: suspend () -> List<ChatApp>, onDismiss: () -> Unit, onPick: (ChatApp) -> Unit) {
     val apps = produceState<List<ChatApp>?>(null) { value = launchable() }.value
     var query by remember { mutableStateOf("") }
-    SeamSheet("Add an app", "Everything its notifications show is kept in Messages on your computer", onDismiss) { close ->
+    SeamSheet("Add an app", "Pick one whose notifications are chats. They show in Messages on your computer", onDismiss) { close ->
         SearchField(query, enabled = true) { query = it }
         Spacer(Modifier.height(12.dp))
         val shown = apps.orEmpty().filter { it.id !in listed && (query.isBlank() || it.name.contains(query.trim(), ignoreCase = true)) }
@@ -219,7 +240,7 @@ private fun AddChatAppSheet(listed: Set<String>, launchable: suspend () -> List<
                     Item(a.name, lead = icon ?: painterResource(R.drawable.ic_app), leadIsImage = icon != null, vertical = 10.dp, onClick = {
                         onPick(a)
                         close()
-                    })
+                    }) { Icon(painterResource(R.drawable.ic_add), contentDescription = null, tint = MaterialTheme.colorScheme.primary) }
                 }
             }
         }

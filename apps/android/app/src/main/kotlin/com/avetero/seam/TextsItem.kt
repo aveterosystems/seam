@@ -72,9 +72,9 @@ internal fun TextsItem(allowed: Boolean, inSettings: Boolean = false, onChanged:
         title = "Texts",
         // Settings' rows lead with their state, as "On · sends your copies" does; the checklist's say Allowed
         subtitle = when {
-            inSettings -> if (allowed) "On · read and reply there" else "Off · allow to read and reply there"
+            inSettings -> if (allowed) "On · read and reply on your computer" else "Off · read and reply on your computer"
             allowed -> "Allowed"
-            else -> "Read and reply to texts there"
+            else -> "Read and reply on your computer"
         },
         lead = painterResource(R.drawable.ic_message),
         onClick = if (!allowed) allow else if (inSettings) ({ explain = true }) else null,

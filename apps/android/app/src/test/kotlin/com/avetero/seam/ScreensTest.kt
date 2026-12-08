@@ -20,6 +20,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
@@ -185,7 +186,7 @@ class ScreensTest(private val dark: Boolean) {
         shot("home-paused")
     }
     @Test fun homeMessagesWaiting() {
-        show { home(Looks.sameWifi, messages = MessagesSummary("Off · computer is asking", waiting = true)) }
+        show { home(Looks.sameWifi, messages = MessagesSummary("Your computer is asking for your texts and chats", waiting = true)) }
         rule.onNodeWithText("Allow").assertExists()
         shot("home-messages-waiting")
     }
@@ -299,10 +300,10 @@ class ScreensTest(private val dark: Boolean) {
     @Test fun messagesWaitingForAllow() {
         var allowed = false
         show { MessagesScreen(com.avetero.seam.feature.messages.ChatApps(), null, asked = false, { _, _ -> }, waiting = true, onAllow = { allowed = true }, allowed = false) {} }
-        rule.onNodeWithText("Off · computer is asking").assertExists()
+        rule.onNodeWithText("Show texts and chats on your computer?").assertExists()
         shot("messages-waiting")
-        // Show on your computer is the switch: turning it on is Allow
-        rule.onNodeWithText("Show on your computer").performClick()
+        // The ask is a decision: the card's Allow is its one action
+        rule.onAllNodesWithText("Allow")[0].performClick()
         assertTrue(allowed)
     }
 

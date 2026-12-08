@@ -305,7 +305,7 @@ internal fun Item(
     checked: Boolean? = null,
     /** The subtitle's leading number counts to a new value (catalogue 4) instead of swapping. */
     countSubtitle: Boolean = false,
-    /** Dims the lead and words but not the end's switch or button, which shows its own state (a list held without access). */
+    /** A held row (a list waiting on access): below 1 the lead fades to this and the title takes the quieter ink, words staying 4.5:1; the end's switch or button shows its own state. */
     faded: Float = 1f,
     start: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
@@ -354,8 +354,10 @@ internal fun Item(
             }
             Layout(
                 content = {
-                    Column(Modifier.graphicsLayer { alpha = faded }) {
-                        Text(title, style = titleStyle)
+                    Column {
+                        // Held words keep their contrast: the title only quietens to onSurfaceVariant, never fades
+                        val held by animateFloatAsState(if (faded < 1f) 1f else 0f, Motion.ease(400), label = "held")
+                        Text(title, style = titleStyle, color = lerp(ink, scheme.onSurfaceVariant, held))
                         if (subtitle != null || mono != null) {
                             val sub = if (highlighted || plain) ink.copy(alpha = 0.75f) else scheme.onSurfaceVariant
                             val style = MaterialTheme.typography.bodyMedium.copy(lineBreak = LineBreak.Heading)
@@ -470,13 +472,20 @@ internal fun SwitchItem(
     enabled: Boolean = true,
     /** [lead] is an app's own icon, shown as is. */
     leadIsImage: Boolean = false,
+    /** Held: see [Item]'s faded. */
+    faded: Float = 1f,
 ) {
     val toggle = withToggleHaptic(onChange)
-    Item(title, subtitle, lead = lead, leadIsImage = leadIsImage, highlighted = highlightWhenOn && checked, role = Role.Switch, onClick = if (enabled) ({ toggle(!checked) }) else null, bounce = checked, checked = checked) {
+    Item(title, subtitle, lead = lead, leadIsImage = leadIsImage, highlighted = highlightWhenOn && checked, role = Role.Switch, onClick = if (enabled) ({ toggle(!checked) }) else null, bounce = checked, checked = checked, faded = faded) {
         // The row is the one toggle TalkBack stops on; the switch only shows it
-        SeamSwitch(checked, null, enabled)
+        HeldSwitch(checked, enabled, faded)
     }
 }
+
+/** A row's switch that only shows its state; held ([faded] below 1), it fades to 60% with the row, so it never looks usable. */
+@Composable
+internal fun HeldSwitch(checked: Boolean, enabled: Boolean, faded: Float) =
+    Box(Modifier.graphicsLayer { alpha = 0.6f + (faded - 0.4f).coerceAtLeast(0f) * 2f / 3f }) { SeamSwitch(checked, null, enabled) }
 
 /** [onChange] with the system's toggle tick, on or off. */
 @Composable

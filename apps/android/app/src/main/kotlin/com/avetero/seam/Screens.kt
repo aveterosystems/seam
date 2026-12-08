@@ -223,7 +223,8 @@ internal fun FirstRunPage(hero: LinkLook, title: String, body: String, action: @
             val more by animateFloatAsState(if (scroll.canScrollForward) 1f else 0f, Motion.ease(300), label = "more")
             val above by animateFloatAsState(if (scroll.canScrollBackward) 1f else 0f, Motion.ease(300), label = "above")
             val surface = MaterialTheme.colorScheme.surface
-            Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(24.dp).graphicsLayer { alpha = above }
+            // Tall enough that a cookie scrolled under the bar melts away rather than meeting a hard edge
+            Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(56.dp).graphicsLayer { alpha = above }
                 .background(Brush.verticalGradient(listOf(surface, surface.copy(alpha = 0f)))))
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(40.dp).graphicsLayer { alpha = more }
                 .background(Brush.verticalGradient(listOf(surface.copy(alpha = 0f), surface))))

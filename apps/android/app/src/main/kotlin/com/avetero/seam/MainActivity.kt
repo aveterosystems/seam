@@ -155,7 +155,7 @@ class MainActivity : ComponentActivity() {
                 Pages(pages, onPop = { pages = pages.dropLast(1) }) { page, back ->
                 when (page) {
                 Page.Notifications -> NotificationsScreen(notifications, onBack = back, messages = messagesSummary, onOpenMessages = { pages = pages + Page.Messages })
-                Page.Messages -> MessagesPage(messages, pause, onBack = back)
+                Page.Messages -> MessagesPage(messages, pause, onResume = { session.resume() }, onBack = back)
                 Page.Settings -> SettingsScreen(
                     macName = macName,
                     clipboard = clipboardStatus,

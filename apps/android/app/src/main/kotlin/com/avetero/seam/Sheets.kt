@@ -292,7 +292,8 @@ internal fun SeamDialog(
         ) {
             if (icon != null) Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(26.dp).align(Alignment.CenterHorizontally))
             Text(
-                title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center,
+                // M3: a title centres only under a hero icon
+                title, style = MaterialTheme.typography.headlineSmall, textAlign = if (icon != null) TextAlign.Center else TextAlign.Start,
                 modifier = Modifier.fillMaxWidth().padding(top = if (icon != null) 12.dp else 0.dp, bottom = 10.dp),
             )
             Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 20.dp))

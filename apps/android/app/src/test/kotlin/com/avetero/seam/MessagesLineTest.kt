@@ -14,7 +14,7 @@ class MessagesLineTest {
         assertEquals("Paused · until 05:22", line(pause = "Paused · until 05:22"))
         assertEquals("texts only, paused", "Paused · until 05:22", line(pause = "Paused · until 05:22", access = false))
         assertEquals("off stays off while paused", "Off", line(pause = "Paused · until 05:22", allowed = false))
-        assertEquals("the computer's ask still waits for Allow", "Off · computer is asking", line(pause = "Paused · until 05:22", waiting = true, allowed = false))
+        assertEquals("the computer's ask still waits for Allow", "Your computer is asking for your texts and chats", line(pause = "Paused · until 05:22", waiting = true, allowed = false))
     }
 
     @Test fun turnedOffIsOff() = assertEquals("Off", line(allowed = false))
