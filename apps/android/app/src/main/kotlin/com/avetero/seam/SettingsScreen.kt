@@ -176,7 +176,7 @@ private fun EncryptedItem(code: String?) {
 private fun ReachesSheet(messages: Boolean, notifications: Boolean, clipboard: ClipboardStatus, keepPasswords: Boolean, onDismiss: () -> Unit) =
     SeamSheet("What reaches your computer", "End-to-end encrypted. Nothing is read or sent while Seam is paused.", onDismiss) {
         Section(null) {
-            if (messages) Item("Messages", "Texts, and chats from the apps on in Messages", lead = painterResource(R.drawable.ic_message))
+            if (messages) Item("Messages", "Texts, and chats from apps you turn on in Messages", lead = painterResource(R.drawable.ic_message))
             if (notifications) Item("Computer notifications", "Banners from the apps you set to On or Sender only", lead = painterResource(R.drawable.ic_bell))
             Item(
                 "Clipboard",

@@ -2,7 +2,9 @@
 package com.avetero.seam
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
@@ -36,7 +38,7 @@ internal fun messagesLine(
     allowed: Boolean = true, pause: String? = null, textsInBuild: Boolean = true,
 ): String = when {
     // The computer asked and nothing goes until you allow it here (the one-time ask's notification offers the same)
-    waiting -> "Off · waiting for you to allow it"
+    waiting -> "Off · your computer is asking for them"
     !allowed -> "Off"
     !asked -> "Open Messages on your computer"
     // On, but nothing can come yet: the line says what it waits for, never "Off" beside an on switch
@@ -135,12 +137,14 @@ fun MessagesScreen(
         MasterCard(
             allowed, messagesLine(asked, access, texts, list.count { apps.on(it.id) }, waiting, allowed, pause, textsInThisBuild),
             enabled = true, locked = { 1f }, onChange = { if (it) onAllow() else onTurnOff() }, paused = pause != null,
+            // On, but nothing can come until texts or access is allowed below: not the healthy teal
+            quiet = !access && !texts,
         )
         Unfold(textsInThisBuild || !access) {
             Section("Where they come from") {
                 if (textsInThisBuild) TextsItem(texts, inSettings = true)
                 // Chats come from their notifications: Messages' own ask, whatever Computer notifications is set to
-                Unfold(!access) { NotificationAccessItem(false, why = "Lets RCS, WhatsApp and other chats show on your computer", optional = true) }
+                Unfold(!access) { NotificationAccessItem(false, why = "Lets RCS, WhatsApp and other chats show on your computer") }
             }
         }
         Section(
@@ -154,7 +158,7 @@ fun MessagesScreen(
             footnote = if (list.isEmpty()) null else "Touch and hold an app to remove it. RCS messages you send from this phone don't show on your computer.",
         ) {
             // A row, as Computer notifications' "No apps yet": a page-sized empty state would outweigh the card above
-            if (list.isEmpty()) Item("No chat apps found", "Apps show here when a chat arrives, or add one. Each starts on", lead = painterResource(R.drawable.ic_message))
+            if (list.isEmpty()) Item("No chat apps found", "Apps show here when a chat arrives, or add one. All start switched on.", lead = painterResource(R.drawable.ic_message))
             // The texting app leads, named for what it carries, so it never reads as Messages' own switch
             for (a in list.sortedBy { it.id != defaultSms?.id }) {
                 val icon = appIcon(a.id)
@@ -174,7 +178,10 @@ fun MessagesScreen(
                     onClick = if (live) ({ onSwitch(a.id, !on) }) else null,
                     // The texting app carries RCS: it stays, switched off at most
                     onLongClick = if (live && !texting) ({ removing = a }) else null, longClickLabel = "Remove",
-                ) { SeamSwitch(on, null, enabled = live) }
+                ) {
+                    // Held, the switch fades with its row (not to 40%, where dark's teal turns murky), so it never looks usable
+                    Box(Modifier.graphicsLayer { alpha = 0.5f + dim / 2 }) { SeamSwitch(on, null, enabled = live) }
+                }
             }
             Item(
                 "Add an app", lead = painterResource(R.drawable.ic_add), faded = dim,

@@ -219,9 +219,12 @@ internal fun FirstRunPage(hero: LinkLook, title: String, body: String, action: @
                 }
                 content()
             }
-            // More below: the list fades into the page above the action, so it reads as one that scrolls
+            // More below: the list fades into the page above the action, so it reads as one that scrolls; scrolled, the top fades under the bar too
             val more by animateFloatAsState(if (scroll.canScrollForward) 1f else 0f, Motion.ease(300), label = "more")
+            val above by animateFloatAsState(if (scroll.canScrollBackward) 1f else 0f, Motion.ease(300), label = "above")
             val surface = MaterialTheme.colorScheme.surface
+            Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(24.dp).graphicsLayer { alpha = above }
+                .background(Brush.verticalGradient(listOf(surface, surface.copy(alpha = 0f)))))
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(40.dp).graphicsLayer { alpha = more }
                 .background(Brush.verticalGradient(listOf(surface.copy(alpha = 0f), surface))))
         }

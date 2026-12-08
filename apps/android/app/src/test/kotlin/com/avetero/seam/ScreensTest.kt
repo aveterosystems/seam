@@ -185,7 +185,7 @@ class ScreensTest(private val dark: Boolean) {
         shot("home-paused")
     }
     @Test fun homeMessagesWaiting() {
-        show { home(Looks.sameWifi, messages = MessagesSummary("Off · waiting for you to allow it", waiting = true)) }
+        show { home(Looks.sameWifi, messages = MessagesSummary("Off · your computer is asking for them", waiting = true)) }
         rule.onNodeWithText("Allow").assertExists()
         shot("home-messages-waiting")
     }
@@ -299,7 +299,7 @@ class ScreensTest(private val dark: Boolean) {
     @Test fun messagesWaitingForAllow() {
         var allowed = false
         show { MessagesScreen(com.avetero.seam.feature.messages.ChatApps(), null, asked = false, { _, _ -> }, waiting = true, onAllow = { allowed = true }, allowed = false) {} }
-        rule.onNodeWithText("Off · waiting for you to allow it").assertExists()
+        rule.onNodeWithText("Off · your computer is asking for them").assertExists()
         shot("messages-waiting")
         // Show on your computer is the switch: turning it on is Allow
         rule.onNodeWithText("Show on your computer").performClick()
