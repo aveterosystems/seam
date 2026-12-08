@@ -381,7 +381,7 @@ class ScreensTest(private val dark: Boolean) {
         // Only copies marked as passwords are held back: a share goes as it is (SensitiveClipTest)
         rule.onNodeWithText("except passwords and codes that apps mark sensitive", substring = true).assertExists()
         // The switch's own line claims only copies: what you share on purpose goes (SensitiveClipTest)
-        rule.onNodeWithText("Passwords and codes you copy aren't sent").assertExists()
+        rule.onNodeWithText("Copies apps mark as passwords or codes aren't sent").assertExists()
     }
 
     /** Messages off, or never asked for: the summary doesn't say texts reach the computer. */
