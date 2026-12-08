@@ -47,7 +47,7 @@ Your phone's charge sits right on your desktop, so you know when it needs a char
 
 ### 💬 Texts on your computer
 
-Read and reply to your texts from your phone's number, in a full Messages window. Turning on Messages covers SMS, MMS, RCS and chat apps: your SMS and MMS conversations come from the phone itself, and chats from apps like Google Messages (RCS), WhatsApp and Signal come from their notifications. You don't need Computer notifications on for that. A reply goes out from the phone at once while it's connected; one written while the phone is asleep or out of reach says it's waiting, and never leaves more than an hour late.
+Read and reply to your texts from your phone's number, in Seam's own window. Turning on Messages covers SMS, MMS, RCS and chat apps: your SMS and MMS conversations come from the phone itself, and chats from apps like Google Messages (RCS), WhatsApp and Signal come from their notifications. You don't need Computer notifications on for that. A reply goes out from the phone at once while it's connected; one written while the phone is asleep or out of reach says it's waiting, and never leaves more than an hour late.
 
 The first time your computer asks, your phone asks you to allow it, and nothing is shared until you do. Missed it? Your computer can ask on the phone again. Messages has its own switch on the phone, **Show on your computer**: turn it off and every conversation leaves your computer, and nothing more is shared until you turn it back on.
 
@@ -56,7 +56,7 @@ On Android, RCS and chat apps need Seam to have notification access, since their
 Conversations are never saved on your computer: they come from the phone each time Seam starts. Chats are kept only in the phone's memory, so after the phone restarts they begin again from the next notification. Only a reply still waiting for the phone is kept, encrypted, until it goes or its hour is up, then removed from disk.
 
 <p align="center">
-  <img src="assets/readme/messages.png" width="640" alt="Seam's Messages window, texting from the phone's number">
+  <img src="assets/readme/messages.png" width="640" alt="Seam's window on a Mac: Messages, with Notifications and Clipboard as tabs beside it, texting from the phone's number">
 </p>
 
 ### Coming soon

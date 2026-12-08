@@ -52,7 +52,13 @@ struct MainWindow: View {
             if !NSApp.quietDemo { NSApp.setActivationPolicy(.regular) }
             NSApp.dockTile.badgeLabel = unread > 0 ? "\(unread)" : nil // once it has a Dock icon
             ConversationKeys.start(controller)
-            NSApp.activateUnlessQuiet()
+            // After the switch to a Dock app has taken: until then macOS ignores a menu bar app asking
+            // to come forward, and the window opened behind whatever was in front
+            DispatchQueue.main.async {
+                guard !NSApp.quietDemo else { return }
+                NSApp.activate()
+                NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true }?.makeKeyAndOrderFront(nil)
+            }
             openRequestedPane()
             #if DEBUG
             if ProcessInfo.processInfo.environment["SEAM_DEMO_MESSAGES"] == "compose" { model.composing = true }
