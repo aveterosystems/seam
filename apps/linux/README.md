@@ -2,7 +2,7 @@
 
 A native GTK 4 and libadwaita app in Rust, for GNOME and KDE Plasma on Wayland. It shows your phone's texts and chats (Messages), your phone's notifications (reply, buttons, dismiss on both), syncs the clipboard both ways and shows the phone's battery, like the Mac app. It follows the GNOME Human Interface Guidelines and keeps running in the background when its window closes.
 
-> **Status:** 0.5.0. Pairs with an Android phone by QR code, connects on the same Wi‑Fi or through Tor, shows the phone's notifications as banners with reply, buttons and dismiss, syncs the clipboard both ways (automatically with the GNOME extension or Klipper, otherwise with Send Clipboard), shows the phone's battery and sends this computer's, and opens at login if you ask. Tested on Fedora 45 with GNOME 51 and Plasma 6.8. Install it from Seam's own signed Flatpak repo, not Flathub: see [Install › Linux](../../README.md#linux).
+> **Status:** 0.5.0. Pairs with an Android phone by QR code, connects on the same Wi‑Fi or through Tor, shows the phone's notifications as banners with reply, buttons and dismiss, syncs the clipboard both ways (automatically with the GNOME extension or Klipper, otherwise with Send Clipboard), shows the phone's texts and chats in Messages and its battery, sends this computer's battery, can pause the phone for an hour or until tomorrow (Preferences › Phone; you resume on the phone), and opens at login if you ask. Tested on Fedora 45 with GNOME 51 and Plasma 6.8. Install it from Seam's own signed Flatpak repo, not Flathub: see [Install › Linux](../../README.md#linux).
 
 ## How it's put together
 
@@ -34,6 +34,7 @@ flowchart TB
 
 Messages is first in the sidebar once the phone says it speaks `messages.v1`; a phone with an older Seam gets a page asking to update it. It shows the phone's SMS threads (the `full` Android flavour, with SMS access allowed) and chat apps' conversations built from their notifications, whose history starts when Seam saw them. Nothing is saved on this computer: the conversations come from the phone each run (`core/seam-computer`'s `features::messages`).
 
+- Until the phone allows it, the page says **Allow Messages on Your Phone**, with **Ask on Phone**. Once pressed it says to tap Allow on the phone and offers **Ask Again**, which shows the phone's Allow notification again (the phone spaces the asks out). It's off while paused or away.
 - A conversation open on screen is read, and only while it's on screen: going back to the list, another page, or closing the window tells the core none is open.
 - A reply goes at once while the phone is connected. Otherwise it waits ("Will send when your phone is back") and after an hour shows as not sent, with Retry and Delete. While Seam is paused on the phone, nothing is sent and Retry waits for the resume.
 - Search looks at names, numbers and each conversation's latest text: the computer only has a conversation's messages while it's open.

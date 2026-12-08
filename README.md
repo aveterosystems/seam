@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/readme/hero-animated.png" width="560" alt="Text copied on the Mac appears on the Android phone a moment later">
+  <img src="assets/readme/hero-animated.png" width="560" alt="The Mac's menu bar inbox, and text copied on the Mac appearing on the Android phone a moment later">
 </p>
 
 ---
@@ -29,9 +29,13 @@
 
 ### 🔔 Notifications that follow you
 
-Your phone buzzes on the desk. Your computer already knows. Phone notifications land in your desktop's own notifications, and you can reply or dismiss right there. Clear one on the computer and it's gone from the phone too.
+Your phone buzzes on the desk. Your computer already knows. Phone notifications land in your desktop's own notifications, and you can reply or dismiss right there. Dismiss one on the computer and it's gone from the phone too.
+
+On the Mac, the menu bar is your phone's inbox: new chats and notifications in one list, newest first. Search it, reply right in the list, or start a new message.
 
 You pick which apps get through. Every app starts off, and the phone filters before anything leaves it.
+
+Need a break? Pause Seam on the phone, or from your computer for an hour or until tomorrow. While it's paused, nothing is read or sent. You resume on the phone.
 
 ### 📋 Copy here, paste there
 
@@ -45,7 +49,9 @@ Your phone's charge sits right on your desktop, so you know when it needs a char
 
 Read and reply to your texts from your phone's number, in a full Messages window. Turning on Messages covers SMS, MMS, RCS and chat apps: your SMS and MMS conversations come from the phone itself, and chats from apps like Google Messages (RCS), WhatsApp and Signal come from their notifications. You don't need Computer notifications on for that. A reply goes out from the phone at once while it's connected; one written while the phone is asleep or out of reach says it's waiting, and never leaves more than an hour late.
 
-On Android, RCS and chat apps need Seam to have notification access, since their chats aren't in the phone's SMS store; Messages' settings on the phone ask for it. The first time your computer asks, your phone asks you to allow it, and nothing is shared until you do. Every messaging app is on to start with (except any you set to Sender only in Computer notifications), and each can be switched off in Messages' settings, which takes its chats off your computer. Pausing Computer notifications, or its Quiet while unlocked, doesn't stop chats in Messages; only pausing Seam does. RCS messages you send from the phone itself don't show.
+The first time your computer asks, your phone asks you to allow it, and nothing is shared until you do. Missed it? Your computer can ask on the phone again. Messages has its own switch on the phone, **Show on your computer**: turn it off and every conversation leaves your computer, and nothing more is shared until you turn it back on.
+
+On Android, RCS and chat apps need Seam to have notification access, since their chats aren't in the phone's SMS store; Messages' settings on the phone ask for it. Seam lists your messaging apps by itself, and you can add any other app or remove one (your texting app can only be switched off). Every messaging app is on to start with (except any you set to Sender only in Computer notifications), and switching one off takes its chats off your computer. After that, Computer notifications' settings don't limit Messages: pausing them, or Quiet while unlocked, doesn't stop chats; only pausing Seam does. RCS messages you send from the phone itself don't show.
 
 Conversations are never saved on your computer: they come from the phone each time Seam starts. Chats are kept only in the phone's memory, so after the phone restarts they begin again from the next notification. Only a reply still waiting for the phone is kept, encrypted, until it goes or its hour is up, then removed from disk.
 
@@ -87,7 +93,7 @@ The encryption, pairing and sync all live in one shared core, so each new platfo
   <img src="assets/readme/pairing.png" width="480" alt="Seam's pairing window, showing a QR code">
 </p>
 
-Open Seam on your computer. Scan the code with your phone. That's it.
+Open Seam on your computer. Scan the code with your phone. That's it. Away from your Wi‑Fi, through Tor, pairing can take a few minutes, so keep the window open.
 
 No account, no email, no password, no sign-in.
 
@@ -109,7 +115,7 @@ Privacy claims are easy to make. Seam's are checked by automated tests in Rust, 
 - 📏 **Size gives nothing away.** Tests prove an encrypted message doesn't reveal how long the original was.
 - 🛡️ **Forgeries bounce off.** Tampered, replayed and unknown-sender messages are all rejected.
 - 🧅 **Invisible on Tor.** A test on the real Tor network shows only your paired phone can even find your computer, and that Tor keys never touch the disk. This one needs the live network, so it's run by hand, not by CI.
-- ⏸️ **Paused means paused.** Pause Seam on your phone and tests check it makes no connections at all.
+- ⏸️ **Paused means paused.** Pause Seam, on the phone or from your computer, and tests check the phone makes no connections and reads no notifications or clipboard until you resume.
 
 What the tests don't do, so you know exactly what you're getting:
 
