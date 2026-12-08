@@ -102,7 +102,7 @@ class ConsentTest {
     }
 
     @Test fun askingAgainBacksOffToTenMinutesAtMost() {
-        assertEquals(0, Consent.reaskGap(0))
+        assertEquals(0L, Consent.reaskGap(0))
         assertEquals(Consent.REASK_MS, Consent.reaskGap(1))
         assertEquals(Consent.REASK_MS * 2, Consent.reaskGap(2))
         assertEquals(Consent.REASK_MAX_MS, Consent.reaskGap(5))
