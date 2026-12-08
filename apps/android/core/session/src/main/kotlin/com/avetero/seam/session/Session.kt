@@ -552,6 +552,11 @@ class Session(
             scope.launch { reconnectNow(byMac = true) }
             return
         }
+        // "Pause for 1 hour" on the Mac: paused here exactly as if chosen on this phone; it ends by itself
+        if (payload.bodyCase == Payload.BodyCase.CONTROL && payload.control.bodyCase == Control.BodyCase.PAUSE) {
+            macPause(payload.control.pause.untilMs, now(), switches.settings.value.pausedUntil)?.let { pause(it) }
+            return
+        }
         if (payload.isHello()) return // applied in deliver(), before the save
         features.filter { payload.bodyCase in it.handles }.forEach { it.receive(payload, peerId) }
     }
@@ -849,3 +854,16 @@ internal const val SAVE_FAILED = "Couldn't save Seam's data on this phone. Free 
 
 /** No ack for this long on one link while the other is up: that link is taken for dead. */
 internal const val ACK_TIMEOUT_MS = 8_000L
+
+/** This phone's Hello lists it: the Mac may ask it to pause ([macPause]). */
+internal const val PAUSE_CAPABILITY = "pause.v1"
+
+/** The longest pause the Mac may ask for. Only this phone pauses until resumed. */
+internal const val MAC_PAUSE_MAX_MS = 24 * 3_600_000L
+
+/**
+ * The pause a Mac's Pause asks for, or null to ignore it: it must end after [now], at most
+ * [MAC_PAUSE_MAX_MS] from it (by this phone's clock), and later than a pause already on.
+ */
+internal fun macPause(untilMs: Long, now: Long, pausedUntil: Long): Long? =
+    untilMs.takeIf { it > now && it - now <= MAC_PAUSE_MAX_MS && it > pausedUntil }

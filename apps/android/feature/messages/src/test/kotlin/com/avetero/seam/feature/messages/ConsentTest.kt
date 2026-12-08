@@ -105,7 +105,8 @@ class ConsentTest {
         assertEquals(0L, Consent.reaskGap(0))
         assertEquals(Consent.REASK_MS, Consent.reaskGap(1))
         assertEquals(Consent.REASK_MS * 2, Consent.reaskGap(2))
-        assertEquals(Consent.REASK_MAX_MS, Consent.reaskGap(5))
+        assertEquals(Consent.REASK_MS * 16, Consent.reaskGap(5))
+        assertEquals(Consent.REASK_MAX_MS, Consent.reaskGap(6))
         assertEquals(Consent.REASK_MAX_MS, Consent.reaskGap(Int.MAX_VALUE))
     }
 

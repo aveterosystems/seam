@@ -1088,6 +1088,13 @@ public protocol ComputerProtocol: AnyObject, Sendable {
     func icons()  -> [String: Data]
     
     /**
+     * "Pause for 1 hour" or "Until tomorrow": asks the phone to pause until `until_ms` (unix ms,
+     * at most 24 h ahead). Only when its Hello lists "pause.v1" (`phone_capabilities`); the
+     * phone's next Hello says it's paused.
+     */
+    func pausePhone(untilMs: Int64) 
+    
+    /**
      * A whole picture from Messages while it's in memory (`MessagesView.pictures` says Ready),
      * by picture id; a picture written here, by its client id.
      */
@@ -1228,6 +1235,20 @@ open func icons() -> [String: Data]  {
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * "Pause for 1 hour" or "Until tomorrow": asks the phone to pause until `until_ms` (unix ms,
+     * at most 24 h ahead). Only when its Hello lists "pause.v1" (`phone_capabilities`); the
+     * phone's next Hello says it's paused.
+     */
+open func pausePhone(untilMs: Int64)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_seam_ffi_fn_method_computer_pause_phone(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(untilMs),uniffiCallStatus
+    )
+}
 }
     
     /**
@@ -12212,6 +12233,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_seam_ffi_checksum_method_computer_icons() != 19198) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_seam_ffi_checksum_method_computer_pause_phone() != 34211) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_seam_ffi_checksum_method_computer_picture() != 58493) {

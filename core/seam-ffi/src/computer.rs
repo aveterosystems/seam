@@ -348,6 +348,12 @@ impl Computer {
     pub fn reconnect(&self) {
         self.inner.reconnect();
     }
+    /// "Pause for 1 hour" or "Until tomorrow": asks the phone to pause until `until_ms` (unix ms,
+    /// at most 24 h ahead). Only when its Hello lists "pause.v1" (`phone_capabilities`); the
+    /// phone's next Hello says it's paused.
+    pub fn pause_phone(&self, until_ms: i64) {
+        self.inner.pause_phone(until_ms);
+    }
     /// What this computer did lately, for "Copy diagnostics" (specs/diagnostics.md). `system`:
     /// the OS and its version.
     pub fn diagnostics(&self, system: String) -> String {

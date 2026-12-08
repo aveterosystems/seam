@@ -290,6 +290,8 @@ pub struct Rig {
     opened: HashMap<Vec<u8>, Payload>,
     /// The phone's pause as its last Hello said, which it says again on every connection.
     phone_paused: i64,
+    /// Capabilities the phone lists beyond the core's own (an app's, like "pause.v1").
+    pub phone_extra: Vec<&'static str>,
     _dir: tempfile::TempDir,
 }
 
@@ -373,6 +375,7 @@ impl Rig {
             session: placeholder(),
             opened: HashMap::new(),
             phone_paused: 0,
+            phone_extra: Vec::new(),
             _dir: dir,
         };
         rig.session = rig.make_session(o.wifi, o.tor);
@@ -549,6 +552,7 @@ impl Rig {
             paused_until_ms,
             capabilities: seam_core::catalogue::CAPABILITIES
                 .iter()
+                .chain(&self.phone_extra)
                 .map(|c| c.to_string())
                 .collect(),
         };

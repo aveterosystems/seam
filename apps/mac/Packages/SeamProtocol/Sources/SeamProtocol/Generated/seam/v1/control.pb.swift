@@ -144,6 +144,14 @@ public nonisolated struct Seam_V1_Control: Sendable {
     set {body = .reconnect(newValue)}
   }
 
+  public var pause: Seam_V1_Pause {
+    get {
+      if case .pause(let v)? = body {return v}
+      return Seam_V1_Pause()
+    }
+    set {body = .pause(newValue)}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public nonisolated enum OneOf_Body: Equatable, Sendable {
@@ -154,6 +162,7 @@ public nonisolated struct Seam_V1_Control: Sendable {
     case pairRequest(Seam_V1_PairRequest)
     case pairAccept(Seam_V1_PairAccept)
     case reconnect(Seam_V1_Reconnect)
+    case pause(Seam_V1_Pause)
 
   }
 
@@ -186,7 +195,7 @@ public nonisolated struct Seam_V1_Hello: Sendable {
   /// applied, so a delayed or replayed old Hello can't switch a path back on. Never clock-based.
   public var seq: UInt64 = 0
 
-  /// The phone's pause (only the phone pauses; the Mac sends 0). Unix ms when it ends, INT64 max
+  /// The phone's pause (the phone holds it; the Mac sends 0 and asks with Pause). Unix ms when it ends, INT64 max
   /// until the phone resumes, 0 not paused. In the Hello so it's ordered by seq and sent on every
   /// connection: a late or replayed message can't re-pause a resumed Mac. While paused nothing is
   /// captured or sent either way, the phone makes no connections, and the Mac keeps listening.
@@ -304,6 +313,24 @@ public nonisolated struct Seam_V1_Reconnect: Sendable {
   public init() {}
 }
 
+/// Computer → phone: "Pause for 1 hour" or "Until tomorrow" on the computer. The phone pauses
+/// exactly as if its user had chosen it there, and the pause ends by itself; the computer can't
+/// resume it (a paused phone keeps no connection). The phone ignores it unless it comes from its
+/// paired computer, ends after now and at most 24 h from now (by its own clock), and is later than
+/// any pause already on. Sent only to a phone whose Hello lists "pause.v1", and stale in a minute.
+public nonisolated struct Seam_V1_Pause: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// unix ms
+  public var untilMs: Int64 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
 // MARK: - Code below here is support for the SwiftProtobuf runtime.
 
 fileprivate nonisolated let _protobuf_package = "seam.v1"
@@ -314,7 +341,7 @@ nonisolated extension Seam_V1_Transport: SwiftProtobuf._ProtoNameProviding {
 
 nonisolated extension Seam_V1_Control: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Control"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}hello\0\u{1}ack\0\u{1}ping\0\u{1}unpair\0\u{3}pair_request\0\u{3}pair_accept\0\u{1}reconnect\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}hello\0\u{1}ack\0\u{1}ping\0\u{1}unpair\0\u{3}pair_request\0\u{3}pair_accept\0\u{1}reconnect\0\u{1}pause\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -413,6 +440,19 @@ nonisolated extension Seam_V1_Control: SwiftProtobuf.Message, SwiftProtobuf._Mes
           self.body = .reconnect(v)
         }
       }()
+      case 8: try {
+        var v: Seam_V1_Pause?
+        var hadOneofValue = false
+        if let current = self.body {
+          hadOneofValue = true
+          if case .pause(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.body = .pause(v)
+        }
+      }()
       default: break
       }
     }
@@ -451,6 +491,10 @@ nonisolated extension Seam_V1_Control: SwiftProtobuf.Message, SwiftProtobuf._Mes
     case .reconnect?: try {
       guard case .reconnect(let v)? = self.body else { preconditionFailure() }
       try visitor.visitSingularMessageField(value: v, fieldNumber: 7)
+    }()
+    case .pause?: try {
+      guard case .pause(let v)? = self.body else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 8)
     }()
     case nil: break
     }
@@ -715,6 +759,36 @@ nonisolated extension Seam_V1_Reconnect: SwiftProtobuf.Message, SwiftProtobuf._M
   }
 
   public static func ==(lhs: Seam_V1_Reconnect, rhs: Seam_V1_Reconnect) -> Bool {
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Seam_V1_Pause: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".Pause"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}until_ms\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularInt64Field(value: &self.untilMs) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.untilMs != 0 {
+      try visitor.visitSingularInt64Field(value: self.untilMs, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Seam_V1_Pause, rhs: Seam_V1_Pause) -> Bool {
+    if lhs.untilMs != rhs.untilMs {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

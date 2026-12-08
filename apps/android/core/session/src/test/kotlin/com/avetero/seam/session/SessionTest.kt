@@ -721,6 +721,41 @@ class SessionTest {
         assertEquals("and closes again straight away", SessionState.Idle("MacBook Pro"), s.state.value)
     }
 
+    // MARK: Pause from the Mac
+
+    private fun macPauses(until: Long) = Payload.newBuilder().setControl(Control.newBuilder().setPause(com.avetero.seam.protocol.v1.Pause.newBuilder().setUntilMs(until))).build()
+
+    @Test fun theMacCanPauseThisPhoneUntilATimeAndItEndsByItself() = runTest {
+        val s = paired()
+        assertTrue("it says it can", tor.hellos.last().control.hello.capabilitiesList.contains(PAUSE_CAPABILITY))
+        val until = testScheduler.currentTime + 3_600_000
+        tor.deliverToPhone(mac.seal(mac.peers().single().id, macPauses(until).toByteArray(), 0u))
+        advanceUntilIdle()
+        assertEquals("paused as if chosen here", until, s.settings.value.pausedUntil)
+        assertEquals("and the Mac is told in the Hello", until, pausesSent().last())
+        advanceTimeBy(3_600_001)
+        s.setScreenOn(false)
+        s.setScreenOn(true)
+        advanceUntilIdle()
+        assertEquals(SessionState.Connected("MacBook Pro"), s.state.value)
+    }
+
+    @Test fun aMacsPauseThatsTooLongInThePastOrShorterThanOneOnIsIgnored() = runTest {
+        val now = 1_000_000L
+        assertEquals(null, macPause(now + MAC_PAUSE_MAX_MS + 1, now, 0))
+        assertEquals(null, macPause(Long.MAX_VALUE, now, 0))
+        assertEquals(null, macPause(now, now, 0))
+        assertEquals("paused longer here already", null, macPause(now + 60_000, now, now + 120_000))
+        assertEquals(null, macPause(now + 60_000, now, Long.MAX_VALUE))
+        assertEquals(now + MAC_PAUSE_MAX_MS, macPause(now + MAC_PAUSE_MAX_MS, now, 0))
+        assertEquals("a pause that ended counts for nothing", now + 60_000, macPause(now + 60_000, now, now - 1))
+        val s = paired()
+        tor.deliverToPhone(mac.seal(mac.peers().single().id, macPauses(testScheduler.currentTime + 25 * 3_600_000L).toByteArray(), 0u))
+        advanceUntilIdle()
+        assertEquals("a day at most", 0L, s.settings.value.pausedUntil)
+        assertEquals(SessionState.Connected("MacBook Pro"), s.state.value)
+    }
+
     @Test fun aTimedPauseEndsByItselfWithNoMessage() = runTest {
         val s = paired()
         s.pause(testScheduler.currentTime + 60_000)

@@ -512,3 +512,15 @@ fn the_clipboard_door_outlives_snapshots_and_says_what_it_is() {
     );
     assert!(lines[1].contains("Seam Flatpak"));
 }
+
+/// "Pause Until Tomorrow" asks for a time the phone takes: after now, within its day.
+#[test]
+fn pause_until_tomorrow_is_within_the_day_the_phone_takes() {
+    let now = 1_765_000_000_000; // any time of day
+    for hour in 0..24 {
+        let at = now + hour * 3_600_000;
+        let until = super::tomorrow_morning(at);
+        assert!(until > at);
+        assert!(until - at <= seam_computer::session::PAUSE_MAX_MS);
+    }
+}
