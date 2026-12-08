@@ -30,6 +30,12 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 /** Texts on the computer need the SMS store and sending: only the full (GitHub) build can ask. */
 internal val textsInThisBuild get() = BuildConfig.FLAVOR == "full"
 
+/** What Messages carries in this build, in words: "texts and chats", or in the Play build (no texts) "chats". */
+internal val messagesWhat get() = if (textsInThisBuild) "texts and chats" else "chats"
+
+/** The computer's ask, worded the same on its card and its notification. */
+internal val messagesAskLine get() = "Nothing from your ${if (textsInThisBuild) "texts or chats" else "chats"} leaves this phone until you allow it"
+
 private val textPermissions = arrayOf(Manifest.permission.READ_SMS, Manifest.permission.SEND_SMS, Manifest.permission.READ_CONTACTS)
 
 internal fun textsAllowed(context: Context) =

@@ -17,6 +17,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import android.Manifest
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.SharedPreferences
 import org.robolectric.annotation.Config
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.CopyOnWriteArrayList
@@ -43,7 +48,35 @@ class MessagesFeatureTest {
 
     private val session = FakeSession()
 
-    private fun feature() = MessagesFeature(context, session, smsAvailable = false, notifications = NotificationsFeature(context, session))
+    private fun feature(sms: Boolean = false, on: Context = context) = MessagesFeature(on, session, smsAvailable = sms, notifications = NotificationsFeature(context, session))
+
+    /** Messages' prefs as they'd be on disk after each write: where Seam could stop. */
+    private val written = CopyOnWriteArrayList<Map<String, *>>()
+
+    /** The app's context, but each write to Messages' prefs is recorded in [written] once it's made. */
+    private val recording = object : ContextWrapper(context) {
+        override fun getApplicationContext(): Context = this
+        override fun getSharedPreferences(name: String, mode: Int): SharedPreferences {
+            val real = super.getSharedPreferences(name, mode)
+            if (name != "messages") return real
+            return object : SharedPreferences by real {
+                override fun edit(): SharedPreferences.Editor {
+                    val e = real.edit()
+                    return object : SharedPreferences.Editor by e {
+                        override fun commit() = e.commit().also { written += HashMap(real.all) }
+                        override fun apply() { e.apply(); written += HashMap(real.all) }
+                        override fun putBoolean(key: String?, value: Boolean) = also { e.putBoolean(key, value) }
+                        override fun putString(key: String?, value: String?) = also { e.putString(key, value) }
+                        override fun putInt(key: String?, value: Int) = also { e.putInt(key, value) }
+                        override fun putLong(key: String?, value: Long) = also { e.putLong(key, value) }
+                        override fun putStringSet(key: String?, values: MutableSet<String>?) = also { e.putStringSet(key, values) }
+                        override fun remove(key: String?) = also { e.remove(key) }
+                        override fun clear() = also { e.clear() }
+                    }
+                }
+            }
+        }
+    }
 
     private fun chat(text: String = "Lunch Sunday?", at: Long = 1_000): StatusBarNotification {
         val jo = Person.Builder().setName("Jo Lee").build()
@@ -91,6 +124,39 @@ class MessagesFeatureTest {
         val again = session.sent.last()
         assertTrue(again.full)
         assertEquals("the old chat was forgotten", 0, again.threadsCount)
+    }
+
+    /** Texts in this build and both SMS permissions granted: what the phone could share is real, and still none of it goes while off. */
+    @Test(timeout = 20_000) fun turnedOffTheRemovalCarriesNoPermissionTheUserGranted() {
+        shadowOf(context).grantPermissions(Manifest.permission.READ_SMS, Manifest.permission.SEND_SMS)
+        val f = feature(sms = true)
+        setUp(f)
+        val full = session.sent.first { it.full }
+        assertTrue("allowed, the grants go: this test can see them", full.source.sms && full.source.canSendSms)
+        f.turnOff()
+        f.settle()
+        val drop = session.sent.last()
+        assertTrue(drop.isDropAll())
+        assertTrue("whether this build has texts at all, as before Allow", drop.source.smsAvailable)
+        assertFalse(drop.source.sms)
+        assertFalse(drop.source.canSendSms)
+        // Sent again at the next connection, the same
+        f.onConnected(session)
+        f.settle()
+        assertTrue(session.sent.last().isDropAll())
+        assertFalse(session.sent.last().source.sms || session.sent.last().source.canSendSms)
+    }
+
+    /** Seam stopping after any one write while turning off still leaves the computer's removal owed, or Messages as it was. */
+    @Test(timeout = 20_000) fun stoppingPartWayThroughTurningOffNeverLosesTheRemoval() {
+        val f = feature(on = recording)
+        setUp(f)
+        val from = written.size
+        f.turnOff()
+        f.settle()
+        val during = written.drop(from)
+        assertTrue(during.isNotEmpty())
+        for (w in during) assertTrue("a stop here loses the removal: $w", w["asked"] == true || w["drop_owed"] == true)
     }
 
     @Test(timeout = 20_000) fun theRemovalIsOwedWhilePausedAndAcrossARestartAndResentUntilANewAllow() {

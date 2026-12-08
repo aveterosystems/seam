@@ -45,7 +45,7 @@ internal fun messagesLine(
     allowed: Boolean = true, pause: String? = null, textsInBuild: Boolean = true,
 ): String = when {
     // The computer asked and nothing goes until you allow it here (the one-time ask's notification offers the same)
-    waiting -> "Your computer is asking for your texts and chats"
+    waiting -> "Your computer is asking for your ${if (textsInBuild) "texts and chats" else "chats"}"
     !allowed -> "Off"
     !asked -> "Open Messages on your computer"
     // On, but nothing can come yet: the line says what it waits for, never "Off" beside an on switch
@@ -65,7 +65,7 @@ internal fun lastChatLine(at: Long?, now: Long = System.currentTimeMillis(), tim
     if (at == null) "No chats yet" else "Last chat " + Looks.ago(at, now, time)
 
 /** What TalkBack says for Messages' Allow, wherever it shows: what it allows. */
-internal const val ALLOW_MESSAGES = "Allow texts and chats on your computer"
+internal val ALLOW_MESSAGES get() = "Allow $messagesWhat on your computer"
 
 private fun count(n: Int) = if (n == 1) "1 chat app" else "$n chat apps"
 
@@ -165,7 +165,7 @@ fun MessagesScreen(
             allowed,
             // Asking, the card is the question itself, worded as the ask's notification
             when {
-                waiting -> "Nothing from your texts or chats leaves this phone until you allow it"
+                waiting -> messagesAskLine
                 // The Home and Settings line names the access; here the rows below hold it
                 allowed && !access && !texts -> "On · needs access below"
                 else -> messagesLine(asked, access, texts, list.count { apps.on(it.id) }, waiting, allowed, pause, textsInThisBuild)
@@ -176,7 +176,7 @@ fun MessagesScreen(
             quiet = (!access && !texts) || !asked,
             // The computer's ask is a decision, not Off: Allow is the card's one action
             onAllow = if (waiting) onAllow else null,
-            title = if (waiting) "Show texts and chats on your computer?" else "Show on your computer",
+            title = if (waiting) "Show $messagesWhat on your computer?" else "Show on your computer",
             allowLabel = ALLOW_MESSAGES,
         )
         // Paused here, as Computer notifications' paused row: what it means, and the way out

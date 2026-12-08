@@ -17,6 +17,9 @@ class MessagesLineTest {
         assertEquals("the computer's ask still waits for Allow", "Your computer is asking for your texts and chats", line(pause = "Paused · until 05:22", waiting = true, allowed = false))
     }
 
+    @Test fun thePlayBuildsAskIsForChatsOnly() =
+        assertEquals("Your computer is asking for your chats", line(waiting = true, allowed = false, textsInBuild = false))
+
     @Test fun turnedOffIsOff() = assertEquals("Off", line(allowed = false))
 
     @Test fun chatsOnTextsOffSaysSo() {

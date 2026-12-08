@@ -160,8 +160,8 @@ class MessagesFeature(
      */
     private fun catchUp() {
         // Off: the computer drops everything again at each catch-up, as the last removal may never have left
-        // (the outbox is memory only). An Allow owed since goes first: its full sync replaces everything anyway
-        if (prefs.getBoolean(DROP_OWED, false) && !(consent.allowed.value && prefs.getBoolean(ANSWER_OWED, false))) return dropAll()
+        // (the outbox is memory only). Back on, the full sync owed replaces everything instead, and clears it once it goes
+        if (prefs.getBoolean(DROP_OWED, false) && !consent.allowed.value) return dropAll()
         val full = Pauses.fullNow(
             paused = session.pausedNow(),
             answerOwed = prefs.getBoolean(ANSWER_OWED, false),
@@ -189,11 +189,8 @@ class MessagesFeature(
         worker.execute {
             // A removal still owed from an earlier off stays owed, though ASKED went with it
             val shared = prefs.getBoolean(ASKED, false) || prefs.getBoolean(DROP_OWED, false)
-            forget()
-            if (shared) {
-                prefs.edit().putBoolean(DROP_OWED, true).apply()
-                dropAll()
-            }
+            forget(dropOwed = shared)
+            if (shared) dropAll()
         }
     }
 
@@ -203,7 +200,8 @@ class MessagesFeature(
         if (!session.pausedNow()) push(Threads.none(MessageSource.newBuilder().setSmsAvailable(smsAvailable).build()))
     }
 
-    private fun forget() {
+    /** Everything kept goes. [dropOwed]: the computer's removal is owed, written with the wipe in one commit, so Seam stopping can't land between them. */
+    private fun forget(dropOwed: Boolean = false) {
         chats.clear()
         pictures.clear()
         sent.clear()
@@ -213,7 +211,7 @@ class MessagesFeature(
         reads.clear()
         names.clear()
         signatures = emptyMap()
-        prefs.edit().clear().apply()
+        prefs.edit().clear().apply { if (dropOwed) putBoolean(DROP_OWED, true) }.commit()
         appSwitches.update { it.copy(last = emptyMap()) } // when chats came is the user's activity too
         consent.reset()
         askedState.value = false
@@ -382,8 +380,7 @@ class MessagesFeature(
 
     /** Everything, for a computer that asked: the newest SMS conversations and the chats, newest first. */
     private fun full() {
-        // Everything replaces what the computer has, so a drop still owed from turning Messages off is done with
-        prefs.edit().putBoolean(ASKED, true).remove(DROP_OWED).apply()
+        prefs.edit().putBoolean(ASKED, true).apply()
         askedState.value = true
         val source = source()
         prefs.edit().putInt(SHARED, Threads.shareBits(source)).apply()
@@ -398,8 +395,9 @@ class MessagesFeature(
         val unplaced = Threads.unplaced(sent.values, System.currentTimeMillis(), source.sms)
             .map { (id, texts) -> smsThread(StoredThread(id, texts.map { it.address }.distinct(), emptyList(), false)) }
         val sent = push(Threads.full(stored.map(::smsThread) + unplaced, chats.threads(::readThrough, ::chatsOn, textsFrom()), more, source))
-        // Only now is nothing owed: had Seam stopped before, or the sync not gone, the next catch-up sends everything
-        if (sent) prefs.edit().remove(ANSWER_OWED).remove(FULL_DUE).apply() else held.fullFailed()
+        // Only now is nothing owed: had Seam stopped before, or the sync not gone, the next catch-up sends everything.
+        // It replaces what the computer has, so a removal owed from turning Messages off is done with too
+        if (sent) prefs.edit().remove(ANSWER_OWED).remove(FULL_DUE).remove(DROP_OWED).apply() else held.fullFailed()
     }
 
     /** The SMS store changed: what's new goes to the computer as a change. */

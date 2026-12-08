@@ -23,6 +23,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
@@ -302,7 +303,9 @@ class ScreensTest(private val dark: Boolean) {
     @Test fun messagesWaitingForAllow() {
         var allowed = false
         show { MessagesScreen(com.avetero.seam.feature.messages.ChatApps(), null, asked = false, { _, _ -> }, waiting = true, onAllow = { allowed = true }, allowed = false) {} }
-        rule.onNodeWithText("Show texts and chats on your computer?").assertExists()
+        rule.onNodeWithText("Show $messagesWhat on your computer?").assertExists()
+        // The Play build has no texts: its ask never offers them
+        if (!textsInThisBuild) rule.onAllNodesWithText("texts", substring = true, ignoreCase = true).assertCountEquals(0)
         shot("messages-waiting")
         // The ask is a decision: the card's Allow is its one action
         rule.onAllNodesWithText("Allow")[0].performClick()
