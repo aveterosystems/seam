@@ -77,3 +77,5 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.avetero.seam.uitests
         GENERATE_INFOPLIST_FILE: YES
         TEST_TARGET_NAME: Seam
+        # Its runner is signed to run locally only: library validation would refuse to load the tests
+        ENABLE_HARDENED_RUNTIME: NO

@@ -25,7 +25,24 @@ final class PopoverUITests: XCTestCase {
         item.click()
         let search = app.textFields["Search or message someone"]
         XCTAssertTrue(search.waitForExistence(timeout: 5), "the popover opened")
+        // Never type unless Seam's own field has the keyboard: keys must not reach another app
+        XCTAssertTrue(app.state == .runningForeground, "Seam Debug is frontmost")
+        XCTAssertTrue(search.value(forKey: "hasKeyboardFocus") as? Bool == true, "the search has the keyboard")
         return search
+    }
+
+    /// A picture of Seam's popover window only (never the rest of the screen), kept with the results,
+    /// and a timed step in the log.
+    private func snap(_ step: String) {
+        let started = Date()
+        let window = app.windows.firstMatch
+        if window.exists {
+            let shot = XCTAttachment(screenshot: window.screenshot())
+            shot.name = step
+            shot.lifetime = .keepAlways
+            add(shot)
+        }
+        print("SEAM_UI_STEP \(name) \(step) at \(Int(started.timeIntervalSince1970 * 1000))")
     }
 
     private func row(_ title: String) -> XCUIElement {
@@ -39,6 +56,7 @@ final class PopoverUITests: XCTestCase {
     func testTypingSearchesAndReturnOpensTheConversation() {
         let search = openPopover()
         app.typeText("Jo")
+        snap("typed Jo")
         XCTAssertEqual(search.value as? String, "Jo")
         XCTAssertTrue(row("Jo Lee").waitForExistence(timeout: 2))
         XCTAssertFalse(row("Sam Carter").exists, "filtered out")
@@ -51,11 +69,13 @@ final class PopoverUITests: XCTestCase {
         _ = openPopover()
         app.typeKey(.downArrow, modifierFlags: [])
         app.typeKey(.downArrow, modifierFlags: [])
+        snap("down down")
         XCTAssertTrue(row("Sam Carter").isSelected, "↓ ↓ selects the second row")
         app.typeKey(.tab, modifierFlags: [])
         let reply = app.textFields["Reply to Sam Carter"]
         XCTAssertTrue(reply.waitForExistence(timeout: 2), "Tab unfolds the reply field")
         app.typeText("On my way")
+        snap("reply typed")
         app.typeKey(.return, modifierFlags: [])
         XCTAssertTrue(app.staticTexts["✓ Sent"].waitForExistence(timeout: 2), "it confirms in place")
         XCTAssertTrue(row("Sam Carter").waitForNonExistence(timeout: 3), "then the row leaves")
@@ -68,8 +88,10 @@ final class PopoverUITests: XCTestCase {
         bank.rightClick()
         app.menuItems["Clear"].click()
         XCTAssertTrue(bank.waitForNonExistence(timeout: 3), "cleared from the list")
+        snap("cleared")
         app.typeKey("z", modifierFlags: .command)
         XCTAssertTrue(row("You spent").waitForExistence(timeout: 3), "⌘Z brings it back")
+        snap("undone")
     }
 
     func testEscapeStepsBackThenCloses() {
