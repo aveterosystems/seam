@@ -58,7 +58,7 @@ class NotificationsFeature(context: Context, private val session: SessionApi) : 
     private val iconsWanted = HashSet<String>()
 
     /**
-     * Messages: told of every conversation's notification (MessagingStyle), whatever this feature's
+     * Messages: told of every notification (it reads conversations, and apps added by hand), whatever this feature's
      * own switch, per-app modes and Quiet while unlocked say (those are for banners; Messages has its
      * own rules), and of each notification that goes. Main thread.
      */
@@ -95,14 +95,17 @@ class NotificationsFeature(context: Context, private val session: SessionApi) : 
             // Before Android 13 apps notified without asking, so older apps count unless denied by the user
             it.targetSdkVersion < 33 || pm.checkPermission(Manifest.permission.POST_NOTIFICATIONS, it.packageName) == PackageManager.PERMISSION_GRANTED
         }.map { it.packageName }
-        val showing = runCatching { service.activeNotifications }.getOrNull().orEmpty().filter { !it.isOngoing }.map { it.packageName }
+        val up = runCatching { service.activeNotifications }.getOrNull().orEmpty()
+        // Messaging apps with a chat up now are listed in Messages before their next one
+        up.forEach { chats?.seen(it, label(it.packageName)) }
+        val showing = up.filter { !it.isOngoing }.map { it.packageName }
         val apps = (allowed + showing).distinct().filter { it != app.packageName }
         change { p -> apps.fold(p) { acc, pkg -> acc.seen(pkg, label(pkg), canReply = false) } }
     }
 
     internal fun posted(sbn: StatusBarNotification, rankingMap: RankingMap) {
         val n = sbn.notification
-        if (isConversation(n)) chats?.posted(sbn, label(sbn.packageName), replyAction(n) != null)
+        chats?.posted(sbn, label(sbn.packageName), replyAction(n) != null)
         val extras = n.extras
         val ranking = Ranking()
         val posted = Posted(

@@ -363,11 +363,13 @@ private fun SheetAppIcon(pkg: String) {
 
 /** The app list's filter: a filled pill that draws a teal ring while typing. */
 @Composable
-private fun SearchField(query: String, enabled: Boolean, onChange: (String) -> Unit) {
+internal fun SearchField(query: String, enabled: Boolean, onChange: (String) -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
-    val ring = pick(focused, scheme.surfaceContainerHigh, scheme.primary, Motion.ease(200))
+    // On a sheet (Messages' Add an app) one step above it, as its rows are
+    val fill = if (LocalOnSheet.current) raisedOnSheet() else scheme.surfaceContainerHigh
+    val ring = pick(focused, fill, scheme.primary, Motion.ease(200))
     BasicTextField(
         query, onChange, enabled = enabled, singleLine = true, interactionSource = source,
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = scheme.onSurface),
@@ -375,7 +377,7 @@ private fun SearchField(query: String, enabled: Boolean, onChange: (String) -> U
         modifier = Modifier.fillMaxWidth(),
         decorationBox = { field ->
             Row(
-                Modifier.fillMaxWidth().height(52.dp).background(scheme.surfaceContainerHigh, RoundedCornerShape(26.dp))
+                Modifier.fillMaxWidth().height(52.dp).background(fill, RoundedCornerShape(26.dp))
                     .border(2.dp, ring, RoundedCornerShape(26.dp)).padding(horizontal = 18.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

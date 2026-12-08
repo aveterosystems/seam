@@ -275,4 +275,62 @@ class ChatAppsTest {
         assertTrue(apps.on("com.whatsapp"))
         assertFalse(apps.on("org.signal"))
     }
+
+    @Test fun detectedMessagingAppsAreListedBeforeAnyChatComesFromThem() {
+        val sms = ChatApp("com.google.android.apps.messaging", "Messages")
+        val apps = ChatApps().seen("org.telegram.messenger", "Telegram")
+        val detected = listOf(ChatApp("com.whatsapp", "WhatsApp"), ChatApp("org.thoughtcrime.securesms", "Signal"), ChatApp("org.telegram.messenger", "Telegram"))
+        assertEquals(
+            "each once, by name",
+            listOf("Messages", "Signal", "Telegram", "WhatsApp"),
+            apps.listed(sms, detected).map { it.name },
+        )
+        assertTrue("listed apps start on", apps.listed(sms, detected).all { apps.on(it.id) })
+    }
+
+    @Test fun anAppAddedByHandIsListedOnAndReadInFull() {
+        val apps = ChatApps().switched("com.bank", on = false).add(ChatApp("com.bank", "Bank"))
+        assertEquals(listOf("Bank"), apps.listed(null).map { it.name })
+        assertTrue("added means on", apps.on("com.bank"))
+        assertTrue(apps.byHand("com.bank"))
+        assertFalse("found or seen, only its conversations are read", apps.seen("com.whatsapp", "WhatsApp").byHand("com.whatsapp"))
+    }
+
+    @Test fun aRemovedAppIsNotListedAndItsChatsAreNotTaken() {
+        val apps = ChatApps().seen("com.whatsapp", "WhatsApp").add(ChatApp("com.bank", "Bank")).remove("com.whatsapp").remove("com.bank")
+        val detected = listOf(ChatApp("com.whatsapp", "WhatsApp"))
+        assertEquals("found again, still gone", emptyList<ChatApp>(), apps.listed(null, detected))
+        assertFalse("as switched off", apps.on("com.whatsapp"))
+        assertFalse(takes(notification("com.whatsapp"), apps = apps))
+        assertFalse(apps.byHand("com.bank"))
+        assertFalse("a chat since doesn't bring it back", apps.seen("com.whatsapp", "WhatsApp").listed(null).any { it.id == "com.whatsapp" })
+        val back = apps.add(ChatApp("com.whatsapp", "WhatsApp"))
+        assertTrue("added again, it's back and on", back.on("com.whatsapp") && back.listed(null).any { it.id == "com.whatsapp" })
+    }
+
+    @Test fun theTextingAppIsNeverLeftOut() {
+        val sms = ChatApp("com.google.android.apps.messaging", "Messages")
+        assertEquals(listOf("Messages"), ChatApps().remove(sms.id).listed(sms).map { it.name })
+    }
+
+    @Test fun additionsAndRemovalsSurviveSaving() {
+        val apps = ChatApps().seen("com.whatsapp", "WhatsApp").switched("org.signal", on = false).add(ChatApp("com.bank", "Bank")).remove("com.slack")
+        assertEquals(apps, ChatApps.fromJson(apps.toJson()))
+    }
+
+    @Test fun switchesSavedBeforeAddingAndRemovingStillLoad() {
+        val old = """{"seen":[{"id":"com.whatsapp","name":"WhatsApp"}],"off":["org.signal"]}"""
+        assertEquals(ChatApps(listOf(ChatApp("com.whatsapp", "WhatsApp")), setOf("org.signal")), ChatApps.fromJson(old))
+    }
+
+    private fun carApp(xml: String) = android.util.Xml.newPullParser().apply { setInput(java.io.StringReader(xml)) }
+
+    @Test fun anAndroidAutoAppThatReadsOutNotificationsIsAMessagingApp() {
+        assertTrue(ChatAppFinder.usesNotifications(carApp("""<automotiveApp><uses name="media"/><uses name="notification"/></automotiveApp>""")))
+        assertFalse("media only", ChatAppFinder.usesNotifications(carApp("""<automotiveApp><uses name="media"/></automotiveApp>""")))
+        assertFalse(ChatAppFinder.usesNotifications(carApp("""<automotiveApp/>""")))
+        assertTrue("Messages, as it ships", ChatAppFinder.usesNotifications(carApp("""<automotiveApp><uses name="notification"/><uses name="template"/><uses name="sms"/></automotiveApp>""")))
+        assertFalse("Maps, as it ships", ChatAppFinder.usesNotifications(carApp("""<automotiveApp><uses name="projection"/><uses name="notification"/></automotiveApp>""")))
+        assertFalse("another tag", ChatAppFinder.usesNotifications(carApp("""<automotiveApp><notification name="notification"/></automotiveApp>""")))
+    }
 }

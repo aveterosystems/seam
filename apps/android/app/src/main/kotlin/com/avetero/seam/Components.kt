@@ -73,6 +73,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.Dp
@@ -292,6 +294,8 @@ internal fun Item(
     selected: Boolean = false,
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
+    /** What the long press does, for TalkBack ("Remove"). */
+    longClickLabel: String? = null,
     role: Role = Role.Button,
     vertical: Dp = 14.dp,
     plain: Boolean = false,
@@ -318,6 +322,10 @@ internal fun Item(
     val ink = pick(highlighted, scheme.onSurface, scheme.onPrimaryContainer, spec)
     val clickable = when {
         checked != null && role == Role.RadioButton -> Modifier.selectable(checked, interaction, ripple(), enabled = onClick != null, role = role) { onClick?.invoke() }
+        // A switch row that also holds a menu: still read as the switch, with the long press named
+        checked != null && onLongClick != null && onClick != null -> Modifier.combinedClickable(
+            interactionSource = interaction, indication = ripple(), role = role, onLongClickLabel = longClickLabel, onClick = onClick, onLongClick = onLongClick,
+        ).semantics { toggleableState = ToggleableState(checked) }
         checked != null -> Modifier.toggleable(checked, interaction, ripple(), enabled = onClick != null, role = role) { onClick?.invoke() }
         onClick == null -> Modifier
         else -> Modifier.combinedClickable(interactionSource = interaction, indication = ripple(), role = role, onClick = onClick, onLongClick = onLongClick)
