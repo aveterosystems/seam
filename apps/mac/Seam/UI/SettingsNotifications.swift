@@ -40,7 +40,7 @@ struct NotificationsSettingsPane: View {
                 RowLabel("Dismiss on both devices", "Clear one here and it's cleared on your phone")
             }
             Toggle(isOn: Binding(get: { s.quietWhileUsingPhone }, set: { controller.notifications.setQuietWhileUsingPhone($0) })) {
-                RowLabel("Quiet while I'm using my phone", "Nothing comes here while it's unlocked in your hand")
+                RowLabel("Quiet while using \(controller.phoneTitle)", "Nothing comes here while it's unlocked in your hand")
             }
             LabeledContent {
                 Button("Open System Settings") {

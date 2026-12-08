@@ -30,6 +30,18 @@ struct Composer: View {
     @FocusState private var focused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduce
 
+    /// Takes the keyboard with the cursor after what's there (focus alone selects it all).
+    private func focusAtEnd() async {
+        focused = true
+        try? await Task.sleep(for: .seconds(0.05))
+        if let editor = NSApp.windows.lazy.compactMap({ $0.firstResponder as? NSTextView }).first(where: { $0.string == text }) {
+            editor.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
+        }
+    }
+
+    /// Where this composer's unsent words are kept: its conversation, or "" for New Message.
+    private var draftKey: String { thread?.id ?? "" }
+
     private var attachable: Bool {
         canAttach ?? MessageLooks.canAttach(thread, phoneSendsPictures: controller.messages.phoneSendsPictures)
     }
@@ -130,8 +142,10 @@ struct Composer: View {
         .animation(Motion.fade, value: dropping)
         .animation(Motion.spatial(reduce), value: attachment == nil)
         .onChange(of: attachable) { _, can in if !can { slot.set(nil) } }
+        .onChange(of: text) { _, words in controller.main.drafts[draftKey] = words.isEmpty ? nil : words }
         .onChange(of: attachable && reason == nil, initial: true) { _, can in pasteAttaches = can }
         .onAppear {
+            text = controller.main.drafts[draftKey] ?? ""
             watchPaste()
             #if DEBUG
             if thread != nil, ProcessInfo.processInfo.environment["SEAM_DEMO_MESSAGES"] == "attach" {
@@ -145,12 +159,17 @@ struct Composer: View {
         .task {
             guard autofocus else { return }
             try? await Task.sleep(for: .seconds(0.25))
-            focused = true
-            // Focus selects what's there; the cursor goes after it instead, ready to add to it
-            try? await Task.sleep(for: .seconds(0.05))
-            if let editor = NSApp.windows.lazy.compactMap({ $0.firstResponder as? NSTextView }).first(where: { $0.string == text }) {
-                editor.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
-            }
+            // Arrowing through the conversations keeps the keyboard in the list, as in Messages;
+            // typing there comes here (`typed`)
+            if NSApp.keyWindow?.firstResponder is NSTableView { return }
+            await focusAtEnd()
+        }
+        // Letters typed while the list has the keyboard: they start the reply
+        .onChange(of: controller.main.typed) { _, typed in
+            guard !typed.isEmpty, reason == nil else { return }
+            text += typed
+            controller.main.typed = ""
+            Task { await focusAtEnd() }
         }
     }
 
@@ -208,7 +227,7 @@ struct Composer: View {
     /// Why a reply can't go from here, if it can't.
     private var reason: String? {
         let phone = controller.phone.map { $0.name.isEmpty ? "your phone" : $0.name } ?? "your phone"
-        if controller.paused { return "Seam is paused on \(phone) · resume it on your phone to reply" }
+        if controller.paused { return "Resume Seam on \(phone) to reply" } // the bar above says what paused means
         let sms = thread.map { $0.reply == .sms } ?? true
         if let thread, thread.reply == .unspecified {
             if thread.group && thread.appID.isEmpty { return "Group texts go from your phone" }

@@ -24,15 +24,16 @@ struct ThreadView: View {
         let messages = controller.messages
         let t = row.thread
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                Avatar(id: t.id, title: t.title, app: t.appID.isEmpty ? nil : AppBadge(image: controller.notifications.images[t.appID], name: t.appName), size: 32)
-                VStack(alignment: .leading, spacing: 1) {
+            // Centred, as Messages heads a conversation
+            HStack(spacing: 8) {
+                Avatar(id: t.id, title: t.title, app: t.appID.isEmpty ? nil : AppBadge(image: controller.notifications.images[t.appID], name: t.appName), size: 26)
+                VStack(alignment: .leading, spacing: 0) {
                     Text(t.title).font(.headline).lineLimit(1)
-                    Text(MessageLooks.subtitle(t)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                    Text(MessageLooks.subtitle(t)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
-                Spacer(minLength: 0)
             }
-            .padding(.horizontal, 16).padding(.vertical, 10)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 16).padding(.vertical, 7)
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
             Divider()
@@ -52,7 +53,7 @@ struct ThreadView: View {
                                 .transition(.asymmetric(insertion: reduce ? .opacity : .move(edge: .bottom).combined(with: .opacity), removal: .leave))
                         }
                     }
-                    .padding(.horizontal, 16).padding(.vertical, 12)
+                    .padding(.horizontal, 16).padding(.top, 20).padding(.bottom, 12)
                     .animation(Motion.spatial(reduce), value: messages.bubbles.map(\.id))
                 }
                 .defaultScrollAnchor(.bottom)
@@ -61,8 +62,6 @@ struct ThreadView: View {
                     guard let id else { return }
                     DispatchQueue.main.async { withAnimation(Motion.spatial(reduce)) { proxy.scrollTo(id) } }
                 }
-                // Bubbles fade under the header instead of being cut through
-                .mask(VStack(spacing: 0) { LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 40); Color.black })
                 .onChange(of: messages.bubbles.last?.id) { _, id in
                     guard let id else { return }
                     withAnimation(Motion.spatial(reduce)) { proxy.scrollTo(id, anchor: .bottom) }
@@ -145,7 +144,7 @@ private struct ItemView: View {
                 }
                 HStack(alignment: .center, spacing: 6) {
                     if m.outgoing { Spacer(minLength: 60) }
-                    BubbleShape(message: m, pending: b.local != nil, thread: thread, messages: messages, phone: phoneName, open: open)
+                    BubbleShape(message: m, pending: b.local != nil, tail: tail, thread: thread, messages: messages, phone: phoneName, open: open)
                     if !m.outgoing { Spacer(minLength: 60) }
                 }
                 if let status {
@@ -166,6 +165,8 @@ private struct BubbleShape: View {
     let message: Seam_V1_TextMessage
     /// Written here and not gone yet (waiting, or not sent): the picture lighter, the words pale teal.
     var pending = false
+    /// The last of a run: its corner on the sender's side tucks in, as Messages' tail does.
+    var tail = false
     let thread: Seam_V1_MessageThread
     let messages: MessagesFeature
     /// The phone's own name, for where a picture is.
@@ -193,8 +194,8 @@ private struct BubbleShape: View {
     /// Under a picture, the corner meeting it is tighter, as the picture's is.
     private var captionShape: UnevenRoundedRectangle {
         let tight: CGFloat = message.pictures.isEmpty && !photoOnPhone ? 17 : 6
-        return UnevenRoundedRectangle(topLeadingRadius: message.outgoing ? 17 : tight, bottomLeadingRadius: 17,
-                                      bottomTrailingRadius: 17, topTrailingRadius: message.outgoing ? tight : 17, style: .continuous)
+        return UnevenRoundedRectangle(topLeadingRadius: message.outgoing ? 17 : tight, bottomLeadingRadius: !message.outgoing && tail ? 5 : 17,
+                                      bottomTrailingRadius: message.outgoing && tail ? 5 : 17, topTrailingRadius: message.outgoing ? tight : 17, style: .continuous)
     }
 
     private var photoOnPhone: Bool { message.attachment == "Photo" && message.pictures.isEmpty }

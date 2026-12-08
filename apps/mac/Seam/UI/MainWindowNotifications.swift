@@ -9,9 +9,12 @@ import SwiftUI
 struct NotificationsPane: View {
     let controller: SeamController
     let openSettings: (SettingsView.Pane) -> Void
+    @State private var selected = Set<String>()
     @Environment(\.accessibilityReduceMotion) private var reduce
 
     var body: some View {
+        // Chats are in Messages once the phone shares them; the rest by app
+        let groups = WindowLooks.notificationGroups(controller.notifications.shown, chatsInMessages: controller.messages.supported)
         Group {
             if controller.phone == nil {
                 EmptyPane(symbol: "iphone", title: "No phone paired", detail: "Pair your phone to see its notifications here.",
@@ -19,36 +22,59 @@ struct NotificationsPane: View {
             } else if controller.notifications.settings?.enabled == false {
                 EmptyPane(symbol: "bell.slash", title: "Notifications are off", detail: "\(phoneName) isn't sending notifications to this Mac.",
                           action: ("Turn on", { controller.notifications.setEnabled(true) }))
-            } else if controller.notifications.shown.isEmpty, mode == .paused {
+            } else if groups.isEmpty, mode == .paused {
                 EmptyPane(symbol: "bell.slash", title: "Notifications are paused", detail: Looks.notificationsTile(controller.notifications.settings, showing: 0).subtitle,
                           action: ("Resume now", { controller.notifications.pause(until: nil) }))
-            } else if controller.notifications.shown.isEmpty, mode == .waiting || !controller.connected {
+            } else if groups.isEmpty, mode == .waiting || !controller.connected {
                 EmptyPane(symbol: "bell", title: "Waiting for \(phoneName)",
                           detail: "Its notifications show here once it connects. Turn on its screen to connect now.")
-            } else if controller.notifications.shown.isEmpty {
+            } else if groups.isEmpty {
                 EmptyPane(symbol: "bell", title: "No notifications",
-                          detail: "New ones from \(phoneName) show here and in Notification Centre.",
+                          detail: controller.messages.supported
+                              ? "New ones from \(phoneName) show here and in Notification Centre. Chats are in Messages."
+                              : "New ones from \(phoneName) show here and in Notification Centre.",
                           action: ("Choose apps", { openSettings(.notifications) }))
             } else {
-                // An app's list, as Mail and Reminders draw theirs; whether clearing reaches the phone is said where it happens
-                // The same layout as the clipboard's page: a header, the rows, a note
-                List {
-                    Section("Recent notifications") {
-                        ForEach(controller.notifications.shown, id: \.key) { n in
-                            NotificationRow(notification: n, controller: controller).transition(.arrive(reduce))
+                // A section per app; a real list, so rows select, Delete dismisses and a swipe works, as in Mail
+                List(selection: $selected) {
+                    ForEach(groups) { group in
+                        Section {
+                            ForEach(group.items, id: \.key) { n in
+                                NotificationRow(notification: n, controller: controller)
+                                    .tag(n.key)
+                                    .transition(.arrive(reduce))
+                                    // A two-finger swipe dismisses, as in Mail
+                                    .swipeActions(edge: .trailing) {
+                                        Button("Dismiss") { controller.notifications.dismiss(n) }
+                                    }
+                            }
+                        } header: {
+                            HStack(spacing: 6) {
+                                Text(group.appName)
+                                Text("\(group.items.count)").foregroundStyle(.secondary).fontWeight(.regular).monospacedDigit()
+                            }
+                            .accessibilityElement(children: .combine)
+                            .accessibilityAddTraits(.isHeader)
                         }
-                        Text(controller.notifications.settings?.dismissBoth == false
-                            ? "Notifications you clear here stay on \(lowerName)."
-                            : "Notifications you clear here are also cleared on \(lowerName).")
-                            .font(.callout).foregroundStyle(.secondary)
-                            .frame(maxWidth: 480, alignment: .leading)
-                            .padding(.top, 6)
-                            .listRowSeparator(.hidden)
                     }
+                    Text(controller.notifications.settings?.dismissBoth == false
+                        ? "Notifications you clear here stay on \(lowerName)."
+                        : "Notifications you clear here are also cleared on \(lowerName).")
+                        .font(.callout).foregroundStyle(.secondary)
+                        .padding(.top, 6)
+                        .listRowSeparator(.hidden)
+                        .selectionDisabled()
                 }
                 .listStyle(.inset(alternatesRowBackgrounds: false))
+                .frame(maxWidth: 720) // a readable measure, as Mail's reading pane keeps
+                .frame(maxWidth: .infinity)
+                .onDeleteCommand {
+                    controller.notifications.shown.filter { selected.contains($0.key) }.forEach { controller.notifications.dismiss($0) }
+                    selected = []
+                }
             }
         }
+        .animation(Motion.spatial(reduce), value: groups.map(\.id))
         .animation(Motion.spatial(reduce), value: controller.notifications.shown.map(\.key))
     }
 
@@ -80,8 +106,8 @@ private struct NotificationRow: View {
         let n = notification
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 12) {
-                AppIcon(image: controller.notifications.images[n.appID], size: 32, name: n.appName)
-                    .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                AppIcon(image: controller.notifications.images[n.appID], size: 28, name: n.appName)
+                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
                     // The time on the right of the title, as in the popover and Notification Centre
                     HStack(alignment: .firstTextBaseline) {
@@ -92,7 +118,8 @@ private struct NotificationRow: View {
                         // Dismiss takes the time's place on hover or focus, as in Notification Centre
                         ZStack(alignment: .trailing) {
                             TimelineView(.periodic(from: .now, by: 30)) { tl in
-                                Text(n.postedAt > 0 ? "\(n.appName) · \(Looks.ago(Date(ms: n.postedAt), now: tl.date, justNow: "now"))" : n.appName)
+                                // The app is the section's header, so only when
+                                Text(n.postedAt > 0 ? Looks.ago(Date(ms: n.postedAt), now: tl.date, justNow: "now") : "")
                             }
                             .font(.callout).foregroundStyle(.secondary).lineLimit(1)
                             .opacity(hovering || focus != nil ? 0 : 1)
@@ -126,7 +153,7 @@ private struct NotificationRow: View {
                 ReplyField(prompt: "Reply to \(n.title.isEmpty ? n.appName : n.title)", send: { text in
                     controller.notifications.send(.with { $0.key = n.key; $0.replyText = text })
                 }, close: { replying = false }, sent: { replying = false })
-                .padding(.leading, 44)
+                .padding(.leading, 40)
                 .transition(.unfold(reduce))
             }
         }

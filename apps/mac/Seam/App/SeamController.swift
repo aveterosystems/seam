@@ -36,6 +36,8 @@ final class SeamController {
     var requestedSettingsPane: SettingsView.Pane?
     /// Set to open the main window at a pane (the popover's links); the window clears it.
     var requestedMainPane: MainWindow.Pane?
+    /// The main window's tab, New Message and drafts, shared with the menu bar's commands.
+    let main = MainWindowModel()
     /// What the link is made of; `link` is how it looks (seam-looks decides the line, icon and words).
     private(set) var linkInput = LinkInput.offline
     /// How the link looks everywhere it's shown: the stitch, the icon and the words.

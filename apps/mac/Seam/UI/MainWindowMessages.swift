@@ -22,7 +22,7 @@ struct MessagesPane: View {
                           action: ("Show pairing code", { PairingWindow.show(controller) }))
             } else if !messages.supported {
                 EmptyPane(symbol: "arrow.down.app", title: "Update Seam on \(phoneName)",
-                          detail: "The version on \(phoneName) can't share conversations yet.")
+                          detail: "The version on \(phoneName) can't share conversations yet. Update Seam where you got it on \(phoneName), and your conversations show here.")
             } else if messages.source == nil, controller.paused {
                 EmptyPane(symbol: "pause.circle", title: "Seam is paused on \(phoneName)",
                           detail: "Your conversations show here once it's resumed on your phone.")
@@ -54,10 +54,10 @@ struct MessagesPane: View {
                               : "Chats from apps like WhatsApp show here when they arrive.",
                           action: ("New message", { composing = true }))
             } else {
-                HStack(spacing: 0) {
+                // The system's split, as Messages has it: drag the divider to resize the list
+                HSplitView {
                     ConversationList(controller: controller, search: $search, composing: $composing)
-                        .frame(width: 290)
-                    Divider()
+                        .frame(minWidth: 240, idealWidth: 300, maxWidth: 440)
                     Group {
                         if composing {
                             NewMessageView(controller: controller, close: { composing = false })
@@ -68,7 +68,7 @@ struct MessagesPane: View {
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                         }
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
                     .transition(.opacity)
                 }
                 .animation(Motion.fade, value: composing)
@@ -103,16 +103,15 @@ private struct ConversationList: View {
     let controller: SeamController
     @Binding var search: String
     @Binding var composing: Bool
+    @FocusState private var searching: Bool
+    /// When the rows last changed order (see the list's selection).
+    @State private var reordered = Date.distantPast
     @Environment(\.accessibilityReduceMotion) private var reduce
 
     var body: some View {
         let messages = controller.messages
         let rows = messages.threads.filter { MessageLooks.matches($0, search) }
-        VStack(spacing: 0) {
-            SearchField(text: $search).padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 8)
-            if let note = MessageLooks.note(messages.source) {
-                SourceNote(note: note).padding(.horizontal, 12).padding(.bottom, 8)
-            }
+        Group {
             if rows.isEmpty {
                 ContentUnavailableView {
                     Label("No results for “\(search.trimmingCharacters(in: .whitespaces))”", systemImage: "magnifyingglass")
@@ -121,55 +120,88 @@ private struct ConversationList: View {
                 }
                 .frame(maxHeight: .infinity)
             } else {
-                // Selected by id, not List(selection:): on macOS that keeps the selected index while rows
-                // move, so a new text arriving above would open its neighbour
-                List {
+                // The system's own selection, so it follows focus, rings and type-to-select as Messages does.
+                // macOS keeps the selected row's index while rows move, so for a moment after a reorder a
+                // "selection" is the list catching up, not a click: then it's ignored
+                // shortcut: a click within 0.4 s of a new text reordering the list is dropped; upgrade if anyone notices
+                List(selection: Binding(get: { composing ? nil : messages.open }, set: { id in
+                    guard let id, id != messages.open || composing, Date().timeIntervalSince(reordered) > 0.4 else { return }
+                    // Opened first, so closing New Message doesn't reopen the one it covered
+                    messages.openThread(id)
+                    composing = false
+                })) {
                     if composing {
                         HStack(spacing: 10) {
                             Image(systemName: "square.and.pencil").frame(width: 36, height: 36)
                                 .background(Circle().fill(SeamStyle.Win.fill2)).foregroundStyle(.secondary)
                             Text("New message").fontWeight(.semibold)
-                                .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
                         }
                         .padding(.vertical, 4)
-                        .listRowBackground(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(SeamStyle.teal.opacity(0.16)).padding(.horizontal, 6))
+                        .listRowBackground(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(.quaternary).padding(.horizontal, 10))
                         .transition(.arrive(reduce))
                     }
                     ForEach(rows) { row in
-                        let selected = !composing && row.id == messages.open
-                        Button {
-                            // Opened first, so closing New Message doesn't reopen the one it covered
-                            messages.openThread(row.id)
-                            composing = false
-                        } label: {
-                            ConversationRow(row: row, icon: controller.notifications.images[row.thread.appID]).contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .listRowBackground(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(selected ? AnyShapeStyle(SeamStyle.teal.opacity(0.16)) : AnyShapeStyle(.clear))
-                            .padding(.horizontal, 6))
-                        .listRowSeparator(selected ? .hidden : .automatic)
-                        .accessibilityAddTraits(selected ? .isSelected : [])
-                        .transition(.arrive(reduce))
+                        ConversationRow(row: row, icon: controller.notifications.images[row.thread.appID])
+                            .tag(row.id)
+                            .contextMenu { RowMenu(thread: row.thread) }
+                            .transition(.arrive(reduce))
                     }
                 }
-                .listStyle(.inset(alternatesRowBackgrounds: false))
-                .scrollContentBackground(.hidden)
+                .listStyle(.sidebar)
+                .onChange(of: rows.map(\.id)) { reordered = Date() }
+                // Typing while the list has the keyboard starts a reply, as in Messages
+                .onKeyPress(phases: .down) { press in
+                    guard press.modifiers.isDisjoint(with: [.command, .control, .option]), !composing, messages.open != nil,
+                          let c = press.characters.first, c.isLetter || c.isNumber || c.isPunctuation || c.isSymbol else { return .ignored }
+                    controller.main.typed += press.characters
+                    return .handled
+                }
                 .animation(Motion.spatial(reduce), value: rows.map(\.id))
                 .animation(Motion.spatial(reduce), value: composing)
             }
         }
+        // In the column's own inset, so search, the note and the list are one surface
+        .safeAreaInset(edge: .top, spacing: 0) {
+            VStack(spacing: 8) {
+                SearchField(text: $search, focused: $searching)
+                    .onChange(of: controller.main.findAsked) { searching = true }
+                if let note = MessageLooks.note(messages.source) { SourceNote(note: note) }
+            }
+            .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 6)
+        }
     }
 }
 
-/// Rounded, borderless fill, as the system's own search fields in a list column.
+/// A conversation's right-click menu: its name and number, to paste elsewhere.
+private struct RowMenu: View {
+    let thread: Seam_V1_MessageThread
+
+    var body: some View {
+        Button("Copy name") { copy(thread.title) }
+        if !thread.addresses.isEmpty {
+            Button(thread.addresses.count == 1 ? "Copy number" : "Copy numbers") { copy(thread.addresses.joined(separator: ", ")) }
+        }
+    }
+
+    private func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+}
+
+/// Rounded, borderless fill, as the system's own search fields in a list column. ⌘F comes here;
+/// Escape clears it, then gives the keyboard back.
 private struct SearchField: View {
     @Binding var text: String
+    var focused: FocusState<Bool>.Binding
 
     var body: some View {
         HStack(spacing: 5) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
             TextField("Search", text: $text).textFieldStyle(.plain)
+                .focused(focused)
+                .onExitCommand { if text.isEmpty { focused.wrappedValue = false } else { text = "" } }
+                .accessibilityLabel("Search conversations")
             if !text.isEmpty {
                 Button { text = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }
                     .buttonStyle(.plain).accessibilityLabel("Clear search")
@@ -194,12 +226,10 @@ private struct SourceNote: View {
             Image(systemName: note == .allowTexts ? "message.badge" : "bell")
         }
         .font(.callout)
-        // Allowing texts is something to do (teal); the Play build's limit is only a fact (neutral)
-        .foregroundStyle(note == .allowTexts ? AnyShapeStyle(SeamStyle.tealInk) : AnyShapeStyle(.secondary))
+        // A fact either way: it's done on the phone, so nothing here looks clickable
+        .foregroundStyle(.secondary)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 10).padding(.vertical, 7)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
-            .fill(note == .allowTexts ? AnyShapeStyle(SeamStyle.teal.opacity(0.13)) : AnyShapeStyle(SeamStyle.Win.fill)))
+        .padding(.horizontal, 4)
     }
 }
 

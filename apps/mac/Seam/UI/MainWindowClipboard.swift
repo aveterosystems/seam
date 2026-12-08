@@ -8,6 +8,7 @@ import SwiftUI
 /// Board M06's clipboard column: what crossed either way in the last day.
 struct ClipboardPane: View {
     let controller: SeamController
+    @State private var selected = Set<String>()
     @Environment(\.accessibilityReduceMotion) private var reduce
 
     var body: some View {
@@ -15,7 +16,11 @@ struct ClipboardPane: View {
             EmptyPane(symbol: "iphone", title: "No phone paired", detail: "Pair your phone to share the clipboard.",
                       action: ("Show pairing code", { PairingWindow.show(controller) }))
         } else {
-            List {
+            // The same list as Notifications: one look across the window's tabs. Rows select; a
+            // double-click, Return or ⌘C copies, as clipboard history apps do
+            List(selection: $selected) {
+                // Only when there's something to say: an empty grouped section still draws its box
+                if !controller.clipboardSync || (controller.waiting > 0 && !controller.connected) {
                 Section {
                     if !controller.clipboardSync {
                         LabeledContent {
@@ -36,6 +41,7 @@ struct ClipboardPane: View {
                         .transition(.opacity)
                     }
                 }
+                }
                 Section {
                     if controller.clipboard.clips.isEmpty {
                         VStack(spacing: 6) {
@@ -47,20 +53,25 @@ struct ClipboardPane: View {
                         .frame(maxWidth: .infinity).padding(.vertical, 24)
                     }
                     ForEach(controller.clipboard.clips) { clip in
-                        ClipRow(clip: clip, controller: controller).transition(.arrive(reduce))
+                        ClipRow(clip: clip, controller: controller).tag(clip.id).transition(.arrive(reduce))
                     }
-                    // A row, not the section's footer: a list footer on the Mac is one line and cut the sentence
-                    Text("Kept in memory for a day, and gone when Seam quits. Copies that password managers and other apps mark as private are never synced.")
-                        .font(.callout).foregroundStyle(.secondary)
-                        .frame(maxWidth: 480, alignment: .leading) // a readable measure
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 6)
-                        .listRowSeparator(.hidden)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Passwords you copy never leave this Mac.")
+                        Text("Copies are kept in memory for a day, and gone when Seam quits.")
+                    }
+                    .font(.callout).foregroundStyle(.secondary)
+                    .padding(.top, 6)
+                    .listRowSeparator(.hidden)
+                    .selectionDisabled()
                 } header: {
                     Text("Recent copies")
                 }
             }
             .listStyle(.inset(alternatesRowBackgrounds: false))
+            .contextMenu(forSelectionType: String.self) { _ in } primaryAction: { ids in copy(ids) }
+            .onCopyCommand { copied(selected) }
+            .frame(maxWidth: 720)
+            .frame(maxWidth: .infinity)
             .animation(Motion.spatial(reduce), value: controller.clipboard.clips.map(\.id))
         }
     }
@@ -68,6 +79,17 @@ struct ClipboardPane: View {
     private var phoneName: String {
         let name = controller.phone?.name ?? ""
         return name.isEmpty ? "your phone" : name
+    }
+
+    /// The chosen copy, back on this Mac's clipboard (the first, if several are chosen).
+    private func copy(_ ids: Set<String>) {
+        guard let clip = controller.clipboard.clips.first(where: { ids.contains($0.id) }) else { return }
+        Task { await controller.clipboard.copyAgain(clip.text) }
+    }
+
+    /// ⌘C: what goes on the pasteboard is the chosen copy's text.
+    private func copied(_ ids: Set<String>) -> [NSItemProvider] {
+        controller.clipboard.clips.filter { ids.contains($0.id) }.prefix(1).map { NSItemProvider(object: $0.text as NSString) }
     }
 }
 
@@ -107,7 +129,9 @@ private struct ClipRow: View {
                 .accessibilityValue(copied ? "Copied" : "")
                 .focused($focus, equals: "copy")
             }
-            .rowActions(shown: hovering || copied || focus != nil)
+            .rowActions(shown: true)
+            .opacity(hovering || copied || focus != nil ? 1 : 0)
+            .animation(Motion.ease(0.2), value: hovering || copied || focus != nil)
         }
         .padding(.vertical, 6)
         .contentShape(Rectangle())

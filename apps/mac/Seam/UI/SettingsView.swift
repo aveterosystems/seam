@@ -10,20 +10,22 @@ struct SettingsView: View {
     let controller: SeamController
     @State private var pane: Pane = .phone
 
-    enum Pane: Hashable, CaseIterable { case general, phone, notifications, clipboard, privacy }
+    enum Pane: Hashable, CaseIterable { case general, phone, messages, notifications, clipboard, privacy }
 
     var body: some View {
         TabView(selection: $pane) {
             // Each tab is as tall as its content, as Mac settings windows are; long ones scroll
             GeneralPane(controller: controller).frame(height: 500)
                 .tabItem { Label("General", systemImage: Pane.general.symbol) }.tag(Pane.general)
-            PhonePane(controller: controller).frame(height: 560)
+            PhonePane(controller: controller).frame(height: 640)
                 .tabItem { Label(phoneTitle, systemImage: Pane.phone.symbol) }.tag(Pane.phone)
+            MessagesSettingsPane(controller: controller) { pane = .notifications }.frame(height: 400)
+                .tabItem { Label("Messages", systemImage: Pane.messages.symbol) }.tag(Pane.messages)
             NotificationsSettingsPane(controller: controller).frame(height: 600)
                 .tabItem { Label("Notifications", systemImage: Pane.notifications.symbol) }.tag(Pane.notifications)
-            ClipboardSettingsPane(controller: controller).frame(height: 290)
+            ClipboardSettingsPane(controller: controller).frame(height: 390)
                 .tabItem { Label("Clipboard", systemImage: Pane.clipboard.symbol) }.tag(Pane.clipboard)
-            PrivacyPane(controller: controller).frame(height: 300)
+            PrivacyPane(controller: controller).frame(height: 560)
                 .tabItem { Label("Privacy", systemImage: Pane.privacy.symbol) }.tag(Pane.privacy)
         }
         .frame(width: 640)
@@ -50,6 +52,7 @@ extension SettingsView.Pane { // the main window draws its entries with the same
         switch self {
         case .general: "gearshape"
         case .phone: "iphone"
+        case .messages: "message"
         case .notifications: "bell"
         case .clipboard: "doc.on.clipboard"
         case .privacy: "hand.raised"
@@ -60,6 +63,7 @@ extension SettingsView.Pane { // the main window draws its entries with the same
         switch self {
         case .general: Color(light: 0x8E8E93, dark: 0x8E8E93)
         case .phone: SeamStyle.teal
+        case .messages: Color(light: 0x34C759, dark: 0x30D158)
         case .notifications: Color(light: 0xFF3B30, dark: 0xFF453A)
         case .clipboard: Color(light: 0x007AFF, dark: 0x0A84FF)
         case .privacy: Color(light: 0x007AFF, dark: 0x0A84FF)

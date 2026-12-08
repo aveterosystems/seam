@@ -30,7 +30,7 @@ struct PhonePane: View {
                 }
                 .disabled(controller.wifiOn && !controller.torOn)
                 Toggle(isOn: Binding(get: { controller.torOn }, set: { controller.setTor($0) })) {
-                    RowLabel("Internet, through Tor", "Reaches your phone anywhere and hides where you are")
+                    RowLabel("Away (through Tor)", "Reaches your phone anywhere and hides where you are")
                 }
                 .disabled(controller.torOn && !controller.wifiOn)
                 // For when you know it's stuck; a second press waits for the first (SR-55-03)

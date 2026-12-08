@@ -52,10 +52,7 @@ extension SeamController {
         messages.supported && messages.source?.canSendSms == true && !paused
     }
 
-    private func openConversation(_ id: String) {
-        messages.openThread(id)
-        showMain(.messages)
-    }
+    private func openConversation(_ id: String) { openMessages(thread: id) }
 
     /// A banner was clicked: a text opens its conversation, anything else the notifications history.
     func openFromBanner(_ key: String) {
