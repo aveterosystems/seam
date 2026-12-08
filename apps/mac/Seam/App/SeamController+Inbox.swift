@@ -8,6 +8,12 @@ extension SeamController {
     /// The phone's name in a sentence ("Sends when Pixel 9 is back").
     var phoneName: String { phone.map { $0.name.isEmpty ? "your phone" : $0.name } ?? "your phone" }
 
+    /// While paused: "until 15:00", or "" when it lasts until it's resumed.
+    var pausedUntil: String? {
+        guard paused, let ms = linkInput.pausedUntilMs else { return nil }
+        return ms == .max ? "" : "until " + SystemTime.shared.time(ms: ms)
+    }
+
     /// The popover's list, newest first, without what was cleared from it.
     var inboxItems: [InboxItem] {
         // Messages' conversations count only once the phone shares them; until then its chats stay notifications

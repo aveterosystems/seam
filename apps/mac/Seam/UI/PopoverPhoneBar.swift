@@ -21,7 +21,8 @@ struct PhoneBar: View {
                 phoneLine(phone.name.isEmpty ? "Your phone" : phone.name)
                 Spacer(minLength: 4)
                 if controller.clipboardSync || controller.connected {
-                    QuietButton(symbol: "doc.on.clipboard", label: "Send clipboard to \(controller.phoneName)") { controller.sendClipboard() }
+                    QuietButton(symbol: "doc.on.clipboard", label: controller.connected ? "Send clipboard to \(controller.phoneName)"
+                                : "Send clipboard to \(controller.phoneName) · sends when it's back") { controller.sendClipboard() }
                         .disabled(controller.paused)
                 }
             } else {
@@ -57,7 +58,7 @@ struct PhoneBar: View {
                 HStack(spacing: 7) {
                     StatusDot(on: look.connected, tint: controller.paused ? SeamStyle.paused : nil)
                     Text(name).font(.system(size: 13, weight: .semibold)).lineLimit(1).layoutPriority(1)
-                    SwapText(look.statusLine)
+                    SwapText(controller.pausedUntil.map { $0.isEmpty ? "Paused" : "Paused \($0)" } ?? look.statusLine)
                         .font(.system(size: 12))
                         .foregroundStyle(controller.paused ? SeamStyle.paused : SeamStyle.Pop.fg2)
                     if look.connected, let symbol = look.icon?.symbol {
@@ -65,10 +66,15 @@ struct PhoneBar: View {
                             .contentTransition(.symbolEffect(.replace))
                     }
                     if let battery, !battery.stale {
-                        Text("\(battery.percent)%").font(.system(size: 12)).monospacedDigit()
-                            .foregroundStyle(battery.low ? SeamStyle.warn : SeamStyle.Pop.fg2)
-                            .contentTransition(.numericText(value: Double(battery.percent)))
-                            .animation(Motion.count, value: battery.percent)
+                        HStack(spacing: 3) {
+                            Text("\(battery.percent)%").monospacedDigit()
+                                .contentTransition(.numericText(value: Double(battery.percent)))
+                            Image(systemName: battery.batteryIcon?.symbol ?? "battery.100percent")
+                                .symbolRenderingMode(battery.charging ? .multicolor : .monochrome)
+                        }
+                        .font(.system(size: 12))
+                        .foregroundStyle(battery.low ? SeamStyle.warn : SeamStyle.Pop.fg2)
+                        .animation(Motion.count, value: battery.percent)
                     }
                 }
                 .padding(.horizontal, 8)

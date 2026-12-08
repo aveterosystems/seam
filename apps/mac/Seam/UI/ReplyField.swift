@@ -23,16 +23,19 @@ struct ReplyField: View {
                     .transition(.opacity)
                 Spacer(minLength: 0)
             } else {
-                TextField(prompt, text: $text)
+                TextField("", text: $text, prompt: Text(prompt).foregroundStyle(SeamStyle.Pop.fg3))
                     .textFieldStyle(.plain)
                     .font(.system(size: 12))
                     .padding(.horizontal, 9).padding(.vertical, 5)
                     .background(RoundedRectangle(cornerRadius: 8).fill(SeamStyle.Pop.fill))
-                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(SeamStyle.teal, lineWidth: 1.5))
+                    // The focus ring, as the system draws it: only while typing here
+                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(focused ? SeamStyle.teal : SeamStyle.Pop.line, lineWidth: focused ? 2 : 0.5))
+                    .animation(Motion.ease(0.15), value: focused)
                     .focused($focused)
                     .onSubmit(submit)
                 Button("Send", action: submit)
-                    .buttonStyle(PillButtonStyle())
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
                     .disabled(trimmed.isEmpty)
             }
         }

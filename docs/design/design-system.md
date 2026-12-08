@@ -27,7 +27,7 @@ Each app looks like its own platform. The Mac app follows current macOS, and the
 | Sections | Grouped rows on a faint fill, not bordered cards | `Form` + `Section`, `GroupBox` |
 | Fields | Rounded, borderless fill | `TextField`, `.searchable` |
 | Switches | System toggle, tinted teal | `Toggle` + `.tint` |
-| Menu bar popover | Control Centre style, with round module buttons | `MenuBarExtra(.window)` |
+| Menu bar popover | The phone's inbox, as Apple's own menu bar extras: no boxes, space between groups, one hairline | `MenuBarExtra(.window)` |
 
 ### Mac tokens
 

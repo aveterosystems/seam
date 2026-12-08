@@ -13,6 +13,7 @@ struct PopoverView: View {
     @Environment(\.openSettings) private var openSettingsWindow
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.colorSchemeContrast) private var contrast
     @State private var query = ""
     @State private var selected: String?
     @State private var replying: String?
@@ -28,11 +29,13 @@ struct PopoverView: View {
             if let banner { BannerView(banner: banner, controller: controller).transition(.unfold(reduce)) }
             if let phone = controller.phone, controller.startupError == nil {
                 SearchField(query: $query, focus: $searching)
-                if controller.paused { PausedLine(words: controller.link.statusLine).transition(.unfold(reduce)) }
+                if let until = controller.pausedUntil {
+                    PausedLine(phone: phone.name.isEmpty ? "your phone" : phone.name, until: until).transition(.unfold(reduce))
+                }
                 PopoverInbox(controller: controller, phone: phone.name.isEmpty ? "your phone" : phone.name, items: items,
                              query: query, selected: $selected, replying: $replying)
-                    .opacity(controller.paused ? 0.5 : 1)
-                    .saturation(controller.paused ? 0 : 1)
+                    // Quieter, not grey: the line above says why
+                    .opacity(controller.paused ? (contrast == .increased ? 0.75 : 0.55) : 1)
                     .animation(Motion.fade, value: controller.paused)
             } else if controller.startupError == nil {
                 notPaired
@@ -54,6 +57,10 @@ struct PopoverView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { note in
             // MenuBarExtra keeps its view between openings: becoming key again is the popover opening
             if (note.object as? NSWindow) === window { opened() }
+        }
+        // Searching, the first match is selected, so Return opens it (Spotlight's way)
+        .onChange(of: query) { _, q in
+            selected = q.trimmingCharacters(in: .whitespaces).isEmpty ? nil : visibleItems.first?.id
         }
         .onChange(of: items.map(\.id)) { _, ids in
             if let s = selected, !ids.contains(s) { selected = nil }
@@ -179,7 +186,7 @@ private struct SearchField: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass").foregroundStyle(SeamStyle.Pop.fg2).accessibilityHidden(true)
-            TextField("Search or message someone", text: $query)
+            TextField("", text: $query, prompt: Text("Search or message someone").foregroundStyle(SeamStyle.Pop.fg3))
                 .textFieldStyle(.plain)
                 .focused(focus)
                 .accessibilityLabel("Search or message someone")
@@ -200,20 +207,25 @@ private struct SearchField: View {
     }
 }
 
-/// Paused on the phone: the calm paused blue, the user's own choice, never a warning.
+/// Paused on the phone: the calm paused blue, the user's own choice, never a warning. Only the
+/// phone resumes, so the line says where.
 private struct PausedLine: View {
-    let words: String
+    let phone: String
+    let until: String
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(systemName: "pause.circle.fill").foregroundStyle(SeamStyle.paused)
-            Text("\(Text(words + ".").fontWeight(.semibold)) Nothing is read or sent. Resume on the phone.")
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(until.isEmpty ? "Paused on \(phone)" : "Paused on \(phone) \(until)")
+                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(SeamStyle.paused)
+                Text("Nothing is read or sent, and replies can't go, until you resume it there.")
+                    .font(.system(size: 12)).foregroundStyle(SeamStyle.Pop.fg2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
-        .font(.system(size: 12))
-        .foregroundStyle(SeamStyle.paused)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(EdgeInsets(top: 6, leading: 16, bottom: 4, trailing: 16))
+        .padding(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
         .accessibilityElement(children: .combine)
     }
 }

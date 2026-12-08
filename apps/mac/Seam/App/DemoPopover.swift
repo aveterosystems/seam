@@ -6,7 +6,7 @@ import SeamSession
 import SwiftUI
 
 /// `SEAM_DEMO_POPOVER=<state>` (with `SEAM_DEMO=online`, `paused` or `offline`): the popover's
-/// inbox in each state to capture: `items`, `reply`, `empty`, `allow`, `search`, `nosearch`.
+/// inbox in each state to capture: `items`, `reply`, `empty`, `allow`, `allowasked`, `search`, `nosearch`.
 /// Every name is invented, and so are the apps.
 @MainActor
 enum DemoPopover {
@@ -14,7 +14,8 @@ enum DemoPopover {
 
     /// The phone's side of the state: its conversations and notifications.
     static func show(_ state: String, on controller: SeamController, now: Date) {
-        if state == "allow" {
+        if state == "allow" || state == "allowasked" {
+            controller.inbox.askedToAllow = state == "allowasked"
             controller.messages.showDemo(supported: true, source: .with { $0.smsAvailable = true; $0.allowPending = true },
                                          syncing: false, threads: [], bubbles: [:], open: nil)
         } else {

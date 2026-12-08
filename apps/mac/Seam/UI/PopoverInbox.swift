@@ -50,6 +50,13 @@ struct PopoverInbox: View {
                 .lineLimit(1)
                 .accessibilityAddTraits(.isHeader)
             Spacer()
+            // Searching, Clear would read as clearing the search: it waits for the whole list
+            if query.isEmpty { clearButton }
+        }
+        .padding(EdgeInsets(top: 8, leading: 16, bottom: 4, trailing: 16))
+    }
+
+    private var clearButton: some View {
             Button("Clear") {
                 withAnimation(Motion.spatial(reduce)) { controller.inbox.clear(items) }
             }
@@ -58,8 +65,6 @@ struct PopoverInbox: View {
             .foregroundStyle(SeamStyle.Pop.fg2)
             .help("Clears this list. Nothing is deleted on \(phone). ⌘Z brings it back")
             .accessibilityHint("Clears this list only. Nothing is deleted on \(phone)")
-        }
-        .padding(EdgeInsets(top: 8, leading: 16, bottom: 4, trailing: 16))
     }
 
     @ViewBuilder private var list: some View {
@@ -119,9 +124,11 @@ private struct InboxRow: View {
                         TimelineView(.everyMinute) { tl in Text(MessageLooks.rowTime(item.at, now: tl.date)) }
                             .font(.system(size: 11)).foregroundStyle(SeamStyle.Pop.fg2).monospacedDigit()
                             .opacity(actions ? 0 : 1)
+                            // The time leaves before the buttons arrive, and comes back after they've gone
+                            .animation(actions ? Motion.exit.speed(1.5) : Motion.ease(0.15).delay(0.12), value: actions)
                         HStack(spacing: 4) {
                             if item.canReply {
-                                RoundAction(symbol: "arrowshape.turn.up.left.fill", label: "Reply", on: replying) { replying.toggle() }
+                                RoundAction(symbol: "arrowshape.turn.up.left", label: "Reply", on: replying) { replying.toggle() }
                                     .disabled(controller.paused)
                                     .help(controller.paused ? "Seam is paused on \(phone)" : "Reply")
                             }
@@ -130,16 +137,12 @@ private struct InboxRow: View {
                         }
                         .opacity(actions ? 1 : 0)
                         .offset(x: actions || reduce ? 0 : 6)
-                        .animation(Motion.ease(0.2), value: actions)
+                        .animation(actions ? Motion.ease(0.2).delay(0.1) : Motion.exit.speed(1.5), value: actions)
                     }
                     .frame(minWidth: 44, alignment: .trailing)
                 }
                 .padding(.horizontal, 10)
                 .frame(height: 50)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(selected || hovering ? SeamStyle.Pop.fill2 : .clear)
-                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .strokeBorder(SeamStyle.teal, lineWidth: selected && contrast == .increased ? 2 : 0)))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -155,10 +158,16 @@ private struct InboxRow: View {
             .accessibilityAction(named: "Clear") { clear() }
             if replying {
                 ReplyField(prompt: prompt, send: send, close: { replying = false }, sent: { clear() }, done: doneWords)
-                    .padding(EdgeInsets(top: 2, leading: 52, bottom: 8, trailing: 10))
+                    .padding(EdgeInsets(top: 0, leading: 52, bottom: 10, trailing: 10))
                     .transition(.unfold(reduce))
             }
         }
+        // One highlight for the row and its reply field: they're one thing
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+            .fill(selected || hovering || replying ? SeamStyle.Pop.fill2 : .clear)
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(SeamStyle.teal, lineWidth: selected && contrast == .increased ? 2 : 0))
+            .animation(Motion.ease(0.15), value: selected || hovering || replying))
         .animation(Motion.spatial(reduce), value: replying)
     }
 
@@ -230,7 +239,7 @@ private struct RoundAction: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 10, weight: .bold))
+                .font(.system(size: 10.5, weight: .semibold))
                 .frame(width: 24, height: 24)
                 .background(Circle().fill(on ? SeamStyle.teal.opacity(0.2) : hovering ? SeamStyle.Pop.fill : SeamStyle.Pop.fill2))
                 .foregroundStyle(on ? SeamStyle.tealInk : enabled ? SeamStyle.Pop.fg : SeamStyle.Pop.fg3)
@@ -267,7 +276,7 @@ private struct AllowBlock: View {
             .padding(.top, 6)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(EdgeInsets(top: 8, leading: 16, bottom: 10, trailing: 16))
+        .padding(EdgeInsets(top: 8, leading: 16, bottom: 14, trailing: 16))
     }
 }
 
@@ -275,9 +284,8 @@ private struct AllowBlock: View {
 private struct CaughtUp: View {
     var body: some View {
         VStack(spacing: 6) {
-            HStack(spacing: 4) {
-                ForEach(0..<3, id: \.self) { _ in Capsule().fill(SeamStyle.teal.opacity(0.7)).frame(width: 9, height: 2.5) }
-            }
+            // The stitch, solid and still: connected, nothing waiting
+            Capsule().fill(SeamStyle.teal).frame(width: 32, height: 2.5)
             .padding(.bottom, 4)
             .accessibilityHidden(true)
             Text("All caught up").font(.system(size: 13, weight: .semibold))
