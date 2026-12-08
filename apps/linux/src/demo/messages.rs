@@ -254,7 +254,7 @@ fn play(m: &mut Model, command: Command, now: i64) -> bool {
             v.pictures_version += 1;
             changed
         }
-        Command::LoadOlder | Command::Refresh => false,
+        Command::LoadOlder | Command::Refresh | Command::AskAgain => false,
     }
 }
 
