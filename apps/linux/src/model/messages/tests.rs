@@ -78,6 +78,7 @@ fn source(sms: bool, available: bool) -> MessageSource {
         sms,
         sms_available: available,
         can_send_sms: sms,
+        allow_pending: false,
     }
 }
 
@@ -334,6 +335,7 @@ fn the_composer_closes_with_a_reason_where_it_cant_reply() {
             sms: true,
             sms_available: true,
             can_send_sms: false,
+            allow_pending: false,
         }),
         ..Default::default()
     });
