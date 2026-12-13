@@ -5,8 +5,8 @@ What changed in each release. `scripts/release.sh` drafts the next section from 
 ## 0.6.0
 
 - Seam for Linux: a native GNOME and KDE app with notifications, clipboard and pairing, installed from Seam's own signed Flatpak repo
-- Texts on your computer: read and send your phone's texts and chats from the Mac, Linux and Android apps, pictures included
-- Messages shows every messaging app's chats, RCS included, with its own on/off switch, and you choose which apps it lists
+- Texts on your computer: read and send your phone's texts and chats from the Mac, Linux and Android apps, see pictures in them, and send a picture in a text to one person
+- Messages shows every messaging app's chats, RCS included, from their notifications (not RCS messages you send from the phone itself), with its own on/off switch, and you choose which apps it lists
 - The Mac is one window: your phone, Messages, Notifications and Clipboard as tabs, and the menu bar popover is your phone's inbox, with search
 - A crisp menu bar icon on the Mac that shows new items without a number
 - Share diagnostics from the phone and the computer, to show why something like pairing failed
