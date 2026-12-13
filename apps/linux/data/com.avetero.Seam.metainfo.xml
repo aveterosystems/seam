@@ -40,5 +40,22 @@
     <color type="primary" scheme_preference="dark">#005047</color>
   </branding>
   <releases>
+    <release version="0.6.0" date="2026-12-13">
+      <url type="details">https://github.com/aveterosystems/seam/releases/tag/v0.6.0</url>
+      <description>
+        <ul>
+          <li>Seam for Linux: a native GNOME and KDE app with notifications, clipboard and pairing, installed from Seam's own signed Flatpak repo</li>
+          <li>Texts on your computer: read and send your phone's texts and chats from the Mac, Linux and Android apps, pictures included</li>
+          <li>Messages shows every messaging app's chats, RCS included, with its own on/off switch, and you choose which apps it lists</li>
+          <li>The Mac is one window: your phone, Messages, Notifications and Clipboard as tabs, and the menu bar popover is your phone's inbox, with search</li>
+          <li>A crisp menu bar icon on the Mac that shows new items without a number</li>
+          <li>Share diagnostics from the phone and the computer, to show why something like pairing failed</li>
+          <li>Pairing: an expired code says so at once, Codes don't match ends pairing on both devices, Tor starts again when it fails, and after unpairing the computer shows a new code without a restart</li>
+          <li>Unpairing on the computer reaches a phone connected through Tor</li>
+          <li>Same Wi‑Fi comes back within seconds after a network change, and turning Tor off tries it at once</li>
+          <li>Android: going back from a page no longer crashes Seam, Reply and buttons on the computer still work after the app restarts, and TalkBack reads the connection status cleanly</li>
+        </ul>
+      </description>
+    </release>
   </releases>
 </component>

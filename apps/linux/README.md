@@ -2,7 +2,7 @@
 
 A native GTK 4 and libadwaita app in Rust, for GNOME and KDE Plasma on Wayland. It shows your phone's texts and chats (Messages), your phone's notifications (reply, buttons, dismiss on both), syncs the clipboard both ways and shows the phone's battery, like the Mac app. It follows the GNOME Human Interface Guidelines and keeps running in the background when its window closes.
 
-> **Status:** 0.5.0. Pairs with an Android phone by QR code, connects on the same Wi‑Fi or through Tor, shows the phone's notifications as banners with reply, buttons and dismiss, syncs the clipboard both ways (automatically with the GNOME extension or Klipper, otherwise with Send Clipboard), shows the phone's texts and chats in Messages and its battery, sends this computer's battery, can pause the phone for an hour or until tomorrow (Preferences › Phone; you resume on the phone), and opens at login if you ask. Tested on Fedora 45 with GNOME 51 and Plasma 6.8. Install it from Seam's own signed Flatpak repo, not Flathub: see [Install › Linux](../../README.md#linux).
+> **Status:** 0.6.0. Pairs with an Android phone by QR code, connects on the same Wi‑Fi or through Tor, shows the phone's notifications as banners with reply, buttons and dismiss, syncs the clipboard both ways (automatically with the GNOME extension or Klipper, otherwise with Send Clipboard), shows the phone's texts and chats in Messages and its battery, sends this computer's battery, can pause the phone for an hour or until tomorrow (Preferences › Phone; you resume on the phone), and opens at login if you ask. Tested on Fedora 45 with GNOME 51 and Plasma 6.8. Install it from Seam's own signed Flatpak repo, not Flathub: see [Install › Linux](../../README.md#linux).
 
 ## How it's put together
 
