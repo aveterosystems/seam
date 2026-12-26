@@ -33,9 +33,12 @@ struct Composer: View {
     /// Takes the keyboard with the cursor after what's there (focus alone selects it all).
     private func focusAtEnd() async {
         focused = true
-        try? await Task.sleep(for: .seconds(0.05))
-        if let editor = NSApp.windows.lazy.compactMap({ $0.firstResponder as? NSTextView }).first(where: { $0.string == text }) {
-            editor.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
+        // As soon as it has the keyboard: the next letter typed would replace a selection
+        for _ in 0..<20 {
+            try? await Task.sleep(for: .milliseconds(5))
+            if let editor = NSApp.windows.lazy.compactMap({ $0.firstResponder as? NSTextView }).first(where: { $0.string == text }) {
+                return editor.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
+            }
         }
     }
 
@@ -165,6 +168,8 @@ struct Composer: View {
         .task {
             guard autofocus else { return }
             try? await Task.sleep(for: .seconds(0.25))
+            // Closed meanwhile: the keyboard is New Message's, or the next conversation's
+            if Task.isCancelled { return }
             // Arrowing through the conversations keeps the keyboard in the list, as in Messages;
             // typing there comes here (`typed`)
             if NSApp.keyWindow?.firstResponder is NSTableView { return }
