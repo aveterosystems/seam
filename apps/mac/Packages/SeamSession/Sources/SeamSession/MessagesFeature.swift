@@ -78,7 +78,11 @@ public final class MessagesFeature {
         // Chosen now, so nothing remembered from before comes back over it
         hiddenOpen = nil
         #if DEBUG
-        if demo { return showDemoThread(id) }
+        if demo {
+            // Opened is read, as the core does it
+            threads = threads.map { $0.id == id ? ThreadRow(thread: $0.thread, last: $0.last, unread: 0, local: $0.local) : $0 }
+            return showDemoThread(id)
+        }
         #endif
         computer?.feature(command: .openThread(threadId: id))
     }

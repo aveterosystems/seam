@@ -159,9 +159,13 @@ enum WindowKeys {
 
     static func start(_ controller: SeamController) {
         guard monitor == nil else { return }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown]) { event in
             let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
             guard let window = event.window, window === NSApp.seamWindow else { return event }
+            if event.type == .leftMouseDown {
+                giveKeyboard(toListAt: event.locationInWindow, in: window)
+                return event
+            }
             // Return (or Enter) refuses the code check: the Cancel button's own shortcut sometimes misses it.
             // Held down, it refuses only the one it was pressed on
             if flags.isEmpty, event.keyCode == 36 || event.keyCode == 76, controller.page == .pairing, case .confirm = controller.pairing {
@@ -177,6 +181,18 @@ enum WindowKeys {
             guard flags == .command, event.keyCode == 125 || event.keyCode == 126, controller.page.tab != nil,
                   !(window.firstResponder is NSText) else { return event }
             return controller.moveConversation(event.keyCode == 125 ? 1 : -1) ? nil : event
+        }
+    }
+
+    /// A click in a list gives it the keyboard, for ↑ ↓, Delete, ⌘C and typing a reply. On macOS 27
+    /// a click on a SwiftUI row selects it and leaves the keyboard where it was.
+    private static func giveKeyboard(toListAt point: NSPoint, in window: NSWindow) {
+        var view = window.contentView?.superview?.hitTest(point)
+        while let v = view, !(v is NSTableView) { view = v.superview }
+        guard let list = view else { return }
+        // After the click itself: a field in the row that took the keyboard keeps it
+        DispatchQueue.main.async {
+            if (window.firstResponder as? NSView)?.isDescendant(of: list) != true { window.makeFirstResponder(list) }
         }
     }
 }
