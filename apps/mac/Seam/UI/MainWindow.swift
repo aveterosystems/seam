@@ -40,11 +40,11 @@ struct MainWindow: View {
                 ToolbarItem(placement: .navigation) { PhoneChip(controller: controller) }
             }
             // Always something in the middle: it's what holds the Settings button at the trailing end
-            ToolbarItem(placement: .principal) { middle }
+            ToolbarItem(placement: .principal) { middle }.glass(page.tab != nil)
             if let tab = page.tab {
                 ToolbarItem(placement: .primaryAction) { action(tab) }
             }
-            ToolbarItem(placement: .primaryAction) { SettingsButton(controller: controller) }
+            ToolbarItem(placement: .primaryAction) { SettingsButton(controller: controller) }.glass(page.section == nil)
         }
         // One surface across the top: the conversation list's sidebar would otherwise run up under the tabs
         .toolbarBackground(.visible, for: .windowToolbar)
@@ -219,6 +219,14 @@ struct MainWindow: View {
             controller.main.book.newRecipient()
             controller.main.composing = true
         }
+    }
+}
+
+private extension ToolbarContent {
+    /// macOS 26 puts glass behind every toolbar item: off for a plain title, which it would make look
+    /// like a button, and for one with its own fill.
+    @ToolbarContentBuilder func glass(_ on: Bool) -> some ToolbarContent {
+        if #available(macOS 26.0, *) { sharedBackgroundVisibility(on ? .automatic : .hidden) } else { self }
     }
 }
 
