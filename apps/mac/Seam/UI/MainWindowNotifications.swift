@@ -8,7 +8,6 @@ import SwiftUI
 /// Board M05: the phone's notifications that are still up, grouped by app, newest first.
 struct NotificationsPane: View {
     let controller: SeamController
-    let openSettings: (SettingsView.Pane) -> Void
     @State private var selected = Set<String>()
     @Environment(\.accessibilityReduceMotion) private var reduce
 
@@ -16,10 +15,7 @@ struct NotificationsPane: View {
         // Chats are in Messages once the phone shares them; the rest by app
         let groups = WindowLooks.notificationGroups(controller.notifications.shown, threads: controller.threadsShown)
         Group {
-            if controller.phone == nil {
-                EmptyPane(symbol: "iphone", title: "No phone paired", detail: "Pair your phone to see its notifications here.",
-                          action: ("Show pairing code", { PairingWindow.show(controller) }))
-            } else if controller.notifications.settings?.enabled == false {
+            if controller.notifications.settings?.enabled == false {
                 EmptyPane(symbol: "bell.slash", title: "Notifications are off", detail: "\(phoneName) isn't sending notifications to this Mac.",
                           action: ("Turn on", { controller.notifications.setEnabled(true) }))
             } else if groups.isEmpty, mode == .paused {
@@ -33,7 +29,7 @@ struct NotificationsPane: View {
                           detail: controller.messages.supported
                               ? "New ones from \(phoneName) show here and in Notification Centre. Chats are in Messages."
                               : "New ones from \(phoneName) show here and in Notification Centre.",
-                          action: ("Choose apps", { openSettings(.notifications) }))
+                          action: ("Choose apps", { controller.showSettings(.notifications) }))
             } else {
                 // A section per app; a real list, so rows select, Delete dismisses and a swipe works, as in Mail
                 List(selection: $selected) {

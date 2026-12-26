@@ -5,53 +5,57 @@ import SeamProtocol
 import SeamSession
 import SwiftUI
 
-/// The main window (boards M04, M05 and M06, with what's built): one window, the same shape on every
-/// tab. The toolbar has the phone on the leading side, the tabs in the middle (⌘1–⌘3) and the tab's
-/// action and Options on the trailing side; a slim bar under it says when Seam is paused or the
-/// phone is offline. Opens from the popover or the Window menu; Seam shows in the Dock only while
-/// it's open.
+/// Seam's one window (boards M04, M05 and M06, with what's built). With a phone paired it's a tab:
+/// the toolbar has the phone on the leading side, the tabs in the middle (⌘1–⌘3) and the tab's action
+/// on the trailing side; a slim bar under it says when Seam is paused or the phone is offline.
+/// Settings (M03) and pairing (M02) take the tab's place, and its toolbar items go with it: only the
+/// Settings button is always there. Opens from the popover or the Window menu; Seam shows in the Dock
+/// only while it's open.
 struct MainWindow: View {
     typealias Pane = MainTab
     let controller: SeamController
-    @Environment(\.openSettings) private var openSettingsAction
     @Environment(\.accessibilityReduceMotion) private var reduce
     @State private var confirmClear = false
+    @State private var window: NSWindow?
+    /// The window is out of screenshots, so a pairing code may be drawn.
+    @State private var shielded = false
 
-    private var tab: MainTab { controller.main.tab(messagesSupported: controller.messages.supported) }
+    private var page: WindowPage { controller.page }
 
     var body: some View {
-        @Bindable var model = controller.main
-        // Above the tab, not over it: a split view doesn't keep out of a safe-area inset
-        VStack(spacing: 0) {
-        StateBar(controller: controller)
-        Group {
-            switch tab {
-            case .messages: MessagesPane(controller: controller, composing: $model.composing)
-            case .notifications: NotificationsPane(controller: controller, openSettings: openSettings)
-            case .clipboard: ClipboardPane(controller: controller)
+        ZStack {
+            switch page {
+            case .opening: Color.clear
+            case .problem: problem.transition(.page(reduce, back: true))
+            case .tab(let tab): tabPage(tab).transition(.page(reduce, back: true))
+            case .settings(let section): SettingsView(controller: controller, section: section).transition(.page(reduce, back: false))
+            case .pairing: PairingView(controller: controller, shielded: shielded).transition(.page(reduce, back: false))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .transition(.opacity)
-        .animation(Motion.ease(0.2), value: tab)
-        }
-        .navigationTitle(tab.title)
+        .animation(Motion.ease(0.2), value: page)
+        .navigationTitle(page.title)
         .toolbar {
-            ToolbarItem(placement: .navigation) { PhoneChip(controller: controller, openSettings: openSettings) }
-            ToolbarItem(placement: .principal) { tabs }
-            ToolbarItemGroup(placement: .primaryAction) {
-                action
-                OptionsButton(controller: controller, tab: tab, openSettings: openSettings)
+            if page.tab != nil {
+                ToolbarItem(placement: .navigation) { PhoneChip(controller: controller) }
             }
+            // Always something in the middle: it's what holds the Settings button at the trailing end
+            ToolbarItem(placement: .principal) { middle }.glass(page.tab != nil)
+            if let tab = page.tab {
+                ToolbarItem(placement: .primaryAction) { action(tab) }
+            }
+            ToolbarItem(placement: .primaryAction) { SettingsButton(controller: controller) }.glass(page.section == nil)
         }
         // One surface across the top: the conversation list's sidebar would otherwise run up under the tabs
         .toolbarBackground(.visible, for: .windowToolbar)
         .frame(minWidth: 760, minHeight: 480)
+        .background(WindowReader(window: $window))
+        .task(id: Shield(window: window, needed: CodeShield.needed(page: page, pairing: controller.pairing))) { await shield() }
         // A window needs a Dock icon and ⌘-Tab, or it's lost behind other apps; back to menu bar only when it closes
         .onAppear {
             if !NSApp.quietDemo { NSApp.setActivationPolicy(.regular) }
             NSApp.dockTile.badgeLabel = unread > 0 ? "\(unread)" : nil // once it has a Dock icon
-            ConversationKeys.start(controller)
+            WindowKeys.start(controller)
             // After the switch to a Dock app has taken: until then macOS ignores a menu bar app asking
             // to come forward, and the window opened behind whatever was in front
             DispatchQueue.main.async {
@@ -60,21 +64,89 @@ struct MainWindow: View {
                 NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true }?.makeKeyAndOrderFront(nil)
             }
             openRequestedPane()
+            controller.main.windowOpen = true
+            movePairing(from: nil, to: page)
             #if DEBUG
-            if ProcessInfo.processInfo.environment["SEAM_DEMO_MESSAGES"] == "compose" { model.composing = true }
+            if ProcessInfo.processInfo.environment["SEAM_DEMO_MESSAGES"] == "compose" { controller.main.composing = true }
             #endif
         }
         .onChange(of: controller.requestedMainPane) { openRequestedPane() }
+        .onChange(of: page) { old, new in
+            // Closing leaves Settings, which may uncover the pairing page: nobody's there to see a code
+            if controller.main.windowOpen { movePairing(from: old, to: new) }
+        }
         // Unread texts on the Dock icon while it's there, as Mail and Messages show theirs
         .onChange(of: unread, initial: true) { _, n in NSApp.dockTile.badgeLabel = n > 0 ? "\(n)" : nil }
         .onDisappear {
+            controller.main.windowOpen = false
+            shielded = false // the next opening may be another NSWindow
+            movePairing(from: page, to: nil)
+            controller.main.settings = nil // the next opening is the window as you left it, not Settings
             NSApp.dockTile.badgeLabel = nil
             NSApp.setActivationPolicy(.accessory)
         }
     }
 
+    private func tabPage(_ tab: MainTab) -> some View {
+        // Above the tab, not over it: a split view doesn't keep out of a safe-area inset
+        VStack(spacing: 0) {
+            StateBar(controller: controller)
+            Group {
+                switch tab {
+                case .messages: MessagesPane(controller: controller, composing: Bindable(controller.main).composing)
+                case .notifications: NotificationsPane(controller: controller)
+                case .clipboard: ClipboardPane(controller: controller)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .transition(.opacity)
+            .animation(Motion.ease(0.2), value: tab)
+        }
+    }
+
+    private var problem: some View {
+        EmptyPane(symbol: "exclamationmark.triangle", title: "Seam can't open", detail: controller.startupError ?? "",
+                  action: controller.needsReset ? ("Reset Seam", { ResetPrompt.run(controller) }) : nil)
+    }
+
+    private func movePairing(from old: WindowPage?, to new: WindowPage?) {
+        switch WindowPage.pairingMove(from: old, to: new, pairing: controller.pairing) {
+        case .start: controller.startPairing()
+        case .cancel: controller.cancelPairing()
+        case nil: break
+        }
+    }
+
+    private struct Shield: Equatable {
+        let window: NSWindow?
+        let needed: Bool
+    }
+
+    /// The window leaves screenshots before a code is drawn, and comes back once it has faded away.
+    private func shield() async {
+        guard let window else { return }
+        if CodeShield.needed(page: page, pairing: controller.pairing) {
+            CodeShield.set(true, for: window)
+            shielded = true
+        } else {
+            try? await Task.sleep(for: .seconds(0.4))
+            guard !Task.isCancelled else { return }
+            shielded = false
+            CodeShield.set(false, for: window)
+        }
+    }
+
+    /// The tabs; elsewhere, where you are.
+    @ViewBuilder private var middle: some View {
+        if let tab = page.tab {
+            tabs(tab)
+        } else {
+            Text(page.section == nil ? "Seam" : "Settings").fontWeight(.semibold).accessibilityAddTraits(.isHeader)
+        }
+    }
+
     /// The system's segmented control, as Calendar and Finder put theirs in the toolbar's centre.
-    private var tabs: some View {
+    private func tabs(_ tab: MainTab) -> some View {
         Picker("View", selection: Binding(get: { tab }, set: { controller.main.chosen = $0 })) {
             ForEach(MainTab.allCases, id: \.self) { t in
                 Text(t == .messages && unread > 0 ? "\(t.title) (\(unread))" : t.title)
@@ -89,7 +161,7 @@ struct MainWindow: View {
     }
 
     /// Each tab's one action, in the same place: New Message, Clear All or Clear History.
-    @ViewBuilder private var action: some View {
+    @ViewBuilder private func action(_ tab: MainTab) -> some View {
         switch tab {
         case .messages:
             Button { controller.main.composing = true } label: { Label("New message", systemImage: "square.and.pencil") }
@@ -139,6 +211,7 @@ struct MainWindow: View {
 
     private func openRequestedPane() {
         guard let p = controller.requestedMainPane else { return }
+        controller.main.settings = nil
         controller.main.chosen = p
         controller.requestedMainPane = nil
         // From the popover's search: New Message, its To: filled in (NewMessageView takes it)
@@ -147,9 +220,13 @@ struct MainWindow: View {
             controller.main.composing = true
         }
     }
+}
 
-    private func openSettings(_ p: SettingsView.Pane?) {
-        controller.openSettingsWindow(at: p, openSettingsAction)
+private extension ToolbarContent {
+    /// macOS 26 puts glass behind every toolbar item: off for a plain title, which it would make look
+    /// like a button, and for one with its own fill.
+    @ToolbarContentBuilder func glass(_ on: Bool) -> some ToolbarContent {
+        if #available(macOS 26.0, *) { sharedBackgroundVisibility(on ? .automatic : .hidden) } else { self }
     }
 }
 

@@ -23,7 +23,7 @@ struct ClipboardSettingsPane: View {
                 LabeledContent {
                     Text("A day").foregroundStyle(.secondary)
                 } label: {
-                    RowLabel("Copies are kept for", "In the main window's Clipboard, in memory only")
+                    RowLabel("Copies are kept for", "In the Clipboard tab, in memory only")
                 }
             } footer: {
                 Text("While \(phoneName) is asleep, a copy waits here for up to 10 minutes, then it's dropped, so an old copy never lands by surprise.")
@@ -52,7 +52,7 @@ struct PrivacyPane: View {
         Form {
             Section {
                 fact("checkmark.shield.fill", "Always", "End-to-end encrypted", "Signal Protocol with post-quantum keys. Only your Mac and phone can read what passes between them.")
-                // Its switch is on the phone's tab; here, what it's set to
+                // Its switch is in the phone's section; here, what it's set to
                 fact("globe", controller.torOn ? "On" : "Off", "Away (through Tor)", "Away from home, neither Tor nor your network can read anything, and Tor hides where you are")
                 // Its switch is in General; here, what it tells GitHub
                 LabeledContent {

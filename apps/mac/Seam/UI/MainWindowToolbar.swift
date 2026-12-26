@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import AppKit
 import SeamCore
-import SeamProtocol
 import SeamSession
 import SwiftUI
 
@@ -9,48 +8,41 @@ import SwiftUI
 /// A click opens the phone's popover: its status, the stitch and its settings.
 struct PhoneChip: View {
     let controller: SeamController
-    let openSettings: (SettingsView.Pane?) -> Void
-    @State private var shown = Self.demo("phone")
+    @State private var shown = Self.demo
 
     var body: some View {
-        if controller.phone != nil {
-            TimelineView(.periodic(from: .now, by: 30)) { tl in
-                let look = controller.chip(at: tl.date)
-                Button { shown.toggle() } label: {
-                    HStack(spacing: 6) {
-                        Circle().fill(look.dot.color).frame(width: 8, height: 8)
-                        Text(look.name).fontWeight(.medium).lineLimit(1)
-                        if let word = look.word {
-                            Text(word).foregroundStyle(.secondary).monospacedDigit()
-                                .contentTransition(.numericText())
-                        }
+        TimelineView(.periodic(from: .now, by: 30)) { tl in
+            let look = controller.chip(at: tl.date)
+            Button { shown.toggle() } label: {
+                HStack(spacing: 6) {
+                    Circle().fill(look.dot.color).frame(width: 8, height: 8)
+                    Text(look.name).fontWeight(.medium).lineLimit(1)
+                    if let word = look.word {
+                        Text(word).foregroundStyle(.secondary).monospacedDigit()
+                            .contentTransition(.numericText())
                     }
-                    .padding(.horizontal, 4)
-                    .animation(Motion.fade, value: look)
                 }
-                .help(look.statusLine)
-                .accessibilityLabel(look.spoken)
-                .accessibilityHint("Shows the phone's connection and settings")
-                .popover(isPresented: $shown, arrowEdge: .bottom) {
-                    PhonePopover(controller: controller, close: { shown = false }) {
-                        shown = false
-                        openSettings(.phone)
-                    }
+                .padding(.horizontal, 4)
+                .animation(Motion.fade, value: look)
+            }
+            .help(look.statusLine)
+            .accessibilityLabel(look.spoken)
+            .accessibilityHint("Shows the phone's connection and settings")
+            .popover(isPresented: $shown, arrowEdge: .bottom) {
+                PhonePopover(controller: controller, close: { shown = false }) {
+                    shown = false
+                    controller.showSettings(.phone)
                 }
             }
-        } else {
-            Button { PairingWindow.show(controller) } label: { Label("Pair your phone", systemImage: "iphone") }
-                .labelStyle(.titleAndIcon)
-                .help("Show the pairing code")
         }
     }
 }
 
 extension PhoneChip {
-    /// SEAM_DEMO_TOOLBAR=phone|options: open with that popover showing, to capture it.
-    static func demo(_ name: String) -> Bool {
+    /// SEAM_DEMO_TOOLBAR=phone: open with its popover showing, to capture it.
+    static var demo: Bool {
         #if DEBUG
-        ProcessInfo.processInfo.environment["SEAM_DEMO_TOOLBAR"] == name
+        ProcessInfo.processInfo.environment["SEAM_DEMO_TOOLBAR"] == "phone"
         #else
         false
         #endif
@@ -151,127 +143,29 @@ private struct SettingsRow: View {
     }
 }
 
-/// The toolbar's Options: the current tab's main settings in a popover, bound to the same state as
-/// Settings, so each change takes effect at once; then all of Settings.
-struct OptionsButton: View {
+/// The one way into Settings and back: sliders outside, a cross on teal inside, always at the
+/// toolbar's trailing end (catalogue 13).
+struct SettingsButton: View {
     let controller: SeamController
-    let tab: MainTab
-    let openSettings: (SettingsView.Pane?) -> Void
-    @State private var shown = PhoneChip.demo("options")
+    @State private var hovering = false
 
     var body: some View {
-        Button { shown.toggle() } label: { Label("Options", systemImage: "slider.horizontal.3") }
-            .help("\(tab.title) options")
-            .popover(isPresented: $shown, arrowEdge: .bottom) {
-                OptionsPopover(controller: controller, tab: tab) { pane in
-                    shown = false
-                    openSettings(pane)
-                }
-            }
-    }
-}
-
-private struct OptionsPopover: View {
-    let controller: SeamController
-    let tab: MainTab
-    let openSettings: (SettingsView.Pane?) -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(tab.title).font(.headline).accessibilityAddTraits(.isHeader)
-            VStack(spacing: 0) { rows }
-                .padding(.horizontal, 12)
-                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.quaternary.opacity(0.6)))
-            SettingsRow(title: "All settings") { openSettings(pane) }
+        let on = controller.page.section != nil
+        Button { controller.toggleSettings() } label: {
+            Image(systemName: on ? "xmark" : "slider.horizontal.3")
+                .font(.system(size: 14, weight: .medium))
+                .contentTransition(.symbolEffect(.replace))
+                .animation(Motion.springFast, value: on)
+                .foregroundStyle(on ? SeamStyle.onTeal : Color.primary)
+                .frame(width: 36, height: 26) // the same for both, so it never moves
+                .background(Capsule().fill(.quaternary).opacity(hovering && !on ? 1 : 0))
+                .background(Capsule().fill(SeamStyle.teal).opacity(on ? 1 : 0))
+                .animation(Motion.fade, value: on)
         }
-        .padding(16)
-        .frame(width: 320)
-    }
-
-    private var pane: SettingsView.Pane {
-        switch tab {
-        case .messages: .messages
-        case .notifications: .notifications
-        case .clipboard: .clipboard
-        }
-    }
-
-    @ViewBuilder private var rows: some View {
-        let name = controller.phoneTitle
-        switch tab {
-        case .messages:
-            let m = controller.messages
-            if let source = m.source {
-                fact("Texts", MessagesFacts.texts(source, phone: name))
-                Divider()
-                fact("Pictures", m.phoneSendsPictures ? "On" : "Off")
-                Divider()
-                button("Banners for new messages", "Notifications") { openSettings(.notifications) }
-                Divider()
-                fact("Chat apps", "Chosen on \(name)")
-            } else {
-                fact(m.supported ? "Waiting for \(name)" : "Update Seam on \(name)", "")
-            }
-        case .notifications:
-            let n = controller.notifications
-            if let s = n.settings {
-                toggle("Show on this Mac", s.enabled) { n.setEnabled($0) }
-                Divider()
-                toggle("Dismiss on both devices", s.dismissBoth) { n.setDismissBoth($0) }
-                Divider()
-                toggle("Quiet while using \(name)", s.quietWhileUsingPhone) { n.setQuietWhileUsingPhone($0) }
-                Divider()
-                button("Apps", s.enabled ? Looks.appsOn(s) : "Off") { openSettings(.notifications) }
-            } else {
-                fact(controller.phone == nil ? "No phone paired" : "Waiting for \(name)", "")
-            }
-        case .clipboard:
-            toggle("Sync the clipboard", controller.clipboardSync) { controller.setClipboardSync($0) }
-            Divider()
-            fact("Copies marked private", "Stay on this Mac")
-            Divider()
-            fact("Copies are kept for", "A day")
-        }
-    }
-
-    private func toggle(_ title: String, _ on: Bool, _ set: @escaping (Bool) -> Void) -> some View {
-        Toggle(isOn: Binding(get: { on }, set: set)) { Text(title).frame(maxWidth: .infinity, alignment: .leading) }
-            .toggleStyle(.switch).controlSize(.small)
-            .padding(.vertical, 8)
-    }
-
-    private func fact(_ title: String, _ value: String) -> some View {
-        HStack {
-            Text(title)
-            Spacer(minLength: 12)
-            Text(value).foregroundStyle(.secondary)
-        }
-        .padding(.vertical, 8)
-        .accessibilityElement(children: .combine)
-    }
-
-    /// A row that goes to Settings for more: its value and a chevron, as System Settings draws them.
-    private func button(_ title: String, _ value: String, _ run: @escaping () -> Void) -> some View {
-        Button(action: run) {
-            HStack {
-                Text(title)
-                Spacer()
-                Text(value).foregroundStyle(.secondary).monospacedDigit()
-                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
-            }
-            .padding(.vertical, 8)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityHint("Opens Settings")
-    }
-}
-
-/// What the phone lets Messages do, in words, for Options and Settings.
-enum MessagesFacts {
-    static func texts(_ source: Seam_V1_MessageSource, phone: String) -> String {
-        if !source.smsAvailable { return "Only chats from notifications" }
-        if !source.sms { return "Not allowed on \(phone)" }
-        return source.canSendSms ? "Read and sent" : "Read only"
+        .buttonStyle(PressableStyle())
+        .onHover { h in withAnimation(Motion.ease(0.15)) { hovering = h } }
+        .disabled(controller.pairing.sending)
+        .help(on ? "Close Settings (⌘,)" : "Settings (⌘,)")
+        .accessibilityLabel(on ? "Close Settings" : "Settings")
     }
 }

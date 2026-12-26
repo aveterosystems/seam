@@ -16,9 +16,9 @@ struct MessagesPane: View {
 
     var body: some View {
         Group {
-            if controller.phone == nil {
-                EmptyPane(symbol: "iphone", title: "No phone paired", detail: "Pair your phone to see its texts and chats here.",
-                          action: ("Show pairing code", { PairingWindow.show(controller) }))
+            if !messages.supported, !controller.connected, controller.phoneCapabilities.isEmpty {
+                // Just paired: what it can do isn't known until it first connects, so no "Update Seam" yet
+                waiting
             } else if !messages.supported {
                 EmptyPane(symbol: "arrow.down.app", title: "Update Seam on \(phoneName)",
                           detail: "The version on \(phoneName) can't share conversations yet. Update Seam where you got it on \(phoneName), and your conversations show here.")
@@ -26,8 +26,7 @@ struct MessagesPane: View {
                 EmptyPane(symbol: "pause.circle", title: "Seam is paused on \(phoneName)",
                           detail: "Your conversations show here once it's resumed on your phone.")
             } else if messages.source == nil, !controller.connected {
-                EmptyPane(symbol: "message", title: "Waiting for \(phoneName)",
-                          detail: "Your conversations show here once it connects. Turn on its screen to connect now.")
+                waiting
             } else if messages.allowPending {
                 // As the popover's: pressed, it says what to do on the phone, and can ask again
                 EmptyPane(symbol: "message", title: "Allow Messages on \(phoneName)",
@@ -89,6 +88,11 @@ struct MessagesPane: View {
         .onChange(of: composing) { _, on in
             if on { messages.paneHidden() } else { messages.paneShown() }
         }
+    }
+
+    private var waiting: some View {
+        EmptyPane(symbol: "message", title: "Waiting for \(phoneName)",
+                  detail: "Your conversations show here once it connects. Turn on its screen to connect now.")
     }
 
     private var phoneName: String {

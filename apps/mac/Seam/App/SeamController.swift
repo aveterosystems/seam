@@ -19,11 +19,15 @@ final class SeamController {
     private(set) var torState: TorState = .off
     private(set) var phone: Phone?
     private(set) var startupError: String?
+    /// The saved data has opened, so whether a phone is paired is known.
+    private(set) var opened = false
     /// Saved data exists but can't be opened: the menu offers a reset instead of pairing.
     private(set) var needsReset = false
     /// Something the user should see in the menu (a refused login, a save that failed).
     private(set) var warning: String?
     private(set) var pairing: PairingState = .idle
+    /// The request Pair was clicked for, until the core has taken it.
+    @ObservationIgnored private var pairAsked: PairingRequest?
     let clipboard = ClipboardFeature()
     let notifications = NotificationsFeature()
     let status = StatusFeature()
@@ -32,8 +36,6 @@ final class SeamController {
     let inbox = InboxState()
     /// Clipboard both ways (menu toggle, on by default).
     private(set) var clipboardSync = true
-    /// Set to open Settings at a pane (the popover's "Notification settings"); Settings clears it.
-    var requestedSettingsPane: SettingsView.Pane?
     /// Set to open the main window at a pane (the popover's links); the window clears it.
     var requestedMainPane: MainWindow.Pane?
     /// The main window's tab, New Message and drafts, shared with the menu bar's commands.
@@ -129,6 +131,7 @@ final class SeamController {
         case .ready:
             needsReset = false
             startupError = nil
+            if !opened { opened = true }
         case .unreadable:
             needsReset = true
             startupError = "Seam's data on this Mac can't be opened."
@@ -137,7 +140,9 @@ final class SeamController {
         }
         last = s
         let session = s.session
-        let newPairing = Self.pairing(session?.pairing)
+        let core = Self.pairing(session?.pairing)
+        if case .confirm = core {} else { pairAsked = nil }
+        let newPairing = core.confirming(asked: pairAsked)
         if case .confirm = newPairing, pairing != newPairing { NSApp.activate() } // the safety code needs the user's eyes now
         if case .waiting(let qr, _) = newPairing, pairing != newPairing { Self.handOver(qr) }
         if pairing != newPairing { pairing = newPairing }
@@ -298,16 +303,31 @@ final class SeamController {
     }
 
     func startPairing() {
+        #if DEBUG
+        if demoCode != nil {
+            pairing = demoPairing ?? .waiting(qr: "A demo: not a pairing code", deadline: PairingDeadline(expiresAt: Date() + 300))
+            return demoPairing = nil
+        }
+        #endif
         computer?.startPairing(name: Host.current().localizedName ?? "Mac")
     }
 
     /// Pair was clicked. Safe to call twice: only the first call does anything.
     func confirmPairing() {
+        guard case .confirm(let request) = pairing else { return }
+        pairAsked = request // from now, though the core hears it a moment later
+        pairing = .confirming(request)
         computer?.confirmPairing()
     }
 
     /// Cancel, or the window closed. Does nothing while PairAccept is already on its way.
     func cancelPairing() {
+        #if DEBUG
+        if demoCode != nil, !pairing.sending {
+            if case .paired(let name) = pairing { phone = Phone(id: "demo", name: name, safetyCode: "482 913", pairedAt: nil) }
+            return pairing = .idle
+        }
+        #endif
         computer?.cancelPairing()
     }
 
@@ -365,6 +385,8 @@ final class SeamController {
 
     #if DEBUG
     @ObservationIgnored private var demoCode: String?
+    /// The first pairing step a demo shows, in place of a code (SEAM_DEMO_PAIRING).
+    @ObservationIgnored var demoPairing: PairingState?
 
     /// SEAM_DEMO (Demo.swift): made-up phone state for looking at every state without a phone.
     /// Nothing is saved or sent: Seam never starts.
@@ -380,6 +402,7 @@ final class SeamController {
         self.notifications.showDemo(settings: settings, shown: notifications, images: DemoMessages.icons.merging(DemoPopover.icons) { a, _ in a })
         clipboard.showDemo(clips: clips)
         demoCode = "482 913"
+        opened = true
         paused = input.pausedUntilMs != nil
         phoneCapabilities = [PauseChoice.capability]
         pairedAt = Calendar.current.date(from: DateComponents(year: 2026, month: 9, day: 14))

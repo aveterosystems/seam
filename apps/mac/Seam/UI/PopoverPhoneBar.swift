@@ -10,7 +10,7 @@ import SwiftUI
 /// quiet buttons for what's done to the phone from here, then Seam's window and Settings.
 struct PhoneBar: View {
     let controller: SeamController
-    let openSettings: (SettingsView.Pane?) -> Void
+    let openSettings: (SettingsSection?) -> Void
     /// The main window, where it was: the one way in that's always on show, an empty list included.
     let openMain: () -> Void
     @State private var hovering = false
