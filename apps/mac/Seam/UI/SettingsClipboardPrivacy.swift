@@ -23,7 +23,7 @@ struct ClipboardSettingsPane: View {
                 LabeledContent {
                     Text("A day").foregroundStyle(.secondary)
                 } label: {
-                    RowLabel("Copies are kept for", "In the main window's Clipboard, in memory only")
+                    RowLabel("Copies are kept for", "In the Clipboard tab, in memory only")
                 }
             } footer: {
                 Text("While \(phoneName) is asleep, a copy waits here for up to 10 minutes, then it's dropped, so an old copy never lands by surprise.")
