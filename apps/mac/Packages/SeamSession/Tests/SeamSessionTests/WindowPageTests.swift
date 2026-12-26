@@ -59,6 +59,37 @@ private func page(opened: Bool = true, problem: Bool = false, paired: Bool = tru
     #expect(move(.tab(.messages), .settings(.general)) == nil)
 }
 
+@Test func pairIsSentFromTheClick() {
+    let other = PairingRequest(peerId: "q", deviceName: "Pixel 9", model: "", safetyCode: "482 913")
+    // The core still says "confirm" until it has taken the click: Settings mustn't open in between
+    let state = PairingState.confirm(request).confirming(asked: request)
+    #expect(state == .confirming(request))
+    #expect(page(paired: false, pairing: state, settings: .general) == .pairing)
+    #expect(PairingState.confirm(other).confirming(asked: request) == .confirm(other), "another phone's request is still asked about")
+    #expect(PairingState.confirm(request).confirming(asked: nil) == .confirm(request))
+    #expect(PairingState.failed("No").confirming(asked: request) == .failed("No"), "the answer replaces it")
+}
+
+@Test func pairWaitsUntilTheDigitsHaveBeenReadable() {
+    let other = PairingRequest(peerId: "q", deviceName: "Pixel 9", model: "", safetyCode: "120 334")
+    let start = ContinuousClock.now
+    func at(_ s: Double) -> ContinuousClock.Instant { start.advanced(by: .seconds(s)) }
+    var arming = PairArming()
+    #expect(arming.reading(nil, at: at(0)) == nil)
+    #expect(!arming.canPair(request, at: at(60)), "never while the digits are hidden")
+    #expect(arming.reading(request, at: at(60)) == at(61.5))
+    #expect(!arming.canPair(request, at: at(60)))
+    #expect(!arming.canPair(request, at: at(61.4)))
+    #expect(arming.canPair(request, at: at(61.5)))
+    arming.reading(request, at: at(62))
+    #expect(arming.canPair(request, at: at(62)), "drawn again, it doesn't start over")
+    #expect(!arming.canPair(other, at: at(62)), "never for a request that isn't shown")
+    arming.reading(other, at: at(62))
+    #expect(!arming.canPair(other, at: at(63)), "a new request waits its own")
+    arming.reading(nil, at: at(64))
+    #expect(!arming.canPair(other, at: at(70)), "hidden again")
+}
+
 @MainActor @Test func aCodeIsNeverInAScreenshot() {
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 10, height: 10), styleMask: [.titled], backing: .buffered, defer: true)
     for state in everyState {
@@ -70,6 +101,7 @@ private func page(opened: Bool = true, problem: Bool = false, paired: Bool = tru
         #expect(needed == secret, "\(state.moment)")
         CodeShield.set(needed, for: window)
         #expect(window.sharingType == (secret ? .none : .readOnly))
+        #expect(CodeShield.mayPicture(window) == !secret, "nor in the picture the theme's crossfade takes")
     }
     #expect(!CodeShield.needed(page: .tab(.messages), pairing: code), "and the rest of Seam can be shared")
 }

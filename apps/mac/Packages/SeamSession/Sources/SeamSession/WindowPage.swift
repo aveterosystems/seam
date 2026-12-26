@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import AppKit
+import SeamCore
 
 /// A section of Settings, in the left menu's order.
 public enum SettingsSection: String, CaseIterable, Sendable { case general, phone, messages, notifications, clipboard, privacy }
@@ -86,6 +87,12 @@ extension PairingState {
         if case .confirming = self { true } else { false }
     }
 
+    /// The core's state once Pair was clicked for `asked`: sent from that moment, though the core may
+    /// still report the check for an instant, so nothing opens over it in between.
+    public func confirming(asked: PairingRequest?) -> PairingState {
+        if case .confirm(let request) = self, request == asked { .confirming(request) } else { self }
+    }
+
     /// The QR code or the six digits are up. Either helps someone else pair, so neither may be seen
     /// by a screenshot or a shared screen.
     public var showsCode: Bool {
@@ -96,6 +103,31 @@ extension PairingState {
     }
 }
 
+/// Pair takes a click only once its digits have been readable for a moment (SR-2-23): each request
+/// waits its own, and none counts while the digits are hidden.
+public struct PairArming: Equatable, Sendable {
+    public static let wait = Duration.seconds(1.5)
+    private var request: PairingRequest?
+    private var since: ContinuousClock.Instant?
+
+    public init() {}
+
+    /// Whose digits can be read now (nil: nobody's). Returns when Pair may be clicked.
+    @discardableResult
+    public mutating func reading(_ request: PairingRequest?, at now: ContinuousClock.Instant) -> ContinuousClock.Instant? {
+        if request != self.request {
+            self.request = request
+            since = request == nil ? nil : now
+        }
+        return since?.advanced(by: Self.wait)
+    }
+
+    public func canPair(_ request: PairingRequest, at now: ContinuousClock.Instant) -> Bool {
+        guard request == self.request, let since else { return false }
+        return now >= since.advanced(by: Self.wait)
+    }
+}
+
 /// Keeps the window out of screenshots and screen sharing while a pairing code shows in it, and only
 /// then: a shared screen may show the rest of Seam.
 @MainActor
@@ -103,6 +135,10 @@ public enum CodeShield {
     public static func needed(page: WindowPage, pairing: PairingState) -> Bool {
         page == .pairing && pairing.showsCode
     }
+
+    /// Whether Seam itself may take a picture of the window (the theme's crossfade): not while the
+    /// shield is up, or the code would live on in a picture that outlasts it.
+    public static func mayPicture(_ window: NSWindow) -> Bool { window.sharingType != .none }
 
     public static func set(_ on: Bool, for window: NSWindow) {
         window.sharingType = on ? .none : .readOnly // the system's default

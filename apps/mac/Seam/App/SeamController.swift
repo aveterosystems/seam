@@ -26,6 +26,8 @@ final class SeamController {
     /// Something the user should see in the menu (a refused login, a save that failed).
     private(set) var warning: String?
     private(set) var pairing: PairingState = .idle
+    /// The request Pair was clicked for, until the core has taken it.
+    @ObservationIgnored private var pairAsked: PairingRequest?
     let clipboard = ClipboardFeature()
     let notifications = NotificationsFeature()
     let status = StatusFeature()
@@ -138,7 +140,9 @@ final class SeamController {
         }
         last = s
         let session = s.session
-        let newPairing = Self.pairing(session?.pairing)
+        let core = Self.pairing(session?.pairing)
+        if case .confirm = core {} else { pairAsked = nil }
+        let newPairing = core.confirming(asked: pairAsked)
         if case .confirm = newPairing, pairing != newPairing { NSApp.activate() } // the safety code needs the user's eyes now
         if case .waiting(let qr, _) = newPairing, pairing != newPairing { Self.handOver(qr) }
         if pairing != newPairing { pairing = newPairing }
@@ -310,16 +314,19 @@ final class SeamController {
 
     /// Pair was clicked. Safe to call twice: only the first call does anything.
     func confirmPairing() {
-        #if DEBUG
-        if demoCode != nil, case .confirm(let request) = pairing { return pairing = .confirming(request) }
-        #endif
+        guard case .confirm(let request) = pairing else { return }
+        pairAsked = request // from now, though the core hears it a moment later
+        pairing = .confirming(request)
         computer?.confirmPairing()
     }
 
     /// Cancel, or the window closed. Does nothing while PairAccept is already on its way.
     func cancelPairing() {
         #if DEBUG
-        if demoCode != nil, !pairing.sending { return pairing = .idle }
+        if demoCode != nil, !pairing.sending {
+            if case .paired(let name) = pairing { phone = Phone(id: "demo", name: name, safetyCode: "482 913", pairedAt: nil) }
+            return pairing = .idle
+        }
         #endif
         computer?.cancelPairing()
     }

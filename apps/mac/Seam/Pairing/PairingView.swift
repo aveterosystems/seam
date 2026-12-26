@@ -90,9 +90,7 @@ struct PairingView: View {
         case .idle: ComingCode { controller.startPairing() }
         case .waiting(let qr, let deadline): code(qr, deadline)
         case .confirm(let request), .confirming(let request):
-            // Its own view for each request, so Pair waits again for a new one
-            ConfirmView(controller: controller, name: request.deviceName, code: shielded ? request.safetyCode : "", sending: controller.pairing.sending)
-                .id(request.peerId + request.safetyCode)
+            ConfirmView(controller: controller, request: request, readable: shielded, sending: controller.pairing.sending)
         case .paired(let name): PairedView(name: name) { controller.finishPairing() }
         case .expired: outcome("Codes work for 5 minutes. Show a new one to pair.")
         case .failed(let reason): outcome(reason)
@@ -160,24 +158,26 @@ private struct ComingCode: View {
 }
 
 /// The safety code check, in the right column. Return and Escape (`WindowKeys`) both mean Cancel, and
-/// Pair only takes a click once the code has been up for a moment, so a keypress meant for something
+/// Pair only takes a click once the code has been up for a moment (`PairArming`), so a keypress meant for something
 /// else can't pair a phone the user never looked at (SR-2-23).
 private struct ConfirmView: View {
     let controller: SeamController
-    let name: String
-    let code: String
+    let request: PairingRequest
+    /// The digits may be drawn: the window is out of screenshots.
+    let readable: Bool
     let sending: Bool
+    @State private var arming = PairArming()
     @State private var armed = false
 
     var body: some View {
         VStack(spacing: 14) {
-            Text("Pair with \(name)?").font(.headline).multilineTextAlignment(.center)
+            Text("Pair with \(request.deviceName)?").font(.headline).multilineTextAlignment(.center)
             VStack(spacing: 4) {
                 Text("Code check").font(.caption).foregroundStyle(.tertiary)
-                Text(code)
+                Text(readable ? request.safetyCode : "")
                     .font(.system(size: 26, weight: .medium, design: .monospaced))
                     .tracking(3)
-                    .accessibilityLabel("Code \(code)")
+                    .accessibilityLabel("Code \(readable ? request.safetyCode : "")")
             }
             Text("Check your phone shows the same code.").font(.caption).foregroundStyle(.secondary)
             HStack {
@@ -186,15 +186,16 @@ private struct ConfirmView: View {
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(.borderedProminent).controlSize(.large)
                     .disabled(sending)
-                Button("Pair") { controller.confirmPairing() }
+                Button("Pair") { if arming.canPair(request, at: .now) { controller.confirmPairing() } }
                     .controlSize(.large)
-                    .disabled(!armed || code.isEmpty || sending)
+                    .disabled(!armed || sending)
                 if sending { ProgressView().controlSize(.small) }
             }
         }
-        .task(id: code.isEmpty) {
-            guard !code.isEmpty else { return } // counted from when the digits can be read
-            try? await Task.sleep(for: .seconds(1.5))
+        .task(id: readable ? request : nil) {
+            armed = false
+            guard let ready = arming.reading(readable ? request : nil, at: .now) else { return }
+            try? await Task.sleep(until: ready, clock: .continuous)
             if !Task.isCancelled { armed = true }
         }
     }

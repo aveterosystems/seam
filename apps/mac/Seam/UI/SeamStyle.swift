@@ -147,7 +147,7 @@ enum AppearanceFade {
     }
 
     private static func fadeWindows() {
-        for window in NSApp.windows where window.isVisible {
+        for window in NSApp.windows where window.isVisible && CodeShield.mayPicture(window) {
             guard let frameView = window.contentView?.superview,
                   let snapshot = frameView.bitmapImageRepForCachingDisplay(in: frameView.bounds) else { continue }
             frameView.cacheDisplay(in: frameView.bounds, to: snapshot)

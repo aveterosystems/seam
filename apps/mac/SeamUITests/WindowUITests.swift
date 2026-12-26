@@ -125,6 +125,20 @@ final class WindowUITests: XCTestCase {
         }
     }
 
+    /// Pair waits a moment, then sends; nothing can cover or cancel it after that.
+    func testPairIsSentOnceItCanBeClicked() {
+        app.launchEnvironment["SEAM_DEMO_PAIRING"] = "check"
+        _ = openWindow()
+        let pair = app.buttons["Pair"].firstMatch
+        XCTAssertTrue(pair.waitForExistence(timeout: 3))
+        wait(for: [expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: pair)], timeout: 5)
+        pair.click()
+        app.typeKey(",", modifierFlags: .command)
+        XCTAssertTrue(titled("Pair your phone").exists, "Settings doesn't open over it")
+        XCTAssertFalse(app.buttons["Cancel"].firstMatch.isEnabled)
+        snap("sending")
+    }
+
     func testFindThenEscapeClears() {
         _ = openWindow()
         app.typeKey("f", modifierFlags: .command)
