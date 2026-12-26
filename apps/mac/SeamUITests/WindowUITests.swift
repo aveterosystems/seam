@@ -21,7 +21,7 @@ final class WindowUITests: XCTestCase {
     /// The main window, frontmost with the keyboard: keys must never reach another app.
     private func openWindow() -> XCUIElement {
         app.launch()
-        let window = app.windows.matching(NSPredicate(format: "title IN {'Messages', 'Notifications', 'Clipboard'}")).firstMatch
+        let window = app.windows.matching(NSPredicate(format: "title IN {'Messages', 'Notifications', 'Clipboard', 'Pair your phone'}")).firstMatch
         XCTAssertTrue(window.waitForExistence(timeout: 10), "the main window opened")
         window.click()
         XCTAssertTrue(app.state == .runningForeground, "Seam Debug is frontmost")
@@ -60,6 +60,69 @@ final class WindowUITests: XCTestCase {
         app.typeKey("1", modifierFlags: .command)
         XCTAssertTrue(titled("Messages").waitForExistence(timeout: 2), "⌘1")
         snap("back on Messages")
+    }
+
+    /// One window: Settings takes the tab's place, and every way back leads to the tab it came from.
+    func testSettingsTakesTheWindowAndGivesItBack() {
+        _ = openWindow()
+        app.typeKey("3", modifierFlags: .command)
+        XCTAssertTrue(titled("Clipboard").waitForExistence(timeout: 2))
+        app.typeKey(",", modifierFlags: .command)
+        XCTAssertTrue(titled("Settings").waitForExistence(timeout: 2), "⌘, opened Settings")
+        let sync = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Sync the clipboard' OR value BEGINSWITH 'Sync the clipboard'")).firstMatch
+        XCTAssertTrue(sync.waitForExistence(timeout: 2), "at the tab's own section")
+        XCTAssertEqual(app.windows.count, 1, "in the same window")
+        XCTAssertFalse(app.radioButtons["Clipboard"].exists, "the tabs are gone: each name shows once")
+        snap("settings")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(titled("Clipboard").waitForExistence(timeout: 2), "Escape goes back")
+        app.buttons["Settings"].firstMatch.click()
+        XCTAssertTrue(titled("Settings").waitForExistence(timeout: 2), "the toolbar's button")
+        app.buttons["Close Settings"].firstMatch.click()
+        XCTAssertTrue(titled("Clipboard").waitForExistence(timeout: 2), "the same button goes back")
+        app.typeKey(",", modifierFlags: .command)
+        app.typeKey(",", modifierFlags: .command)
+        XCTAssertTrue(titled("Clipboard").waitForExistence(timeout: 2), "⌘, twice")
+        app.typeKey(",", modifierFlags: .command)
+        app.typeKey("1", modifierFlags: .command)
+        XCTAssertTrue(titled("Messages").waitForExistence(timeout: 2), "⌘1 leaves for its tab")
+    }
+
+    /// Escape empties the app filter before it leaves Settings.
+    func testEscapeClearsTheAppFilterFirst() {
+        _ = openWindow()
+        app.typeKey("2", modifierFlags: .command)
+        app.typeKey(",", modifierFlags: .command)
+        let filter = app.textFields["Filter apps"].firstMatch
+        XCTAssertTrue(filter.waitForExistence(timeout: 2))
+        filter.click()
+        app.typeText("sla")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertEqual(filter.value as? String ?? "", "", "the filter is empty")
+        XCTAssertTrue(titled("Settings").exists, "and Settings is still there")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(titled("Notifications").waitForExistence(timeout: 2))
+    }
+
+    /// Return and Escape refuse the code check, and leaving the page ends it: neither can pair.
+    func testTheCodeCheckIsRefusedByKeysAndByLeaving() {
+        for leave in ["return", "escape", "settings"] {
+            app.launchEnvironment["SEAM_DEMO_PAIRING"] = "check"
+            _ = openWindow()
+            XCTAssertTrue(text("Pair with Pixel 9?").waitForExistence(timeout: 3))
+            snap("code check")
+            switch leave {
+            case "return": app.typeKey(.return, modifierFlags: [])
+            case "escape": app.typeKey(.escape, modifierFlags: [])
+            default:
+                app.typeKey(",", modifierFlags: .command)
+                XCTAssertTrue(titled("Settings").waitForExistence(timeout: 2))
+                app.typeKey(.escape, modifierFlags: [])
+            }
+            XCTAssertTrue(text("Waiting for your phone").waitForExistence(timeout: 3), "\(leave): a new code")
+            XCTAssertFalse(text("Pair with Pixel 9?").exists)
+            app.terminate()
+        }
     }
 
     func testFindThenEscapeClears() {

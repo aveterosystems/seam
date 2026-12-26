@@ -9,7 +9,7 @@ import SwiftUI
 /// each On, Sender only or Off, or all of the shown ones at once.
 struct NotificationsSettingsPane: View {
     let controller: SeamController
-    @State private var filter = ""
+    private var filter: String { controller.main.appFilter }
 
     var body: some View {
         Form {
@@ -82,7 +82,7 @@ struct NotificationsSettingsPane: View {
                 Text("Apps")
                 Text(Looks.appsOn(s)).foregroundStyle(.secondary).fontWeight(.regular).monospacedDigit()
                 Spacer()
-                if s.apps.count > 8 { FilterField(text: $filter) }
+                if s.apps.count > 8 { FilterField(text: Bindable(controller.main).appFilter) }
                 Menu("Set all") {
                     ForEach(Self.modes, id: \.0) { m, word in
                         Button(word) { controller.notifications.setMode(m, for: Set(shown.map(\.appID))) }

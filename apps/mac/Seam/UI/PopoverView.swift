@@ -10,7 +10,6 @@ import SwiftUI
 /// ↑ ↓ select, Return opens, Tab replies, ⌘Z brings back what was cleared, Escape steps back.
 struct PopoverView: View {
     let controller: SeamController
-    @Environment(\.openSettings) private var openSettingsWindow
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduce
     @State private var query = ""
@@ -189,16 +188,17 @@ struct PopoverView: View {
             Text("Pair your phone").font(.headline)
             Text("Scan a code with Seam on your Android phone. It takes a minute.")
                 .font(.callout).foregroundStyle(SeamStyle.Pop.fg2).multilineTextAlignment(.center)
-            Button("Show pairing code") { PairingWindow.show(controller) }.buttonStyle(.borderedProminent)
+            Button("Show pairing code") {
+                controller.showPairing()
+                dismiss()
+            }.buttonStyle(.borderedProminent)
         }
         .frame(maxWidth: .infinity)
         .padding(20)
     }
 
-    private func openSettings(_ pane: SettingsView.Pane?) {
-        controller.requestedSettingsPane = pane
-        NSApp.activate() // a menu bar app's windows otherwise open behind the frontmost app
-        openSettingsWindow()
+    private func openSettings(_ section: SettingsSection?) {
+        controller.openSettings(section)
         dismiss()
     }
 }
@@ -257,7 +257,7 @@ private struct StateLine: View {
 }
 
 /// The window this view is in, so the key monitor only takes keys meant for the popover.
-private struct WindowReader: NSViewRepresentable {
+struct WindowReader: NSViewRepresentable {
     @Binding var window: NSWindow?
 
     func makeNSView(context: Context) -> NSView { Probe { window = $0 } }

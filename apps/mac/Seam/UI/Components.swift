@@ -54,24 +54,33 @@ struct SwapText: View {
             Group {
                 if let symbol { Label(text, systemImage: symbol) } else { Text(text) }
             }
-            .lineLimit(lines).fixedSize(horizontal: false, vertical: lines != 1).id(text).transition(reduce ? .opacity : swap)
+            .lineLimit(lines).fixedSize(horizontal: false, vertical: lines != 1).id(text).transition(.swap(reduce, pane: pane))
         }
         .clipped()
         .animation(Motion.spatial(reduce), value: text)
     }
-
-    /// The old words leave first; the new ones start once they've gone (the prototypes' swap()).
-    private var swap: AnyTransition {
-        let d: CGFloat = pane ? 7 : 8
-        let out = pane ? 0.16 : 0.18
-        return .asymmetric(
-            insertion: .offset(y: d).combined(with: .opacity).animation(Motion.swapIn.delay(out - 0.01)),
-            removal: .offset(y: -d).combined(with: .opacity).animation(.easeIn(duration: out))
-        )
-    }
 }
 
 extension AnyTransition {
+    /// Catalogue 3, for words or a whole step of a page: the old leave first; the new start once
+    /// they've gone (the prototypes' swap()).
+    static func swap(_ reduce: Bool, pane: Bool = false) -> AnyTransition {
+        let d: CGFloat = pane ? 7 : 8
+        let out = pane ? 0.16 : 0.18
+        return reduce ? .opacity : .asymmetric(
+            insertion: .offset(y: d).combined(with: .opacity).animation(Motion.swapIn.delay(out - 0.01)),
+            removal: .offset(y: -d).combined(with: .opacity).animation(.easeIn(duration: out)))
+    }
+
+    /// Catalogue 13: the window's old page is gone in 120 ms, before the new one is there to overlap
+    /// it. A tab you come back to fades in where it was; Settings and pairing bring their own sections
+    /// up (`rise`), so only their background fades in here.
+    static func page(_ reduce: Bool, back: Bool) -> AnyTransition {
+        reduce ? .opacity.animation(Motion.ease(0.2)) : .asymmetric(
+            insertion: .opacity.animation(back ? Motion.ease(0.3).delay(0.06) : Motion.pageOut),
+            removal: .opacity.animation(Motion.pageOut))
+    }
+
     /// Catalogue 5: a new row's height grows from zero as it fades in and slides down 10 pt.
     static func arrive(_ reduce: Bool) -> AnyTransition {
         reduce ? .opacity : .asymmetric(
@@ -125,26 +134,23 @@ private struct RevealLayout: Layout {
 }
 
 extension View {
-    /// Catalogue 1: a section rises and fades in, `index` places it in the stagger. The popover's
-    /// sections rise 6 pt on `rise` from 60 ms; a Settings pane's 8 pt on `spring`, 35 ms apart
-    /// from the start (the two prototypes).
-    func rise(_ index: Int, _ shown: Bool, pane: Bool = false) -> some View {
-        modifier(Rise(index: index, shown: shown, pane: pane))
+    /// Catalogue 1 and 13: a section rises 6 pt and fades in; `index` places it in the stagger.
+    func rise(_ index: Int, _ shown: Bool) -> some View {
+        modifier(Rise(index: index, shown: shown))
     }
 }
 
 private struct Rise: ViewModifier {
     let index: Int
     let shown: Bool
-    let pane: Bool
     @Environment(\.accessibilityReduceMotion) private var reduce
 
     func body(content: Content) -> some View {
-        let motion = reduce ? Motion.fade : pane ? Motion.spring : Motion.rise
+        // Under Reduce Motion the page's own crossfade is all there is
         content
-            .opacity(shown ? 1 : 0)
-            .offset(y: shown || reduce ? 0 : pane ? 8 : 6)
-            .animation(motion.delay(pane ? 0.035 * Double(index) : Motion.stagger(index)), value: shown)
+            .opacity(shown || reduce ? 1 : 0)
+            .offset(y: shown || reduce ? 0 : 6)
+            .animation(reduce ? nil : Motion.spring.delay(Motion.stagger(index)), value: shown)
     }
 }
 

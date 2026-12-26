@@ -7,8 +7,9 @@ import SeamSession
 import SwiftUI
 
 /// Debug builds only: `SEAM_DEMO=online|tor|offline|low|paused` shows made-up phone state in the
-/// popover and Settings (and `SEAM_DEMO_MESSAGES=<state>` the main window's Messages, DemoMessages), each in a plain window, so every state can be looked at (and captured)
-/// without a phone. `SEAM_DEMO_PANE` picks the Settings pane and `SEAM_DEMO_LOOK=dark` the theme.
+/// popover and Settings (and `SEAM_DEMO_MESSAGES=<state>` the main window's Messages, DemoMessages), so every state can be looked at (and captured)
+/// without a phone. `SEAM_DEMO_PANE` picks the Settings section, `SEAM_DEMO_PAIRING=code|check|sending|paired|expired|failed`
+/// shows pairing in that state, and `SEAM_DEMO_LOOK=dark` picks the theme.
 /// The session never starts, so nothing is saved or sent.
 @MainActor
 enum Demo {
@@ -79,7 +80,8 @@ enum Demo {
             if messages.hasPrefix("paused") { look.pausedUntilMs = now.addingTimeInterval(3600).ms }
             controller.requestedMainPane = .messages
         }
-        let shown: Phone? = messages == "nophone" ? nil : phone
+        controller.demoPairing = env["SEAM_DEMO_PAIRING"].flatMap(pairing)
+        let shown: Phone? = messages == "nophone" || env["SEAM_DEMO_PAIRING"] != nil ? nil : phone
         controller.showDemo(phone: shown, status: status, look: look, waiting: 0, settings: settings, notifications: notifications, clips: clips)
         if mode == "offline" || mode == "low" || messages == "waiting" {
             // Connected, then not: the popover says when it was last seen
@@ -87,7 +89,8 @@ enum Demo {
         }
         // SEAM_DEMO_MAIN=clipboard opens the main window on Clipboard; SEAM_DEMO_DETAILS opens the battery details
         if let tab = env["SEAM_DEMO_MAIN"].flatMap(MainTab.init) { controller.requestedMainPane = tab }
-        controller.requestedSettingsPane = env["SEAM_DEMO_PANE"].flatMap { name in SettingsView.Pane.allCases.first { "\($0)" == name } }
+        let onTab = messages != nil || env["SEAM_DEMO_MAIN"] != nil || env["SEAM_DEMO_PAIRING"] != nil || env["SEAM_DEMO_UITEST"] != nil
+        controller.main.settings = env["SEAM_DEMO_PANE"].flatMap(SettingsSection.init) ?? (onTab ? nil : .phone)
 
         // SEAM_DEMO_UITEST: the real menu bar popover only, for the real-input tests (SeamUITests), and
         // with SEAM_DEMO_BANNER a real banner from the phone to click
@@ -96,13 +99,13 @@ enum Demo {
                 controller.demoBanner(chat)
             }
             // =window: the main window alone (WindowUITests), opened as the popover opens it
-            if env["SEAM_DEMO_UITEST"] == "window" { controller.showMain(controller.requestedMainPane ?? .messages) }
+            if env["SEAM_DEMO_UITEST"] == "window" { controller.showMain(env["SEAM_DEMO_PAIRING"] == nil ? controller.requestedMainPane ?? .messages : nil) }
             return
         }
-        // The popover in a plain window, and from it the real Settings window (its scene, its toolbar)
+        // The popover in a plain window, and from it the real main window (its scene, its toolbar)
         // SEAM_DEMO_POPOVER: the popover alone, nothing else opens
         let popover = popoverState != nil ? open(PopoverView(controller: controller), at: NSPoint(x: 80, y: 120))
-            : open(PopoverView(controller: controller).background(OpenSettings()), at: NSPoint(x: 80, y: 120))
+            : open(PopoverView(controller: controller).background(OpenMain()), at: NSPoint(x: 80, y: 120))
         print("SEAM_DEMO_WINDOW \(popover.windowNumber) popover")
         // SEAM_DEMO_REPLAY=<seconds>: open the popover again then (a fresh view in the same window), to watch it open
         if let replay = env["SEAM_DEMO_REPLAY"].flatMap(Double.init) {
@@ -122,8 +125,7 @@ enum Demo {
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
             if !quiet { NSApp.activate(ignoringOtherApps: true) } // captured active, as people see it
-            if env["SEAM_DEMO_MESSAGES"] != nil || env["SEAM_DEMO_MAIN"] != nil,
-               let main = NSApp.windows.first(where: { w in w.isVisible && MainTab.allCases.contains { $0.title == w.title } }) {
+            if let main = NSApp.seamWindow {
                 main.setContentSize(NSSize(width: 1000, height: 640))
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
                     if quiet { return }
@@ -157,15 +159,20 @@ enum Demo {
         override var canBecomeKey: Bool { true }
     }
 
-    private struct OpenSettings: View {
+    private struct OpenMain: View {
         @Environment(\.openWindow) private var openWindow
-        @Environment(\.openSettings) private var openSettingsWindow
-        var body: some View {
-            Color.clear.onAppear {
-                openSettingsWindow()
-                let env = ProcessInfo.processInfo.environment
-                if env["SEAM_DEMO_MAIN"] != nil || env["SEAM_DEMO_MESSAGES"] != nil { openWindow(id: "main") }
-            }
+        var body: some View { Color.clear.onAppear { openWindow(id: "main") } }
+    }
+
+    private static func pairing(_ name: String) -> PairingState? {
+        let request = PairingRequest(peerId: "demo", deviceName: "Pixel 9", model: "", safetyCode: "482 913")
+        return switch name {
+        case "check": .confirm(request)
+        case "sending": .confirming(request)
+        case "paired": .paired(name: "Pixel 9")
+        case "expired": .expired
+        case "failed": .failed("Couldn't reach your phone. Show a new code and scan it again.")
+        default: nil // "code": the start of it
         }
     }
 

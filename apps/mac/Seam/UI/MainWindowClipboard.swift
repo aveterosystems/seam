@@ -12,81 +12,76 @@ struct ClipboardPane: View {
     @Environment(\.accessibilityReduceMotion) private var reduce
 
     var body: some View {
-        if controller.phone == nil {
-            EmptyPane(symbol: "iphone", title: "No phone paired", detail: "Pair your phone to share the clipboard.",
-                      action: ("Show pairing code", { PairingWindow.show(controller) }))
-        } else {
-            // The same list as Notifications: one look across the window's tabs. Rows select; a
-            // double-click, Return or ⌘C copies, as clipboard history apps do
-            List(selection: $selected) {
-                // Only when there's something to say: an empty grouped section still draws its box
-                if !controller.clipboardSync || (controller.waiting > 0 && !controller.connected) {
-                Section {
-                    if !controller.clipboardSync {
-                        LabeledContent {
-                            Button("Turn on") { controller.setClipboardSync(true) }
-                        } label: {
-                            Label("Clipboard sync is off", systemImage: "doc.on.clipboard")
-                        }
-                        .listRowSeparator(.hidden)
+        // The same list as Notifications: one look across the window's tabs. Rows select; a
+        // double-click, Return or ⌘C copies, as clipboard history apps do
+        List(selection: $selected) {
+            // Only when there's something to say: an empty grouped section still draws its box
+            if !controller.clipboardSync || (controller.waiting > 0 && !controller.connected) {
+            Section {
+                if !controller.clipboardSync {
+                    LabeledContent {
+                        Button("Turn on") { controller.setClipboardSync(true) }
+                    } label: {
+                        Label("Clipboard sync is off", systemImage: "doc.on.clipboard")
                     }
-                    if controller.waiting > 0, !controller.connected {
-                        Label {
-                            Text("\(Text(waitingWords(count: UInt32(controller.waiting))).fontWeight(.semibold)) · sends when \(phoneName) is back")
-                        } icon: {
-                            Image(systemName: "clock")
-                        }
-                        .foregroundStyle(.secondary)
-                        .listRowSeparator(.hidden)
-                        .transition(.opacity)
-                    }
-                }
-                }
-                Section {
-                    if controller.clipboard.clips.isEmpty {
-                        VStack(spacing: 6) {
-                            Image(systemName: "doc.on.clipboard").font(.title2).foregroundStyle(.tertiary)
-                            Text("Nothing copied yet").font(.headline)
-                            Text(controller.clipboardSync ? "Copies to and from \(phoneName) show here for a day." : "Turn on sync to share copies with \(phoneName).")
-                                .foregroundStyle(.secondary).multilineTextAlignment(.center)
-                        }
-                        .frame(maxWidth: .infinity).padding(.vertical, 24)
-                    }
-                    ForEach(controller.clipboard.clips) { clip in
-                        ClipRow(clip: clip, controller: controller).tag(clip.id).transition(.arrive(reduce))
-                    }
-                    VStack(alignment: .leading, spacing: 2) {
-                        // What's proven: the core never sends an item marked private (clipboard/tests.rs).
-                        // A password copied as plain text isn't recognised, so it isn't promised
-                        Text("Copies a password manager or app marks private never leave this Mac.")
-                        Text("Copies are kept in memory for a day, and gone when Seam quits.")
-                    }
-                    .font(.callout).foregroundStyle(.secondary)
-                    .padding(.top, 6)
                     .listRowSeparator(.hidden)
-                    .selectionDisabled()
-                } header: {
-                    Text("Recent copies")
+                }
+                if controller.waiting > 0, !controller.connected {
+                    Label {
+                        Text("\(Text(waitingWords(count: UInt32(controller.waiting))).fontWeight(.semibold)) · sends when \(phoneName) is back")
+                    } icon: {
+                        Image(systemName: "clock")
+                    }
+                    .foregroundStyle(.secondary)
+                    .listRowSeparator(.hidden)
+                    .transition(.opacity)
                 }
             }
-            .listStyle(.inset(alternatesRowBackgrounds: false))
-            // The list's menu replaces each row's, so the row's actions are here
-            .contextMenu(forSelectionType: String.self) { ids in
-                if let clip = WindowLooks.chosenClip(ids, in: controller.clipboard.clips) {
-                    Button("Copy") { copy(ids) }
-                    if let url = clip.openableURL { Button("Open") { NSWorkspace.shared.open(url) } }
-                }
-            } primaryAction: { ids in copy(ids) }
-            // ⌘C the same way as a double-click: through Seam, which knows it's its own write and
-            // neither sends it back to the phone nor lists it again
-            .onCopyCommand {
-                copy(selected)
-                return []
             }
-            .frame(maxWidth: 720)
-            .frame(maxWidth: .infinity)
-            .animation(Motion.spatial(reduce), value: controller.clipboard.clips.map(\.id))
+            Section {
+                if controller.clipboard.clips.isEmpty {
+                    VStack(spacing: 6) {
+                        Image(systemName: "doc.on.clipboard").font(.title2).foregroundStyle(.tertiary)
+                        Text("Nothing copied yet").font(.headline)
+                        Text(controller.clipboardSync ? "Copies to and from \(phoneName) show here for a day." : "Turn on sync to share copies with \(phoneName).")
+                            .foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity).padding(.vertical, 24)
+                }
+                ForEach(controller.clipboard.clips) { clip in
+                    ClipRow(clip: clip, controller: controller).tag(clip.id).transition(.arrive(reduce))
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    // What's proven: the core never sends an item marked private (clipboard/tests.rs).
+                    // A password copied as plain text isn't recognised, so it isn't promised
+                    Text("Copies a password manager or app marks private never leave this Mac.")
+                    Text("Copies are kept in memory for a day, and gone when Seam quits.")
+                }
+                .font(.callout).foregroundStyle(.secondary)
+                .padding(.top, 6)
+                .listRowSeparator(.hidden)
+                .selectionDisabled()
+            } header: {
+                Text("Recent copies")
+            }
         }
+        .listStyle(.inset(alternatesRowBackgrounds: false))
+        // The list's menu replaces each row's, so the row's actions are here
+        .contextMenu(forSelectionType: String.self) { ids in
+            if let clip = WindowLooks.chosenClip(ids, in: controller.clipboard.clips) {
+                Button("Copy") { copy(ids) }
+                if let url = clip.openableURL { Button("Open") { NSWorkspace.shared.open(url) } }
+            }
+        } primaryAction: { ids in copy(ids) }
+        // ⌘C the same way as a double-click: through Seam, which knows it's its own write and
+        // neither sends it back to the phone nor lists it again
+        .onCopyCommand {
+            copy(selected)
+            return []
+        }
+        .frame(maxWidth: 720)
+        .frame(maxWidth: .infinity)
+        .animation(Motion.spatial(reduce), value: controller.clipboard.clips.map(\.id))
     }
 
     private var phoneName: String {

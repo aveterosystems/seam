@@ -90,7 +90,7 @@ The encryption, pairing and sync all live in one shared core, so each new platfo
 ## Set up in ten seconds
 
 <p align="center">
-  <img src="assets/readme/pairing.png" width="480" alt="Seam's pairing window, showing a QR code">
+  <img src="assets/readme/pairing.png" width="480" alt="Pairing in Seam's window on the Mac, showing a QR code">
 </p>
 
 Open Seam on your computer. Scan the code with your phone. That's it. Away from your Wi‑Fi, through Tor, pairing can take a few minutes, so keep the window open.

@@ -3,8 +3,8 @@ import AppKit
 import SeamSession
 import SwiftUI
 
-/// A menu bar app (no Dock icon): the popover (board M01), the main window (⌘0) and Settings
-/// (board M03, ⌘,).
+/// A menu bar app (no Dock icon): the popover (board M01) and one window (⌘0), where Settings
+/// (board M03, ⌘,) and pairing (M02) show too.
 @main
 struct SeamApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
@@ -24,13 +24,9 @@ struct SeamApp: App {
         // The tabs sit in the title's place, as in Finder's and Calendar's toolbars
         .windowToolbarStyle(.unified(showsTitle: false))
         .commands { MainCommands(controller: appDelegate.controller) }
-
-        Settings {
-            SettingsView(controller: appDelegate.controller)
-        }
         .commands {
             CommandGroup(replacing: .appSettings) {
-                SettingsCommand()
+                SettingsCommand(controller: appDelegate.controller)
             }
             CommandGroup(replacing: .newItem) {
                 OpenMainCommand()
@@ -55,7 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 ResetPrompt.run(controller)
             } else if controller.phone == nil, controller.startupError == nil {
                 // First launch, or nothing paired yet: go straight to the QR code
-                PairingWindow.show(controller)
+                controller.showPairing()
             }
         }
     }
@@ -74,7 +70,7 @@ enum ResetPrompt {
         NSApp.activate()
         guard alert.runModal() == .alertSecondButtonReturn else { return }
         controller.reset { controller in
-            if controller.startupError == nil { PairingWindow.show(controller) }
+            if controller.startupError == nil { controller.showPairing() }
         }
     }
 }
@@ -97,7 +93,6 @@ private struct OpenMainCommand: View {
 private struct MenuBarLabel: View {
     let controller: SeamController
     @Environment(\.openWindow) private var openWindow
-    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         let paired = controller.phone != nil
@@ -106,13 +101,11 @@ private struct MenuBarLabel: View {
                                   unread: paired ? controller.inboxItems.count : 0)
         Image(nsImage: mark)
             .accessibilityLabel(mark.accessibilityDescription ?? "Seam")
-            .onChange(of: controller.inbox.openMain) {
-                NSApp.activate()
+            // Initial too: a first launch asks for the pairing page, perhaps before this is up
+            .onChange(of: controller.inbox.openMain, initial: true) {
+                guard controller.inbox.takeOpenMain() else { return }
+                NSApp.activateUnlessQuiet()
                 openWindow(id: "main")
-            }
-            .onChange(of: controller.inbox.openSettings) {
-                NSApp.activate()
-                openSettings()
             }
     }
 }
@@ -127,7 +120,7 @@ enum StatusMenu {
         guard monitor == nil else { return }
         let menu = NSMenu()
         menu.addItem(Item("Open Seam", "0") { controller.showMain(nil) })
-        menu.addItem(Item("Settings", ",") { controller.inbox.showSettings() })
+        menu.addItem(Item("Settings", ",") { controller.openSettings(nil) })
         menu.addItem(.separator())
         menu.addItem(Item("Quit Seam", "q") { NSApp.terminate(nil) })
         self.menu = menu
@@ -158,20 +151,26 @@ enum StatusMenu {
     }
 }
 
-/// ⌘, opens Seam's Settings window ("Settings", without the system's "…").
+/// ⌘, turns the window to Settings and, there already, back again ("Settings", without the system's "…").
 private struct SettingsCommand: View {
-    @Environment(\.openSettings) private var openSettings
+    let controller: SeamController
 
     var body: some View {
         Button("Settings") {
-            NSApp.activate()
-            openSettings()
+            // Behind another window, or closed, it's asking to see Settings, not to leave them
+            if NSApp.seamWindow?.isKeyWindow == true { controller.toggleSettings() } else { controller.openSettings(nil) }
         }
         .keyboardShortcut(",")
+        .disabled(controller.pairing.sending)
     }
 }
 
 extension NSApplication {
+    /// Seam's one window, while it's open. SwiftUI names it after its scene's id.
+    var seamWindow: NSWindow? {
+        windows.first { $0.isVisible && $0.identifier?.rawValue.hasPrefix("main") == true }
+    }
+
     /// Comes to the front as a window opens, except in a quiet demo (`SEAM_DEMO_QUIET`), which is
     /// captured while someone works in another app and must never take their keyboard.
     func activateUnlessQuiet() {

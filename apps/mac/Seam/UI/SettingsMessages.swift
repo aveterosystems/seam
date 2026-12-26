@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import SeamProtocol
 import SeamSession
 import SwiftUI
 
@@ -6,7 +7,6 @@ import SwiftUI
 /// these (its own permissions, its chat apps), so they read as facts, with where to change them.
 struct MessagesSettingsPane: View {
     let controller: SeamController
-    let openNotifications: () -> Void
 
     var body: some View {
         let name = controller.phoneName
@@ -31,7 +31,7 @@ struct MessagesSettingsPane: View {
                     Text("Conversations are kept in memory only, and come from \(name) again each time Seam opens.")
                 }
                 Section {
-                    Button(action: openNotifications) {
+                    Button { controller.main.settings = .notifications } label: {
                         HStack {
                             RowLabel("Banners for new messages", "New texts arrive as \(name)'s notifications. Choose which apps show them in Notifications.")
                             Spacer()
@@ -52,5 +52,14 @@ struct MessagesSettingsPane: View {
             }
         }
         .formStyle(.grouped)
+    }
+}
+
+/// What the phone lets Messages do, in words.
+private enum MessagesFacts {
+    static func texts(_ source: Seam_V1_MessageSource, phone: String) -> String {
+        if !source.smsAvailable { return "Only chats from notifications" }
+        if !source.sms { return "Not allowed on \(phone)" }
+        return source.canSendSms ? "Read and sent" : "Read only"
     }
 }

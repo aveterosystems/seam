@@ -4,50 +4,74 @@ import SeamProtocol
 import SeamSession
 import SwiftUI
 
-/// Board M03 as a standard Mac settings window: a tab per pane in the toolbar, each a grouped
-/// form. The phone's tab carries its name.
+/// Board M03, in the main window: the sections on the left, the chosen one on the right, a grouped
+/// form each. The phone's section carries its name. The toolbar's button, Escape and ⌘, lead back.
 struct SettingsView: View {
     let controller: SeamController
-    @State private var pane: Pane = .phone
-
-    enum Pane: Hashable, CaseIterable { case general, phone, messages, notifications, clipboard, privacy }
+    let section: SettingsSection
+    @State private var shown = false
 
     var body: some View {
-        TabView(selection: $pane) {
-            // Each tab is as tall as its content, as Mac settings windows are; long ones scroll
-            GeneralPane(controller: controller).frame(height: 500)
-                .tabItem { Label("General", systemImage: Pane.general.symbol) }.tag(Pane.general)
-            PhonePane(controller: controller).frame(height: 640)
-                .tabItem { Label(phoneTitle, systemImage: Pane.phone.symbol) }.tag(Pane.phone)
-            MessagesSettingsPane(controller: controller) { pane = .notifications }.frame(height: 400)
-                .tabItem { Label("Messages", systemImage: Pane.messages.symbol) }.tag(Pane.messages)
-            NotificationsSettingsPane(controller: controller).frame(height: 600)
-                .tabItem { Label("Notifications", systemImage: Pane.notifications.symbol) }.tag(Pane.notifications)
-            ClipboardSettingsPane(controller: controller).frame(height: 390)
-                .tabItem { Label("Clipboard", systemImage: Pane.clipboard.symbol) }.tag(Pane.clipboard)
-            PrivacyPane(controller: controller).frame(height: 560)
-                .tabItem { Label("Privacy", systemImage: Pane.privacy.symbol) }.tag(Pane.privacy)
+        HStack(spacing: 0) {
+            sections
+            Divider()
+            VStack(alignment: .leading, spacing: 0) {
+                SwapText(title(section), pane: true)
+                    .font(.title2.weight(.semibold))
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(EdgeInsets(top: 18, leading: 28, bottom: 0, trailing: 28))
+                    .rise(0, shown)
+                ZStack {
+                    pane.id(section).transition(.opacity.animation(Motion.ease(0.2)))
+                }
+                .rise(1, shown)
+            }
+            .frame(maxWidth: 720) // a readable measure, as the other pages keep
+            .frame(maxWidth: .infinity)
         }
-        .frame(width: 640)
-        .onAppear {
-            NSApp.activateUnlessQuiet()
-            openRequestedPane()
-        }
-        .onChange(of: controller.requestedSettingsPane) { openRequestedPane() }
+        .animation(Motion.ease(0.2), value: section)
+        .onAppear { shown = true }
     }
 
-    private var phoneTitle: String {
-        controller.phone.map { $0.name.isEmpty ? "Phone" : $0.name } ?? "Phone"
+    private var sections: some View {
+        List(selection: Binding<SettingsSection?>(get: { section }, set: { if let s = $0 { controller.main.settings = s } })) {
+            ForEach(SettingsSection.allCases, id: \.self) { s in
+                Label { Text(title(s)).lineLimit(1) } icon: { TintedIcon(symbol: s.symbol, color: s.color, size: 20) }
+                    .tag(s)
+            }
+        }
+        .listStyle(.sidebar)
+        .scrollContentBackground(.hidden)
+        .accessibilityLabel("Settings sections")
+        .rise(0, shown)
+        .frame(width: 210)
+        .background(SeamStyle.Win.side) // still, while its words rise
     }
 
-    private func openRequestedPane() {
-        guard let p = controller.requestedSettingsPane else { return }
-        pane = p
-        controller.requestedSettingsPane = nil
+    @ViewBuilder private var pane: some View {
+        switch section {
+        case .general: GeneralPane(controller: controller)
+        case .phone: PhonePane(controller: controller)
+        case .messages: MessagesSettingsPane(controller: controller)
+        case .notifications: NotificationsSettingsPane(controller: controller)
+        case .clipboard: ClipboardSettingsPane(controller: controller)
+        case .privacy: PrivacyPane(controller: controller)
+        }
+    }
+
+    private func title(_ s: SettingsSection) -> String {
+        switch s {
+        case .general: "General"
+        case .phone: controller.phone.map { $0.name.isEmpty ? "Phone" : $0.name } ?? "Phone"
+        case .messages: "Messages"
+        case .notifications: "Notifications"
+        case .clipboard: "Clipboard"
+        case .privacy: "Privacy"
+        }
     }
 }
 
-extension SettingsView.Pane { // the main window draws its entries with the same icons
+extension SettingsSection {
     var symbol: String {
         switch self {
         case .general: "gearshape"

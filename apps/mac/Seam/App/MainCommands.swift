@@ -4,7 +4,7 @@ import SwiftUI
 
 /// The main window's menus: View switches tabs (⌘1–⌘3, opening the window if it's closed),
 /// Conversation starts one and moves between them (⌘N; ⌃Tab ⌃⇧Tab, as Messages has them, and ⌘↓ ⌘↑
-/// outside text fields, from ConversationKeys), and Edit › Find searches them (⌘F, on Messages).
+/// outside text fields, from WindowKeys), and Edit › Find searches them (⌘F, on Messages).
 struct MainCommands: Commands {
     let controller: SeamController
 
@@ -45,10 +45,10 @@ private struct ConversationCommands: View {
         Divider()
         Button("Next conversation") { move(1) }
             .keyboardShortcut(.tab, modifiers: .control)
-            .disabled(WindowLooks.neighbour(of: open, in: ids, step: 1) == nil)
+            .disabled(controller.page.tab == nil || WindowLooks.neighbour(of: open, in: ids, step: 1) == nil)
         Button("Previous conversation") { move(-1) }
             .keyboardShortcut(.tab, modifiers: [.control, .shift])
-            .disabled(open == nil || WindowLooks.neighbour(of: open, in: ids, step: -1) == nil)
+            .disabled(controller.page.tab == nil || open == nil || WindowLooks.neighbour(of: open, in: ids, step: -1) == nil)
     }
 
     private func move(_ step: Int) {
@@ -64,6 +64,6 @@ private struct FindCommand: View {
         Button("Find") { controller.main.findAsked += 1 }
         .keyboardShortcut("f")
         // Only Messages has a search; elsewhere it's off rather than jumping tabs
-        .disabled(controller.main.tab(messagesSupported: controller.messages.supported) != .messages || controller.messages.threads.isEmpty)
+        .disabled(controller.page != .tab(.messages) || controller.messages.threads.isEmpty)
     }
 }

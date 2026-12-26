@@ -106,6 +106,16 @@ The line styles crossfade over 400 ms when the state changes. Offline is calm: n
 - Actions that only appear on hover (Reply, ✕) slide in 6 pt and fade in over 200 ms. They also appear when the row has keyboard focus.
 - Focus ring: 2 pt teal, drawn on the focused control itself.
 
+### 13. The window turns to another page (the Mac's Settings and pairing)
+- The window, its toolbar and the Settings button stay still. The old page fades out in 120 ms: shorter than `exit`, so two menus never overlap.
+- **Going in:** from 60 ms the new page's sections rise 6 pt and fade in on `spring`, on `stagger`: the sidebar and the title together, then the settings.
+- **Going back:** the tab fades in over 300 ms from 60 ms, without moving. You know this place.
+- The button's sliders become a cross (symbol replace, `springFast`) as its fill fades to teal (`fade`).
+- Another section of Settings: the contents crossfade in 200 ms and the title swaps in its slot (entry 3).
+- A step of a page, as pairing's code, check and tick: entry 3's swap, for the whole step. The tick springs from 0.3.
+- A click halfway turns it round from where it is. Reduce Motion: a 200 ms crossfade.
+- SwiftUI: `.transition(.page(reduce, back:))` on the page, `.rise(i, shown)` on its sections, `.transition(.swap(reduce))` on a step.
+
 ## The finish every screen needs
 
 **Before a UI change is done:**
@@ -127,7 +137,7 @@ Tokens and shared animated pieces live in one place per platform, and screens co
 
 | Platform | Tokens | Shared animated views |
 |---|---|---|
-| Mac | `apps/mac/Seam/UI/SeamStyle.swift` | `apps/mac/Seam/UI/Components.swift`: `PressableStyle`, the value swap, the animated `Stitch`, the row transitions |
+| Mac | `apps/mac/Seam/UI/SeamStyle.swift` | `apps/mac/Seam/UI/Components.swift`: `PressableStyle`, the value swap, the animated `Stitch`, the row and page transitions |
 | Android | `apps/android/app/.../Theme.kt`: `Motion`, which carries the approved Android prototype's own curves (its CSS `--spring` as a real spring fitted as the Mac's `Motion.css` is, its `--bouncy` `linear()` easing, `--emph`, and CSS `ease`), and a `motionScheme` built from them so Material's components move the same way | `Components.kt`, `Sheets.kt`, `Pages.kt`: the value swap, unfold, rows, sheets, dialog, snackbar, page transitions and predictive back |
 
 On Android the approved prototype (`docs/design/prototypes/android-app.html`) gives each element its own duration, and the app uses those exactly; the tokens above are the defaults where it doesn't say. With the system's animations turned off, the hero stops turning, the status ring and Tor's dashes stop, and page changes and swapped text become crossfades.

@@ -12,12 +12,12 @@ struct PhonePane: View {
 
     var body: some View {
         Form {
-            if let phone = controller.phone {
-                Section { PhoneHeader(controller: controller, phone: phone) }
+            if controller.phone != nil {
+                Section { PhoneHeader(controller: controller) }
             } else {
                 Section {
                     LabeledContent {
-                        Button("Show pairing code") { PairingWindow.show(controller) }.buttonStyle(.borderedProminent)
+                        Button("Show pairing code") { controller.showPairing() }.buttonStyle(.borderedProminent)
                     } label: {
                         RowLabel("No phone is paired with this Mac", "Scan a code with Seam on your Android phone")
                     }
@@ -84,11 +84,11 @@ struct PhonePane: View {
     }
 }
 
-/// The phone's header, like a device's in System Settings: the phone, its name, the link in words
-/// and as the stitch, then its battery (the popover's pill), network, storage and Do Not Disturb.
+/// The phone's header, like a device's in System Settings: the phone, the link in words and as the
+/// stitch, then its battery (the popover's pill), network, storage and Do Not Disturb. Its name is
+/// the section's title, just above.
 private struct PhoneHeader: View {
     let controller: SeamController
-    let phone: Phone
 
     var body: some View {
         let look = controller.link
@@ -96,16 +96,24 @@ private struct PhoneHeader: View {
         HStack(alignment: .center, spacing: 16) {
             PhoneDisc(connected: look.connected, size: 56)
             VStack(alignment: .leading, spacing: 0) {
-                Text(phone.name.isEmpty ? "Your phone" : phone.name).font(.title2.weight(.semibold))
                 TimelineView(.periodic(from: .now, by: 30)) { tl in
                     HStack(spacing: 8) {
-                        StatusDot(on: look.connected)
+                        StatusDot(on: look.connected, tint: controller.paused ? SeamStyle.paused : nil)
                         SwapText(controller.link(at: tl.date).statusLine, pane: true)
-                        PathIcon(look: look).imageScale(.small)
                     }
                 }
-                .font(.callout).foregroundStyle(.secondary)
-                .frame(height: 17).padding(.top, 2)
+                .font(.title3.weight(.semibold))
+                .frame(height: 22)
+                // The path while connected; otherwise why not, and what happens next
+                if let under = look.connected ? look.label : look.detail {
+                    HStack(spacing: 6) {
+                        PathIcon(look: look).imageScale(.small)
+                        Text(under).fixedSize(horizontal: false, vertical: true)
+                            .accessibilityHidden(look.connected) // the icon says it
+                    }
+                    .font(.callout).foregroundStyle(.secondary)
+                    .padding(.top, 2)
+                }
                 Stitch(line: look.line).padding(.vertical, 10)
                 HStack(spacing: 14) {
                     if let status {

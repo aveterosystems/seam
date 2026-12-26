@@ -17,8 +17,7 @@ final class InboxState {
     var newMessageTo: String?
     /// Goes up to open the main window (the menu bar label opens it: it's always on screen).
     private(set) var openMain = 0
-    /// Goes up to open Settings, the same way: a menu item can't reach the SwiftUI Settings scene.
-    private(set) var openSettings = 0
+    @ObservationIgnored private var opened = 0
     /// "Ask on <phone>" was pressed while the phone still waits for Allow.
     var askedToAllow = false
 
@@ -30,7 +29,12 @@ final class InboxState {
     }
 
     func showMain() { openMain += 1 }
-    func showSettings() { openSettings += 1 }
+
+    /// Whether an ask is still waiting to be answered: one can come before the menu bar label is up.
+    func takeOpenMain() -> Bool {
+        defer { opened = openMain }
+        return opened != openMain
+    }
 }
 
 extension ClipSent {

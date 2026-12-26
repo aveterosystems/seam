@@ -12,6 +12,14 @@ final class MainWindowModel {
     var chosen: MainTab? = UserDefaults.standard.string(forKey: "mainTab").flatMap(MainTab.init) {
         didSet { UserDefaults.standard.set(chosen?.rawValue, forKey: "mainTab") }
     }
+    /// Settings, open at this section, in place of the tab. Nil shows the tab, or pairing with no phone.
+    var settings: SettingsSection? {
+        didSet { if settings != .notifications { appFilter = "" } }
+    }
+    /// The words in Settings' app filter, here so Escape clears them before it closes Settings.
+    var appFilter = ""
+    /// The window is open. Closed, a page can still change, and must never start a pairing code.
+    var windowOpen = false
     /// New Message is up, over the conversation. Each one starts empty, whichever way it opened
     /// (⌘N, the toolbar, the popover): words written for someone else never go to whoever's next.
     var composing = false {
@@ -45,14 +53,66 @@ extension SeamController {
     /// The main window on Notifications.
     func openNotifications() { showMain(.notifications) }
 
-    /// Settings, at the phone's tab.
-    func openPhoneSettings() {
-        requestedSettingsPane = .phone
-        inbox.showSettings()
+    /// What the window shows now.
+    var page: WindowPage {
+        WindowPage.shown(opened: opened, problem: startupError != nil, paired: phone != nil, pairing: pairing,
+                         settings: main.settings, tab: main.tab(messagesSupported: messages.supported))
+    }
+
+    /// The window on Settings, from outside it (the popover, the menus), opening it if it's closed.
+    /// Nil: the section already open, or the one for the tab it's on.
+    func openSettings(_ section: SettingsSection?) {
+        showSettings(section)
+        inbox.showMain()
+    }
+
+    /// The same, from inside the window. Not while Pair is being sent: its answer must be seen.
+    func showSettings(_ section: SettingsSection? = nil) {
+        guard !pairing.sending else { return }
+        main.settings = section ?? main.settings ?? page.tab?.settings ?? .general
+    }
+
+    /// The toolbar's button: into Settings, and back to where you were.
+    func toggleSettings() {
+        if main.settings == nil { showSettings() } else { main.settings = nil }
+    }
+
+    /// The window on the pairing code. Coming to the page makes one; already there, a dead one is replaced.
+    func showPairing() {
+        main.settings = nil
+        if main.windowOpen, pairing.moment == .message { startPairing() }
+        showMain(nil)
+    }
+
+    /// Cancel on the code check: this attempt ends, and a fresh code follows, as the page stays.
+    func refusePairing() {
+        cancelPairing()
+        startPairing()
+    }
+
+    /// "Paired with Pixel 9" has been read: on to its messages.
+    func finishPairing() {
+        guard pairing.moment == .paired else { return }
+        main.chosen = .messages
+        cancelPairing()
+    }
+
+    /// Escape in the window, before anything in it: refuses the code check (as Return does), clears
+    /// Settings' app filter, or leaves Settings. False when it means nothing here.
+    func escape() -> Bool {
+        if page == .pairing, case .confirm = pairing {
+            refusePairing()
+        } else if page.section != nil {
+            if main.appFilter.isEmpty { main.settings = nil } else { main.appFilter = "" }
+        } else {
+            return false
+        }
+        return true
     }
 
     /// From a menu command (a view with `openWindow`): a tab, a conversation or New Message.
     func open(_ request: MainRequest?, _ openWindow: OpenWindowAction) {
+        if request != nil { main.settings = nil }
         switch request {
         case .tab(let t)?: main.chosen = t
         case .thread(let id)?:
@@ -88,27 +148,27 @@ extension SeamController {
     func cantReply(_ thread: Seam_V1_MessageThread?) -> String? {
         WindowLooks.cantReply(thread, paused: paused, canSendSms: messages.source?.canSendSms, phone: phoneName)
     }
-
-    /// Settings at a tab (nil: wherever it was).
-    func openSettingsWindow(at pane: SettingsView.Pane?, _ openSettings: OpenSettingsAction) {
-        requestedSettingsPane = pane
-        NSApp.activateUnlessQuiet() // a menu bar app's windows otherwise open behind the frontmost app
-        openSettings()
-    }
 }
 
-/// ⌘↑ and ⌘↓ move between conversations, except in a text field, where they keep moving to the start
-/// and end of the text. A menu shortcut would take them from the field first, so they're caught here.
+/// The window's keys that no menu can have. ⌘↑ and ⌘↓ move between conversations, except in a text
+/// field, where they keep moving to the start and end of the text: a menu shortcut would take them
+/// from the field first. Escape works wherever the keyboard is, even on nothing.
 @MainActor
-enum ConversationKeys {
+enum WindowKeys {
     private static var monitor: Any?
 
     static func start(_ controller: SeamController) {
         guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
-            guard flags == .command, event.keyCode == 125 || event.keyCode == 126,
-                  let window = event.window, window.identifier?.rawValue.hasPrefix("main") == true,
+            guard let window = event.window, window === NSApp.seamWindow else { return event }
+            if flags.isEmpty, event.keyCode == 53 {
+                // Mid-word in an input method, Escape is the input method's; under a popover, the popover's
+                if (window.firstResponder as? NSTextView)?.hasMarkedText() == true
+                    || window.childWindows?.contains(where: { $0.isVisible && $0.className.contains("Popover") }) == true { return event }
+                return controller.escape() ? nil : event
+            }
+            guard flags == .command, event.keyCode == 125 || event.keyCode == 126, controller.page.tab != nil,
                   !(window.firstResponder is NSText) else { return event }
             return controller.moveConversation(event.keyCode == 125 ? 1 : -1) ? nil : event
         }

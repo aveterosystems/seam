@@ -25,7 +25,7 @@ enum SeamStyle {
     /// A selected sidebar entry: teal, muted in dark so it isn't the brightest thing in the window.
     static let sideSelect = Color(light: 0x0B7F6F, dark: 0x1B7F70)
 
-    /// The Settings and main windows' palette (docs/design/prototypes/mac-settings.html, `.win`).
+    /// The window's palette (docs/design/prototypes/mac-settings.html, `.win`).
     enum Win {
         static let fg = Color(light: 0x1D1D1F, dark: 0xF5F5F7)
         static let fg2 = Color(light: 0x000000, dark: 0xFFFFFF, lightAlpha: 0.56, darkAlpha: 0.62)
@@ -75,6 +75,8 @@ enum Motion {
     static let fade = ease(0.35)
     /// Content leaving its slot.
     static let exit = Animation.easeIn(duration: 0.18)
+    /// A whole page leaving the window (catalogue 13): shorter, so two menus never overlap.
+    static let pageOut = ease(0.12)
     /// Line drawing, counting numbers.
     static let settle = Animation.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.7)
     /// The connection line's styles crossfade (catalogue 10).
@@ -82,8 +84,6 @@ enum Motion {
 
     /// Sections arriving when a surface opens: 60 ms, then 35 ms more per section.
     static func stagger(_ i: Int) -> Double { 0.06 + 0.035 * Double(i) }
-    /// A section's rise when a surface opens (the prototype's `rise .5s var(--ease)`).
-    static let rise = Animation.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.5)
     /// The new text rising into a value swap's slot.
     static let swapIn = css(0.35)
     /// A number counting to its new value: 700 ms, cubic ease-out (the prototypes' counter).
