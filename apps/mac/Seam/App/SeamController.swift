@@ -411,7 +411,8 @@ final class SeamController {
     /// A real banner, as one from the phone, whose click opens where it belongs.
     func demoBanner(_ n: Seam_V1_Notification) {
         banners.start(onAction: { _ in }, onOpen: { [weak self] key in self?.openFromBanner(key) })
-        banners.show(n, icon: nil)
+        banners.removeAll() // earlier runs' banners, gone before this one shows
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [self] in banners.show(n, icon: nil) }
     }
     #endif
 }

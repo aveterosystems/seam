@@ -61,8 +61,6 @@ targets:
         # Sparkle's feed and the public key that every update and the feed itself must be signed with
         Release:
           INFOPLIST_FILE: Config/Release-Info.plist
-    scheme:
-      testTargets: [SeamUITests]
 
   # The popover with real keys, clicks and banners. They take over the keyboard and mouse, so CI
   # never runs them: scripts/mac-ui-test.sh does, when asked
@@ -79,3 +77,13 @@ targets:
         TEST_TARGET_NAME: Seam
         # Its runner is signed to run locally only: library validation would refuse to load the tests
         ENABLE_HARDENED_RUNTIME: NO
+
+schemes:
+  Seam:
+    build:
+      targets: { Seam: all }
+    test:
+      targets: [SeamUITests]
+      # No film of the screen: it would show whatever else is open, and macOS holds back banners
+      # (one test clicks one) while the screen is being recorded
+      captureScreenshotsAutomatically: false

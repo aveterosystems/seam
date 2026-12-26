@@ -26,7 +26,9 @@ final class PopoverUITests: XCTestCase {
         let search = app.textFields["Search or message someone"]
         XCTAssertTrue(search.waitForExistence(timeout: 5), "the popover opened")
         // Never type unless Seam's own field has the keyboard: keys must not reach another app
-        XCTAssertTrue(app.state == .runningForeground, "Seam Debug is frontmost")
+        // The popover takes the keyboard without its app counting as frontmost: XCTest brings it forward before typing
+        app.activate()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 5), "Seam Debug is frontmost")
         XCTAssertTrue(search.value(forKey: "hasKeyboardFocus") as? Bool == true, "the search has the keyboard")
         return search
     }

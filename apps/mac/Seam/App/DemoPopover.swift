@@ -23,6 +23,9 @@ enum DemoPopover {
         }
     }
 
+    /// New each launch: macOS updates a banner it has seen before without showing it again.
+    private static let run = UUID().uuidString
+
     static func notifications(_ state: String?, now: Date) -> [Seam_V1_Notification] {
         guard state != "empty" else { return [] }
         let all: [(String, String, String, String, Double, Bool)] = [
@@ -32,7 +35,7 @@ enum DemoPopover {
             ("demo.mail", "Mail", "Invoice #2041", "From Northwind Supplies", 64, false),
         ]
         return all.enumerated().map { i, n in .with {
-            $0.key = "pop\(i)"; $0.appID = n.0; $0.appName = n.1; $0.title = n.2; $0.text = n.3; $0.canReply = n.5
+            $0.key = "pop\(i)-\(run)"; $0.appID = n.0; $0.appName = n.1; $0.title = n.2; $0.text = n.3; $0.canReply = n.5
             $0.conversationID = n.5 ? "jo" : ""
             $0.postedAt = Int64(now.addingTimeInterval(-n.4 * 60).timeIntervalSince1970 * 1000)
         } }

@@ -47,8 +47,9 @@ final class WindowUITests: XCTestCase {
         app.staticTexts.matching(NSPredicate(format: "value BEGINSWITH %@ OR label BEGINSWITH %@", words, words)).firstMatch
     }
 
+    /// A row by its first words: some rows read as one element ("Sam Carter, Running 10 min late…").
     private func row(_ title: String) -> XCUIElement {
-        app.cells.containing(.staticText, identifier: title).firstMatch
+        app.cells.containing(NSPredicate(format: "value BEGINSWITH %@ OR label BEGINSWITH %@", title, title)).firstMatch
     }
 
     func testCommandDigitsSwitchTabs() {
@@ -157,7 +158,7 @@ final class WindowUITests: XCTestCase {
         row("Sam Carter").click()
         app.typeKey(.downArrow, modifierFlags: [])
         XCTAssertTrue(row("Jo Lee").isSelected, "↓ selects the next conversation")
-        XCTAssertTrue(text("WhatsApp · replies are text only").waitForExistence(timeout: 2), "and opens it")
+        XCTAssertTrue(app.staticTexts["Jo Lee, WhatsApp · replies are text only"].waitForExistence(timeout: 2), "and opens it")
         app.typeKey(.upArrow, modifierFlags: [])
         XCTAssertTrue(row("Sam Carter").isSelected, "↑ goes back")
         snap("arrowed")
@@ -197,7 +198,7 @@ final class WindowUITests: XCTestCase {
         app.typeKey("n", modifierFlags: .command)
         XCTAssertTrue(to.waitForExistence(timeout: 2))
         app.typeText("07700 900222")
-        XCTAssertTrue((to.value as? String)?.hasPrefix("07700 900222") == true, "To: has the second number")
+        XCTAssertTrue((to.value as? String)?.hasPrefix("07700 900222") == true, "To: has the second number, not \(String(describing: to.value))")
         XCTAssertTrue(body.waitForExistence(timeout: 2), "the body field is there for the second number")
         // Empty, or only its placeholder: never a missing value taken as empty
         let value = body.value as? String
