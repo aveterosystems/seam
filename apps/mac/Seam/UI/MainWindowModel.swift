@@ -162,6 +162,12 @@ enum WindowKeys {
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
             guard let window = event.window, window === NSApp.seamWindow else { return event }
+            // Return (or Enter) refuses the code check: the Cancel button's own shortcut sometimes misses it.
+            // Held down, it refuses only the one it was pressed on
+            if flags.isEmpty, event.keyCode == 36 || event.keyCode == 76, controller.page == .pairing, case .confirm = controller.pairing {
+                if !event.isARepeat { controller.refusePairing() }
+                return nil
+            }
             if flags.isEmpty, event.keyCode == 53 {
                 // Mid-word in an input method, Escape is the input method's; under a popover, the popover's
                 if (window.firstResponder as? NSTextView)?.hasMarkedText() == true
