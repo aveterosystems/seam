@@ -49,6 +49,34 @@ fn asking_for_the_rest_in_vain_doesnt_keep_a_part_longer() {
     assert_eq!(r.on_disk(), 0);
 }
 
+/// Nor does a link that comes and goes so fast that it's always being asked for when looked at.
+#[test]
+fn a_flapping_link_doesnt_keep_a_part_longer() {
+    let mut r = Rig::new(vec![5; 6 * CHUNK]);
+    let id = r.fetch("a.zip", Purpose::Save);
+    r.cross(2, 5);
+    let step = Duration::from_secs(20);
+    let mut passed = Duration::ZERO;
+    while passed < KEEP {
+        assert_eq!(r.on_disk(), 1, "{passed:?}");
+        for reach in [Reach::Away, Reach::Connected] {
+            r.host.reach = reach;
+            r.files.settle(&mut r.host);
+        }
+        r.time_passes(step);
+        passed += step;
+    }
+    r.time_passes(STALL);
+    assert_eq!(r.on_disk(), 0);
+    // And it still comes, from the start
+    r.host.reach = Reach::Away;
+    r.files.settle(&mut r.host);
+    r.host.reach = Reach::Connected;
+    r.files.settle(&mut r.host);
+    r.all();
+    assert!(matches!(r.stage(id), Stage::File(_)));
+}
+
 /// It stopped with the phone there, and another file went first: nothing looks at it until its turn.
 #[test]
 fn part_of_a_file_behind_another_has_its_hour_too() {

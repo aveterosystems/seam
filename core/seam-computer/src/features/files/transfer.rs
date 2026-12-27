@@ -4,6 +4,7 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use seam_core::features::files as rules;
 use seam_core::features::files::open::{OpenAs, open_as};
@@ -226,6 +227,11 @@ impl Transfer {
     /// Some of it is here, waiting for the rest.
     pub fn partial(&self) -> bool {
         matches!(self.sink, Sink::Memory(..) | Sink::Disk(_))
+    }
+
+    /// How long ago any of it last came.
+    pub fn idle_for(&self, now: i64) -> Duration {
+        Duration::from_millis((now - self.grew).max(0) as u64)
     }
 
     /// It holds a file on disk for another app.

@@ -427,10 +427,14 @@ impl Transfers {
         let Some(i) = self.at(id) else { return };
         let t = &mut self.list[i];
         t.watched = false;
-        let still = (host.now_ms() - t.moved).max(0) as u64;
+        if self.expire(i, host) {
+            return;
+        }
+        let t = &mut self.list[i];
         if !t.busy() {
             return self.waits(id, host);
         }
+        let still = (host.now_ms() - t.moved).max(0) as u64;
         let left = (STALL.as_millis() as u64).saturating_sub(still);
         if left > 0 {
             t.watched = true;
@@ -445,26 +449,34 @@ impl Transfers {
     /// Part of a file that isn't coming in now has its hour, from when any of it last came.
     fn waits(&self, id: u64, host: &mut dyn Host) {
         let Some(i) = self.at(id) else { return };
-        let t = &self.list[i];
-        if !t.busy() && t.partial() {
-            let still = (host.now_ms() - t.grew).max(0) as u64;
-            let left = (KEEP.as_millis() as u64).saturating_sub(still);
-            host.after(Duration::from_millis(left), Due::FileIdle(id));
+        if !self.list[i].busy() && self.list[i].partial() {
+            let left = KEEP.saturating_sub(self.list[i].idle_for(host.now_ms()));
+            host.after(left, Due::FileIdle(id));
         }
     }
 
-    /// Part of a file waited its hour for the rest: it goes, and comes from the start if the phone
-    /// is back.
+    /// Part of a file waited its hour for the rest.
     pub fn idle(&mut self, id: u64, host: &mut dyn Host) {
-        let Some(i) = self.at(id) else { return };
-        let t = &mut self.list[i];
-        let still = (host.now_ms() - t.grew).max(0) as u128;
-        // One that got more since has another look planned
-        if t.busy() || !t.partial() || still < KEEP.as_millis() {
-            return;
+        if let Some(i) = self.at(id) {
+            self.expire(i, host);
         }
+    }
+
+    /// Part of a file goes once its hour is over, even if the rest is being asked for just now: then
+    /// it comes from the start. True if it went. One that got more since has another look planned.
+    fn expire(&mut self, i: usize, host: &mut dyn Host) -> bool {
+        let t = &self.list[i];
+        if !t.partial() || t.idle_for(host.now_ms()) < KEEP {
+            return false;
+        }
+        self.end_read(i, host);
+        let t = &mut self.list[i];
         t.start_over();
+        if t.busy() {
+            t.stage = Stage::Waiting;
+        }
         self.changed = true;
         self.settle(host);
+        true
     }
 }
