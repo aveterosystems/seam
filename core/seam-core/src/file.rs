@@ -25,6 +25,8 @@ use crate::{Error, Result, padding};
 pub const CHUNK_SIZE: usize = 256 * 1024;
 /// File bytes per chunk: the padding's 4-byte length prefix comes out of the chunk.
 pub const CHUNK_DATA: usize = CHUNK_SIZE - 4;
+/// The most a sealed chunk can weigh: the chunk and AES-GCM's 16-byte tag.
+const MAX_SEALED: usize = CHUNK_SIZE + 16;
 
 pub type FileKey = [u8; 32];
 pub type FileId = [u8; 16];
@@ -105,6 +107,10 @@ impl FileReceiver {
     pub fn open_next(&mut self, sealed: &[u8], last: bool) -> Result<Vec<u8>> {
         if self.done {
             return Err(Error::BadChunk);
+        }
+        // The padding would let a last chunk be four times the size the window counts on
+        if sealed.len() > MAX_SEALED {
+            return Err(Error::Malformed("chunk size"));
         }
         let plain = open(&self.key, &self.id, self.next, last, sealed)?;
         let data = padding::unpad(&plain)?;
@@ -225,6 +231,24 @@ mod tests {
 
         let other = FileReceiver::new(*s.key(), [9u8; 16]).open_next(&c0, false);
         assert!(other.is_err(), "swapped into another file");
+    }
+
+    /// The window counts chunks, so a chunk has to have a most it can weigh, the last one too.
+    #[test]
+    fn a_chunk_bigger_than_a_chunk_is_refused_even_if_its_the_last() {
+        let (s, mut r) = pair();
+        let big = padding::pad(&vec![1u8; CHUNK_DATA + 1]).unwrap();
+        let sealed = seal(s.key(), s.id(), 0, true, &big).unwrap();
+        assert!(matches!(
+            r.open_next(&sealed, true),
+            Err(Error::Malformed("chunk size"))
+        ));
+        assert!(r.finish().is_err());
+        // The largest one there is still opens
+        let (mut s, mut r) = pair();
+        let sealed = s.seal_next(&vec![1u8; CHUNK_DATA], true).unwrap();
+        assert_eq!(sealed.len(), MAX_SEALED);
+        assert_eq!(r.open_next(&sealed, true).unwrap().len(), CHUNK_DATA);
     }
 
     #[test]

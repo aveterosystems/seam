@@ -25,6 +25,8 @@ pub const REQUEST_WAIT_S: u32 = 60;
 /// A path is at most this deep, and each name in it this long (Android's own limit for a name).
 pub const MAX_DEPTH: usize = 64;
 pub const MAX_NAME_BYTES: usize = 255;
+/// The longest a type can be: two names of 127, and the slash between them.
+pub const MAX_MIME_BYTES: usize = 255;
 
 /// Entries in one page, and its size: with the rest of the message it stays under the 256 KB
 /// padding bucket.
@@ -87,37 +89,67 @@ fn is_name(name: &str) -> bool {
         && !name.contains(['/', '\0'])
 }
 
-/// How many of these entries, from the first, go in one page. Never 0 unless there are none, so
-/// paging always gets to the end.
-pub fn page_len(entries: &[FileEntry]) -> usize {
-    let mut bytes = 0;
-    let fits = entries
-        .iter()
-        .take(MAX_PAGE_ENTRIES)
-        .take_while(|e| {
-            // Each entry also costs its field number and length
-            let len = e.encoded_len();
-            bytes += 1 + prost::length_delimiter_len(len) + len;
-            bytes <= MAX_PAGE_BYTES
-        })
-        .count();
-    fits.max(entries.len().min(1))
+/// A folder's entries on the phone, ready to be sent a page at a time. Holds only entries that
+/// can go, so a page always fits and paging always gets to the end.
+pub struct Listing(Vec<FileEntry>);
+
+impl Listing {
+    /// `top`: these are the places. Leaves out what the computer couldn't ask for anyway (a name
+    /// [`check_path`] refuses). A type too long to be one is blanked: it only picks an icon.
+    pub fn new(mut entries: Vec<FileEntry>, top: bool) -> Self {
+        for e in &mut entries {
+            if e.mime.len() > MAX_MIME_BYTES {
+                e.mime.clear();
+            }
+        }
+        entries.retain(|e| is_sound_entry(e, top));
+        Self(entries)
+    }
+
+    pub fn total(&self) -> usize {
+        self.0.len()
+    }
+
+    /// The page that starts at this entry. Empty only at the end, or past it.
+    pub fn page(&self, offset: usize) -> &[FileEntry] {
+        let rest = self.0.get(offset..).unwrap_or_default();
+        let mut bytes = 0;
+        let fits = rest
+            .iter()
+            .take(MAX_PAGE_ENTRIES)
+            .take_while(|e| {
+                bytes += entry_bytes(e);
+                bytes <= MAX_PAGE_BYTES
+            })
+            .count();
+        &rest[..fits]
+    }
+}
+
+/// What an entry adds to a page: itself, its field number and its length.
+fn entry_bytes(e: &FileEntry) -> usize {
+    let len = e.encoded_len();
+    1 + prost::length_delimiter_len(len) + len
+}
+
+/// Every name is one that [`check_path`] would take back, and only a place leads somewhere else.
+fn is_sound_entry(e: &FileEntry, top: bool) -> bool {
+    is_name(&e.name)
+        && e.mime.len() <= MAX_MIME_BYTES
+        && match &e.path {
+            Some(p) => top && !is_top(p) && check_path(p).is_ok(),
+            None => !top,
+        }
 }
 
 /// True if a page the phone sent is one the computer can use: no more than a page's worth, inside
-/// the total it claims, every name one that [`check_path`] would take back. `top`: it lists the
-/// places, so each entry leads somewhere of its own.
+/// the total it claims, every entry sound. `top`: it was asked for the places.
 pub fn is_sound_page(page: &FolderPage, top: bool) -> bool {
     let end = u64::from(page.offset) + page.entries.len() as u64;
     page.entries.len() <= MAX_PAGE_ENTRIES
+        && page.entries.iter().map(entry_bytes).sum::<usize>() <= MAX_PAGE_BYTES
         && end <= u64::from(page.total)
-        && page.entries.iter().all(|e| {
-            is_name(&e.name)
-                && match &e.path {
-                    Some(p) => top && !is_top(p) && check_path(p).is_ok(),
-                    None => !top,
-                }
-        })
+        && page.entries.iter().all(|e| is_sound_entry(e, top))
 }
 
 /// True if this is a thumbnail that's safe to hand to a decoder.

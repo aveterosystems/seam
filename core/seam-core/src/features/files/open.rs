@@ -3,6 +3,9 @@
 //! computer, decided from the file itself: its name and first bytes have to agree, and anything
 //! not listed here can only be saved.
 
+#[cfg(test)]
+mod tests;
+
 /// The longest name [`safe_name`] gives, leaving room for the " (2)" a computer may add.
 pub const MAX_SAFE_NAME_BYTES: usize = 200;
 /// A longer "extension" isn't one.
@@ -112,9 +115,9 @@ fn is_for_another_app(ext: &str, head: &[u8]) -> bool {
         "docx" | "xlsx" | "pptx" | "odt" | "ods" | "odp" => head.starts_with(b"PK\x03\x04"),
         "doc" | "xls" | "ppt" => head.starts_with(b"\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1"),
         "rtf" => head.starts_with(b"{\\rtf"),
-        "mp4" | "m4v" | "m4a" | "3gp" => brand(head).is_some(),
+        "mp4" | "m4v" | "m4a" | "3gp" => is_audio_or_video(head),
         "mov" => {
-            brand(head).is_some()
+            is_audio_or_video(head)
                 || head
                     .get(4..8)
                     .is_some_and(|b| matches!(b, b"moov" | b"mdat" | b"wide" | b"free" | b"skip"))
@@ -149,6 +152,34 @@ fn is_script_or_markup(head: &[u8]) -> bool {
 
 fn is_riff(head: &[u8], kind: &[u8; 4]) -> bool {
     head.starts_with(b"RIFF") && head.get(8..12) == Some(kind.as_slice())
+}
+
+/// An MP4-like file of a brand that holds sound or video. The same container holds pictures, and
+/// whatever else someone gives a brand to.
+fn is_audio_or_video(head: &[u8]) -> bool {
+    brand(head).is_some_and(|b| {
+        matches!(
+            b,
+            b"isom"
+                | b"mp41"
+                | b"mp42"
+                | b"mp71"
+                | b"avc1"
+                | b"mmp4"
+                | b"dash"
+                | b"MSNV"
+                | b"qt  "
+                | b"M4A "
+                | b"M4B "
+                | b"M4P "
+                | b"M4V "
+                | b"M4VH"
+                | b"M4VP"
+                | b"f4v "
+                | [b'i', b's', b'o', b'2'..=b'9']
+                | [b'3', b'g', b'p' | b'2' | b'r' | b's' | b'g' | b'e', _]
+        )
+    })
 }
 
 /// The kind an MP4-like file says it is, in its first box.

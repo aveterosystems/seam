@@ -394,7 +394,7 @@ public nonisolated struct Seam_V1_FileEntry: Sendable {
   /// unix milliseconds; 0: unknown
   public var modifiedAt: Int64 = 0
 
-  /// the phone's guess, for the icon only: what opens a file is decided from the file
+  /// The phone's guess, at most 255 bytes, for the icon only: what opens a file is decided from the file
   public var mime: String = String()
 
   /// only at the top

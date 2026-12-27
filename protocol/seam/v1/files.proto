@@ -72,7 +72,8 @@ message FileEntry {
   bool folder = 2;
   uint64 size = 3; // 0 for a folder
   int64 modified_at = 4; // unix milliseconds; 0: unknown
-  string mime = 5; // the phone's guess, for the icon only: what opens a file is decided from the file
+  // The phone's guess, at most 255 bytes, for the icon only: what opens a file is decided from the file
+  string mime = 5;
   FilePlace place = 6; // only at the top
   FilePath path = 7; // only at the top: where the place is. Elsewhere it's the folder's path plus name
 }

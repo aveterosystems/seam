@@ -59,7 +59,10 @@ fn a_long_name_is_cut_before_its_extension_and_never_inside_a_character() {
     let safe = safe_name(&format!("{}.jpg.{}", "a".repeat(190), "z".repeat(60)));
     assert!(safe.len() <= MAX_SAFE_NAME_BYTES);
     // A cut that lands on a dot or a space doesn't leave it at the end
-    assert_eq!(safe_name(&format!("{}. {}", "a".repeat(198), "b".repeat(90))), "a".repeat(198));
+    assert_eq!(
+        safe_name(&format!("{}. {}", "a".repeat(198), "b".repeat(90))),
+        "a".repeat(198)
+    );
 }
 
 #[test]
@@ -93,7 +96,11 @@ fn each_kind_opens_where_it_should() {
         ("a.doc", ole.to_vec(), OpenAs::OtherApp),
         ("a.rtf", b"{\\rtf1".to_vec(), OpenAs::OtherApp),
         ("a.mp4", mp4(b"isom"), OpenAs::OtherApp),
-        ("a.mov", b"\0\0\0\x08wide\0\0\0\0mdat".to_vec(), OpenAs::OtherApp),
+        (
+            "a.mov",
+            b"\0\0\0\x08wide\0\0\0\0mdat".to_vec(),
+            OpenAs::OtherApp,
+        ),
         ("a.webm", vec![0x1A, 0x45, 0xDF, 0xA3], OpenAs::OtherApp),
         ("a.avi", riff(b"AVI "), OpenAs::OtherApp),
         ("a.wav", riff(b"WAVE"), OpenAs::OtherApp),
@@ -135,10 +142,52 @@ fn a_script_or_page_in_disguise_can_only_be_saved() {
 }
 
 #[test]
+fn a_video_says_its_a_video() {
+    let brands: [&[u8; 4]; 9] = [
+        b"isom", b"iso6", b"mp42", b"avc1", b"3gp5", b"3g2a", b"M4V ", b"M4A ", b"qt  ",
+    ];
+    for brand in brands {
+        for name in ["a.mp4", "a.m4a", "a.3gp", "a.mov"] {
+            assert_eq!(
+                open_as(name, SMALL, &mp4(brand)),
+                OpenAs::OtherApp,
+                "{name}"
+            );
+        }
+    }
+    // The same container, holding a picture or something nobody knows
+    let others: [&[u8; 4]; 6] = [b"heic", b"avif", b"mif1", b"xxxx", b"3gXX", b"\0\0\0\0"];
+    for brand in others {
+        for name in ["a.mp4", "a.m4v", "a.m4a", "a.3gp", "a.mov"] {
+            assert_eq!(
+                open_as(name, SMALL, &mp4(brand)),
+                OpenAs::SaveOnly,
+                "{name}"
+            );
+        }
+    }
+}
+
+#[test]
 fn anything_not_listed_can_only_be_saved() {
     for name in [
-        "a.html", "a.svg", "a.xml", "a.sh", "a.command", "a.desktop", "a.exe", "a.dmg", "a.apk",
-        "a.zip", "a.docm", "a.webloc", "a.url", "README", "jpg", ".jpg", "a.jpg.exe",
+        "a.html",
+        "a.svg",
+        "a.xml",
+        "a.sh",
+        "a.command",
+        "a.desktop",
+        "a.exe",
+        "a.dmg",
+        "a.apk",
+        "a.zip",
+        "a.docm",
+        "a.webloc",
+        "a.url",
+        "README",
+        "jpg",
+        ".jpg",
+        "a.jpg.exe",
     ] {
         for head in [JPEG, b"hello", b"PK\x03\x04", b"%PDF-1.7"] {
             assert_eq!(open_as(name, SMALL, head), OpenAs::SaveOnly, "{name}");
@@ -170,7 +219,9 @@ fn a_file_too_big_for_seams_viewer_goes_to_another_app() {
 
 #[test]
 fn a_short_or_empty_start_never_panics() {
-    for ext in ["jpg", "webp", "heic", "mov", "mp4", "avi", "mp3", "aac", "pdf", "doc"] {
+    for ext in [
+        "jpg", "webp", "heic", "mov", "mp4", "avi", "mp3", "aac", "pdf", "doc",
+    ] {
         for head in [&mp4(b"isom")[..], &riff(b"AVI "), JPEG] {
             for end in 0..=head.len() {
                 let _ = open_as(&format!("a.{ext}"), SMALL, &head[..end]);

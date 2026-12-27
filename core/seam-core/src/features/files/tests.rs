@@ -69,30 +69,93 @@ fn a_path_has_a_longest_name_and_a_deepest_folder() {
     );
 }
 
-#[test]
-fn a_page_is_at_most_200_entries_and_fits_its_bucket() {
-    assert_eq!(page_len(&[]), 0);
-    assert_eq!(page_len(&vec![entry("a.jpg"); 3]), 3);
-    assert_eq!(page_len(&vec![entry("a.jpg"); 5_000]), MAX_PAGE_ENTRIES);
-    // The worst a phone could be asked to list: every entry far bigger than a name can be
-    let mut wide = entry(&"n".repeat(MAX_NAME_BYTES));
-    wide.mime = "m".repeat(2_000);
-    let folder = vec![wide; 500];
-    let n = page_len(&folder);
-    assert!(n > 0 && n < MAX_PAGE_ENTRIES);
-    let sealed = padding::pad(&inner(file_browse::Body::FolderPage(FolderPage {
+fn page_of(entries: &[FileEntry], offset: u32, total: u32) -> FolderPage {
+    FolderPage {
         request_id: vec![4; 16],
         listing_id: vec![5; 16],
-        offset: 100_000,
-        total: 100_500,
-        entries: folder[..n].to_vec(),
+        offset,
+        total,
+        entries: entries.to_vec(),
         error: 0,
-    })));
-    assert_eq!(sealed.unwrap().len(), 256 * 1024);
-    // One that's too big alone still goes, or paging would never end
-    let mut giant = entry("a");
-    giant.mime = "m".repeat(MAX_PAGE_BYTES);
-    assert_eq!(page_len(&[giant.clone(), giant]), 1);
+    }
+}
+
+#[test]
+fn a_page_is_at_most_200_entries() {
+    let folder = Listing::new(vec![entry("a.jpg"); 450], false);
+    assert_eq!(folder.total(), 450);
+    let lens = [0, 200, 400, 450, 451, usize::MAX].map(|at| folder.page(at).len());
+    assert_eq!(lens, [200, 200, 50, 0, 0, 0]);
+    assert!(Listing::new(vec![], false).page(0).is_empty());
+}
+
+/// The biggest places there can be: each page still fits the bucket and is one the computer
+/// takes, and they add up to all of them.
+#[test]
+fn every_page_fits_its_bucket_and_paging_gets_to_the_end() {
+    let name = "n".repeat(MAX_NAME_BYTES);
+    let place = FileEntry {
+        mime: "m".repeat(MAX_MIME_BYTES),
+        path: Some(path(&name, &[name.as_str(); MAX_DEPTH])),
+        ..entry(&name)
+    };
+    let top = Listing::new(vec![place; 50], true);
+    let mut at = 0;
+    while at < top.total() {
+        let entries = top.page(at);
+        assert!(!entries.is_empty(), "stuck at {at}");
+        let page = page_of(entries, at as u32, 50);
+        assert!(is_sound_page(&page, true));
+        let sealed = padding::pad(&inner(file_browse::Body::FolderPage(page))).unwrap();
+        assert!(sealed.len() <= 256 * 1024);
+        at += entries.len();
+    }
+    assert_eq!(at, 50);
+}
+
+#[test]
+fn a_type_too_long_to_be_one_never_makes_a_page_too_big() {
+    let mut giant = entry("a.jpg");
+    giant.mime = "m".repeat(MAX_PAGE_BYTES + 1);
+    // From the phone's own side it's blanked, and the file still listed
+    let folder = Listing::new(vec![giant.clone(), entry("b.jpg")], false);
+    let names: Vec<_> = folder
+        .page(0)
+        .iter()
+        .map(|e| (&*e.name, &*e.mime))
+        .collect();
+    assert_eq!(names, [("a.jpg", ""), ("b.jpg", "image/jpeg")]);
+    // From a phone that sends it anyway it's refused
+    assert!(!is_sound_page(&page_of(&[giant], 0, 1), false));
+    let mut long = entry("a.jpg");
+    long.mime = "m".repeat(MAX_MIME_BYTES + 1);
+    assert!(!is_sound_page(&page_of(&[long], 0, 1), false));
+}
+
+#[test]
+fn a_page_of_sound_entries_that_is_too_big_is_refused() {
+    let name = "n".repeat(MAX_NAME_BYTES);
+    let place = FileEntry {
+        path: Some(path("v", &[name.as_str(); MAX_DEPTH])),
+        ..entry("Camera")
+    };
+    let fits = Listing::new(vec![place.clone(); 50], true).page(0).len();
+    assert!(is_sound_page(
+        &page_of(&vec![place.clone(); fits], 0, 50),
+        true
+    ));
+    assert!(!is_sound_page(
+        &page_of(&vec![place; fits + 1], 0, 50),
+        true
+    ));
+}
+
+#[test]
+fn a_listing_leaves_out_what_couldnt_be_asked_for() {
+    let folder = Listing::new(vec![entry("a"), entry("b/c"), entry("..")], false);
+    assert_eq!(folder.total(), 1);
+    // A place without somewhere to lead
+    assert_eq!(Listing::new(vec![entry("Camera")], true).total(), 0);
 }
 
 #[test]
