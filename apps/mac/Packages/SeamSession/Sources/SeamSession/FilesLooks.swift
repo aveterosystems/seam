@@ -96,6 +96,32 @@ public enum FilesLooks {
         #endif
     }
 
+    /// The most of a text that's drawn, and its longest line: laying out more would freeze the window.
+    static let maxShown = 1_000_000
+    static let maxLine = 4_000
+
+    /// A text as the viewer draws it, and whether that's only its start.
+    public static func shownText(_ data: Data) -> (text: String, cut: Bool) {
+        let cut = data.count > maxShown
+        var all = String(decoding: data.prefix(maxShown), as: UTF8.self).unicodeScalars
+        // The cut may have fallen inside a character
+        while cut, all.last == "\u{FFFD}" { all.removeLast() }
+        var out = String.UnicodeScalarView()
+        var line = 0
+        for c in all {
+            if c == "\n" {
+                line = 0
+            } else if line == maxLine {
+                out.append("\n")
+                line = 1
+            } else {
+                line += 1
+            }
+            out.append(c)
+        }
+        return (String(out), cut)
+    }
+
     public static func page(available: Bool, capabilities: [String], step: FolderStep, rows: Int, connected: Bool, paused: Bool,
                             asked: Bool, phone: String) -> FilesPage {
         let resting = FilesNote(symbol: "iphone", title: "Unlock \(phone) to see its files",

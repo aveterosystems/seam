@@ -79,9 +79,23 @@ public enum PicturePrep {
         return CGImageDestinationFinalize(dest) ? out as Data : nil
     }
 
-    /// A small thumbnail of any picture, for showing (the chip, a picture written here).
+    /// A small file can say it's gigabytes of pixels. A JPEG shrinks as it's read, so a phone's largest
+    /// photo (200 MP) is fine; others may unpack whole first, so far fewer are allowed.
+    static func fits(width: Int, height: Int, jpeg: Bool) -> Bool {
+        guard width > 0, height > 0 else { return false }
+        return width <= (jpeg ? 256_000_000 : 64_000_000) / height
+    }
+
+    /// Its size by its header alone: nothing is unpacked.
+    static func fits(_ source: CGImageSource) -> Bool {
+        guard let about = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let w = about[kCGImagePropertyPixelWidth] as? Int, let h = about[kCGImagePropertyPixelHeight] as? Int else { return false }
+        return fits(width: w, height: h, jpeg: CGImageSourceGetType(source) as String? == UTType.jpeg.identifier)
+    }
+
+    /// A small thumbnail of any picture, for showing (the chip, a picture written here, Files' viewer).
     public static func thumbnail(_ data: Data, side: Int) -> CGImage? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil), fits(source) else { return nil }
         return thumbnail(source, side: side)
     }
 }

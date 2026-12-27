@@ -104,6 +104,14 @@ private func title(_ step: FolderStep, available: Bool = true, capabilities: [St
         #expect(FilesLooks.progress(t, connected: true, short: true) == "Waiting", "the whole of it spills out of a tile")
     }
 
+    @Test func aLongTextShowsItsStartAndNeverALineTooLongToLayOut() {
+        let short = FilesLooks.shownText(Data("Pancakes\n2 eggs".utf8))
+        #expect(short.text == "Pancakes\n2 eggs" && !short.cut)
+        let long = FilesLooks.shownText(Data(String(repeating: "é", count: 1_000_000).utf8))
+        #expect(long.cut && !long.text.contains("\u{FFFD}"))
+        #expect(long.text.split(separator: "\n").allSatisfy { $0.count <= 4_000 })
+    }
+
     @Test func theBarSaysWhatTheRowsCannot() {
         func transfer(_ path: Seam_V1_FilePath, _ step: FileStep, _ id: UInt64) -> FileTransfer {
             FileTransfer(id: id, path: try! path.serializedData(), name: path.names.last!, purpose: .open, size: 100, got: 0, step: step)

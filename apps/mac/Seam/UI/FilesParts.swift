@@ -83,7 +83,7 @@ struct FileMenu: View {
     var body: some View {
         Button("Open") { controller.files.open(row) }
         if !row.entry.folder {
-            Button("Save a copy") { controller.saveCopy(of: row) }.disabled(controller.files.transfer(of: row.path) != nil)
+            Button("Save a copy") { controller.saveCopy(of: row) }.disabled(controller.files.transfer(of: row.path) != nil || controller.files.saving(row.path))
         }
     }
 }

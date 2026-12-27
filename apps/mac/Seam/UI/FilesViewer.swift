@@ -14,6 +14,8 @@ struct FileViewer: View {
     @State private var file: OpenFile?
     @State private var picture: NSImage?
     @State private var text: String?
+    /// Only the start of a long text is drawn.
+    @State private var cut = false
     /// This Mac has no decoder for it.
     @State private var unknown = false
     @State private var copied = false
@@ -35,7 +37,16 @@ struct FileViewer: View {
                 if let picture {
                     PictureZoom(image: picture, label: transfer.name, close: close).transition(.opacity)
                 } else if let text {
-                    PlainText(text: text, label: transfer.name, close: close).transition(.opacity)
+                    VStack(spacing: 0) {
+                        if cut {
+                            Text("Only the start of this file shows. Save it to read the rest.")
+                                .font(.callout).foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity).padding(.vertical, 8)
+                            Divider()
+                        }
+                        PlainText(text: text, label: transfer.name, close: close)
+                    }
+                    .transition(.opacity)
                 } else if unknown {
                     ContentUnavailableView("This Mac can't show this picture", systemImage: "photo",
                                            description: Text("Save a copy to open it in another app."))
@@ -78,7 +89,8 @@ struct FileViewer: View {
         file = got
         let data = got.data
         if transfer.step == .text {
-            text = await Task.detached(priority: .userInitiated) { String(decoding: data, as: UTF8.self) }.value
+            let shown = await Task.detached(priority: .userInitiated) { FilesLooks.shownText(data) }.value
+            (cut, text) = (shown.cut, shown.text)
         } else {
             let image = await Task.detached(priority: .userInitiated) { PicturePrep.thumbnail(data, side: Self.side) }.value
             picture = image.map { NSImage(cgImage: $0, size: .zero) }
@@ -91,9 +103,10 @@ struct FileViewer: View {
         if let picture {
             pb.clearContents()
             guard pb.writeObjects([picture]) else { return }
-        } else if let text {
+        } else if text != nil, let file {
+            // All of it, even where only the start shows
             pb.clearContents()
-            guard pb.setString(text, forType: .string) else { return }
+            guard pb.setString(String(decoding: file.data, as: UTF8.self), forType: .string) else { return }
         }
         confirm($copied)
     }

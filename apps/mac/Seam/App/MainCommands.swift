@@ -14,9 +14,11 @@ struct MainCommands: Commands {
             Divider()
         }
         CommandGroup(before: .saveItem) {
-            Button("Save a copy") { controller.saveCopy(of: controller.files.selectedRow) }
-                .keyboardShortcut("s")
-                .disabled(!controller.canSaveCopy)
+            if FilesLooks.inBuild(version: Bundle.main.shortVersion) {
+                Button("Save a copy") { controller.saveCopy(of: controller.files.selectedRow) }
+                    .keyboardShortcut("s")
+                    .disabled(!controller.canSaveCopy)
+            }
         }
         CommandMenu("Conversation") { ConversationCommands(controller: controller) }
         CommandGroup(after: .textEditing) { FindCommand(controller: controller) }

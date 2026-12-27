@@ -34,7 +34,12 @@ struct FilesPane: View {
             }
         }
         .onAppear { files.paneShown() }
-        .onDisappear { files.paneHidden() }
+        .onDisappear {
+            files.paneHidden()
+            // Quick Look goes with the tab or the window: its copy must not stay on the disk
+            if let t = quickLooking { files.done(t) }
+            (quickLooking, quickLook) = (nil, nil)
+        }
         // Back at this Mac, or the phone is: new photos show, and a yes on the phone is noticed
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { n in
             if n.object as? NSWindow === NSApp.seamWindow { files.recheck() }
@@ -151,12 +156,15 @@ extension SeamController {
 
     /// Asks where the copy goes, then brings it. The name is made safe first: it's the phone's word.
     func saveCopy(of row: FileRow?) {
-        guard let row, !row.entry.folder, let url = FilesPanel.ask(fileNameHere(name: row.entry.name)) else { return }
+        guard let row, !row.entry.folder, !files.saving(row.path), let url = FilesPanel.ask(fileNameHere(name: row.entry.name)) else { return }
         files.save(row, to: url)
     }
 
     /// ⌘S: a file is chosen in Files.
-    var canSaveCopy: Bool { page == .tab(.files) && files.selectedRow?.entry.folder == false && filesPage == .folder }
+    var canSaveCopy: Bool {
+        guard page == .tab(.files), filesPage == .folder, let row = files.selectedRow else { return false }
+        return !row.entry.folder && !files.saving(row.path)
+    }
 }
 
 @MainActor

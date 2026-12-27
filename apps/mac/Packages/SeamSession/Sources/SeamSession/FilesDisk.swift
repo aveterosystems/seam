@@ -27,7 +27,8 @@ public enum FilesDisk {
             try files.setAttributes([.posixPermissions: 0o644], ofItemAtPath: part.path)
             try quarantine(part)
             if files.fileExists(atPath: to.path) {
-                _ = try files.replaceItemAt(to, withItemAt: part)
+                // The old file's own permissions would come along otherwise, and it may have been a program
+                _ = try files.replaceItemAt(to, withItemAt: part, options: .usingNewMetadataOnly)
             } else {
                 try files.moveItem(at: part, to: to)
             }

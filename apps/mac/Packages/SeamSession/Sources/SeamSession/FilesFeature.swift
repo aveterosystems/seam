@@ -67,8 +67,10 @@ public final class FilesFeature {
     @ObservationIgnored private var onScreen: Set<Seam_V1_FilePath> = []
     @ObservationIgnored private var wanting: Task<Void, Never>?
     @ObservationIgnored private var shown = false
-    /// Where each copy goes, by the file it's of.
-    @ObservationIgnored private var destinations: [Seam_V1_FilePath: URL] = [:]
+    /// Where each copy goes, by its path's bytes: two names can look the same and be different files.
+    @ObservationIgnored private var destinations: [Data: URL] = [:]
+    /// Stopped or closed here. A view from just before still has them, and must not bring them back.
+    @ObservationIgnored private var ended: Set<UInt64> = []
     @ObservationIgnored private var delivering: Set<UInt64> = []
     /// Thumbnails decoded for showing: this phone's only.
     @ObservationIgnored private let images: NSCache<NSData, NSImage> = {
@@ -209,6 +211,16 @@ public final class FilesFeature {
         return transfers.first { $0.path == bytes && $0.step.moving }
     }
 
+    /// A copy of it is on its way, or being written now: another would take its place.
+    public func saving(_ path: Seam_V1_FilePath) -> Bool {
+        let bytes = Self.bytes(path)
+        return transfers.contains { t in
+            guard t.purpose == .save, t.path == bytes else { return false }
+            if case .failed = t.step { return false }
+            return true
+        }
+    }
+
     /// A folder is gone into; a file is brought here to look at. One at a time: opening another
     /// stops the one before, as Quick Look moves on.
     public func open(_ row: FileRow) {
@@ -220,8 +232,8 @@ public final class FilesFeature {
 
     /// Brings a copy to where the user chose. It goes there only once it's whole.
     public func save(_ row: FileRow, to url: URL) {
-        guard !row.entry.folder else { return }
-        destinations[row.path] = url
+        guard !row.entry.folder, !saving(row.path) else { return }
+        destinations[Self.bytes(row.path)] = url
         fetch(row, .save)
     }
 
@@ -244,6 +256,7 @@ public final class FilesFeature {
     /// Stops it, or closes what it opened. Nothing of it is kept.
     public func done(_ t: FileTransfer) {
         transfers.removeAll { $0.id == t.id } // off the screen at once
+        ended.insert(t.id)
         core?.feature(command: .fileDone(id: t.id))
     }
 
@@ -255,7 +268,9 @@ public final class FilesFeature {
         guard let view, view.available else { return clear() }
         if !available { available = true }
         if view.thumbnailsVersion != thumbnailsVersion { thumbnailsVersion = view.thumbnailsVersion }
-        if view.transfers != transfers { transfers = view.transfers }
+        let now = view.transfers.filter { !ended.contains($0.id) }
+        ended.formIntersection(view.transfers.map(\.id))
+        if now != transfers { transfers = now }
         deliver()
         if target == nil {
             if shown { start() }
@@ -268,6 +283,8 @@ public final class FilesFeature {
         case .ready, .refused, .noAnswer: quietly = false
         }
         if view.step == .ready { asked = false }
+        // Switched off on the phone: its pictures aren't kept here
+        if view.step == .refused(why: .turnedOff) { images.removeAllObjects() }
         if at == Seam_V1_FilePath() { showPlaces(view) } else { showFolder(view, at) }
     }
 
@@ -311,6 +328,7 @@ public final class FilesFeature {
         (path, selected, total, step, asked, quietly, entriesVersion) = (Seam_V1_FilePath(), nil, 0, .closed, false, false, nil)
         layouts = [:]
         destinations = [:]
+        ended = []
         delivering = []
         onScreen = []
         images.removeAllObjects()
@@ -322,7 +340,7 @@ public final class FilesFeature {
     private func deliver() {
         for t in transfers {
             guard t.purpose == .save, case .kept(let kept) = t.step, delivering.insert(t.id).inserted, let path = Self.path(t.path) else { continue }
-            guard let url = destinations.removeValue(forKey: path) else { done(t); continue }
+            guard let url = destinations.removeValue(forKey: t.path) else { done(t); continue }
             Task {
                 let written = await Task.detached(priority: .userInitiated) { FilesDisk.copy(URL(fileURLWithPath: kept), to: url) }.value
                 delivering.remove(t.id)

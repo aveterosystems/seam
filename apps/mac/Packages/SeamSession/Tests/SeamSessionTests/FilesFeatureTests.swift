@@ -169,6 +169,36 @@ private func transfer(_ path: Seam_V1_FilePath, _ step: FileStep, id: UInt64 = 1
         #expect(!phone.asked.contains(.fileDone(id: 2)), "a copy being saved goes on")
     }
 
+    @Test func aFileJustClosedIsNotBroughtBackByAnOlderView() {
+        let phone = FakeFiles()
+        phone.openCamera(["a.jpg"])
+        let row = phone.files.rows[0], open = transfer(row.path, .text, id: 7)
+        phone.show(camera, .ready, [row.entry], transfers: [open])
+        phone.files.done(open)
+        phone.show(camera, .ready, [row.entry], transfers: [open])
+        #expect(phone.files.transfers.isEmpty)
+        phone.show(camera, .ready, [row.entry], transfers: [transfer(row.path, .coming, id: 8)])
+        #expect(phone.files.transfers.map(\.id) == [8], "opened again, it's a new one")
+    }
+
+    @Test func aSecondSaveNeverTakesTheFirstOnesPlace() {
+        let phone = FakeFiles()
+        // The same to look at, and two files on the phone
+        phone.openCamera(["caf\u{E9}.pdf", "cafe\u{301}.pdf"])
+        let (one, two) = (phone.files.rows[0], phone.files.rows[1])
+        let away = URL(fileURLWithPath: "/nowhere/a.pdf")
+        phone.files.save(one, to: away)
+        phone.show(camera, .ready, [one.entry, two.entry], transfers: [transfer(one.path, .coming, id: 1, purpose: .save)])
+        #expect(phone.files.saving(one.path) && !phone.files.saving(two.path))
+        let before = phone.asked.count
+        phone.files.save(one, to: away)
+        #expect(phone.asked.count == before)
+        phone.files.save(two, to: away)
+        #expect(phone.asked.count == before + 1)
+        phone.show(camera, .ready, [one.entry, two.entry], transfers: [transfer(one.path, .failed(fault: .noAnswer), id: 1, purpose: .save)])
+        #expect(!phone.files.saving(one.path), "one that failed can be saved again")
+    }
+
     @Test func aCopyGoesWhereItWasSentOnceWhole() async throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -205,6 +235,8 @@ private func transfer(_ path: Seam_V1_FilePath, _ step: FileStep, id: UInt64 = 1
         try Data("new".utf8).write(to: from)
         try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: from.path)
         try Data("old".utf8).write(to: to)
+        // A program there before doesn't make the phone's file one
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: to.path)
         #expect(FilesDisk.copy(from, to: to))
         #expect(try Data(contentsOf: to) == Data("new".utf8))
         #expect(try quarantined(to))

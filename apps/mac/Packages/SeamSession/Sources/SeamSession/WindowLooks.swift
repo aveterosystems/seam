@@ -10,6 +10,11 @@ public enum MainTab: String, CaseIterable, Sendable {
     /// The tabs this version of Seam has. Files is only in nightly and debug builds for now.
     public static func shown(version: String) -> [MainTab] { allCases.filter { $0 != .files || FilesLooks.inBuild(version: version) } }
 
+    /// The tab saved last time, if this version still has it: a nightly's Files must not open in a release.
+    public static func saved(_ raw: String?, version: String) -> MainTab? {
+        raw.flatMap { MainTab(rawValue: $0) }.flatMap { shown(version: version).contains($0) ? $0 : nil }
+    }
+
     public var title: String {
         switch self {
         case .messages: "Messages"
