@@ -5,7 +5,7 @@ import android.content.Context
 import android.os.Environment
 import android.os.storage.StorageManager
 import com.avetero.seam.crypto.FileListing
-import com.avetero.seam.crypto.filesCapability
+import com.avetero.seam.crypto.filesOff
 import com.avetero.seam.crypto.maxThumbnails
 import com.avetero.seam.protocol.v1.FileBrowse
 import com.avetero.seam.protocol.v1.FileError
@@ -47,6 +47,9 @@ class FilesFeature internal constructor(
     io: CoroutineDispatcher,
 ) : Feature {
     override val handles = setOf(Payload.BodyCase.FILE_BROWSE)
+
+    /** Off, the computer lets go of what it holds, whenever it hears it. */
+    override val says get() = if (consent.switch.value == FilesSwitch.Off) listOf(filesOff()) else emptyList()
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private val answers = CoroutineScope(SupervisorJob() + io.limitedParallelism(1))
@@ -163,14 +166,12 @@ class FilesFeature internal constructor(
     fun setOn(on: Boolean) {
         val was = consent.switch.value
         consent.set(on)
+        // On the answers' thread, so the computer hears it after the last of them
+        if (consent.switch.value != was) answers.launch { session.saysChanged() }
         if (on) return
         val sending = current?.first
         forgetLooking()
         sending?.let { sends.launch { it.end(FileError.FILE_ERROR_TURNED_OFF) } }
-        // On the answers' thread, so it comes after the last of them
-        if (was == FilesSwitch.On && session.macTakes(filesCapability())) answers.launch {
-            answer { setFolderPage(FolderPage.newBuilder().setError(FileError.FILE_ERROR_TURNED_OFF)) }
-        }
     }
 
     /** Android's "All files access" is on for Seam. */

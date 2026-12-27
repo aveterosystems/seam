@@ -15,6 +15,9 @@ interface SessionApi {
 
     /** Seam is paused on this phone now: a feature captures nothing, not even to send later. */
     fun pausedNow(): Boolean = false
+
+    /** What a feature [Feature.says] changed: the Mac hears it in a Hello, now or when it's next reached. */
+    fun saysChanged() {}
 }
 
 /**
@@ -30,6 +33,12 @@ fun interface FileLink {
 interface Feature {
     /** The payload cases this feature handles when they arrive from the Mac. */
     val handles: Set<Payload.BodyCase> get() = emptySet()
+
+    /**
+     * Added to the capabilities in every Hello, as they are when it's sent: for what the Mac has to
+     * know even if this phone was away when it changed. Read from the session's thread.
+     */
+    val says: List<String> get() = emptyList()
 
     /** Called each time the Mac becomes reachable. */
     fun onConnected(session: SessionApi) {}

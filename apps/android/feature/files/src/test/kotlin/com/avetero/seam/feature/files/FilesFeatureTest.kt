@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.avetero.seam.feature.files
 
+import com.avetero.seam.crypto.filesOff
 import com.avetero.seam.crypto.FileReceiver
 import com.avetero.seam.crypto.chunkDataSize
 import com.avetero.seam.protocol.v1.FileBrowse
@@ -47,8 +48,10 @@ class FilesFeatureTest {
         val sent = mutableListOf<FileBrowse>()
         override fun send(payload: Payload) { sent += payload.fileBrowse }
         override fun pausedNow() = paused
-        var takes = true
-        override fun macTakes(capability: String) = takes
+        /** How much had been sent each time the Mac was told anew what the feature says. */
+        val changes = mutableListOf<Int>()
+        override fun saysChanged() { changes += sent.size }
+        fun told(f: FilesFeature) = changes.map { f.says to it }
     }
     private class FakeLink(var open: Boolean = true) : FileLink {
         val chunks = mutableListOf<FileChunk>()
@@ -242,27 +245,27 @@ class FilesFeatureTest {
         assertTrue(link.chunks.last().data.isEmpty)
     }
 
-    @Test fun turningOffTellsTheComputerEvenWhenItAskedForNothing() = runTest {
+    @Test fun turningOffTellsTheComputerAfterTheLastAnswer() = runTest {
         file("a", 10)
         val f = feature()
+        assertEquals(emptyList<String>(), f.says)
         f.receive(Payload.newBuilder().setFileBrowse(FileBrowse.newBuilder().setFolderRequest(FolderRequest.newBuilder().setRequestId(id(1)).setPath(at()))).build(), "mac")
         f.setOn(false)
         runCurrent()
-        val said = session.sent.last().folderPage
-        assertEquals("after the answer still on its way", 2, session.sent.size)
-        assertEquals(FileError.FILE_ERROR_TURNED_OFF, said.error)
-        assertTrue(said.requestId.isEmpty && said.entriesList.isEmpty())
+        assertEquals(1, session.sent.size)
+        assertEquals("what it says, and how much was sent before it", listOf(listOf(filesOff()) to 1), session.told(f))
         f.setOn(false)
         runCurrent()
-        assertEquals("once", 2, session.sent.size)
+        assertEquals("once", 1, session.changes.size)
+        f.setOn(true)
+        runCurrent()
+        assertEquals(emptyList<String>(), f.says)
+        assertEquals("on again is told too", 2, session.changes.size)
     }
 
-    @Test fun nothingIsSentToAComputerWithoutFilesOrThatNeverHadIt() = runTest {
-        feature(FilesSwitch.NotAsked).setOn(false)
-        session.takes = false
-        feature().setOn(false)
-        runCurrent()
-        assertTrue(session.sent.isEmpty())
+    @Test fun offIsStillSaidAfterARestart() = runTest {
+        assertEquals(listOf(filesOff()), feature(FilesSwitch.Off).says)
+        assertEquals("never asked isn't off: the computer may ask", emptyList<String>(), feature(FilesSwitch.NotAsked).says)
     }
 
     @Test fun aChangePartwayIsNoticedAtTheNextChunk() = runTest {

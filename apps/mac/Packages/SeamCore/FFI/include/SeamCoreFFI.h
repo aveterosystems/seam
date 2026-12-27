@@ -968,6 +968,26 @@ void uniffi_seam_ffi_fn_method_samewifi_stop_announcing(uint64_t ptr, RustCallSt
 int8_t uniffi_seam_ffi_fn_method_samewifi_is_lan_address(uint64_t ptr, RustBuffer ip, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_CLONE_FILELISTING
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_CLONE_FILELISTING
+uint64_t uniffi_seam_ffi_fn_clone_filelisting(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_FREE_FILELISTING
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_FREE_FILELISTING
+void uniffi_seam_ffi_fn_free_filelisting(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_CONSTRUCTOR_FILELISTING_NEW
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_CONSTRUCTOR_FILELISTING_NEW
+uint64_t uniffi_seam_ffi_fn_constructor_filelisting_new(RustBuffer entries, int8_t top, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_METHOD_FILELISTING_PAGE
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_METHOD_FILELISTING_PAGE
+RustBuffer uniffi_seam_ffi_fn_method_filelisting_page(uint64_t ptr, uint32_t offset, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_CLONE_TIMEWORDS
 #define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_CLONE_TIMEWORDS
 uint64_t uniffi_seam_ffi_fn_clone_timewords(uint64_t handle, RustCallStatus *_Nonnull out_status
@@ -1275,6 +1295,40 @@ RustBuffer uniffi_seam_ffi_fn_func_diagnostics_export(RustBuffer header, RustCal
 #ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_FUNC_DIAGNOSTICS_RECORD
 #define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_FUNC_DIAGNOSTICS_RECORD
 void uniffi_seam_ffi_fn_func_diagnostics_record(RustBuffer source, RustBuffer event, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_FUNC_FILES_CAPABILITY
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_FUNC_FILES_CAPABILITY
+RustBuffer uniffi_seam_ffi_fn_func_files_capability(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_FUNC_FILES_OFF
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_FUNC_FILES_OFF
+RustBuffer uniffi_seam_ffi_fn_func_files_off(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_FUNC_IS_FILE_PATH
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_FUNC_IS_FILE_PATH
+int8_t uniffi_seam_ffi_fn_func_is_file_path(RustBuffer path, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_FUNC_IS_FILE_THUMBNAIL
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_FUNC_IS_FILE_THUMBNAIL
+int8_t uniffi_seam_ffi_fn_func_is_file_thumbnail(RustBuffer data, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_FUNC_MAX_THUMBNAILS
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_FUNC_MAX_THUMBNAILS
+uint32_t uniffi_seam_ffi_fn_func_max_thumbnails(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_FUNC_THUMBNAIL_SIDE
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_FUNC_THUMBNAIL_SIDE
+uint32_t uniffi_seam_ffi_fn_func_thumbnail_side(RustCallStatus *_Nonnull out_status
+    
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_FUNC_AGO_WORDS
@@ -1738,6 +1792,42 @@ uint16_t uniffi_seam_ffi_checksum_func_diagnostics_export(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_FUNC_DIAGNOSTICS_RECORD
 #define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_FUNC_DIAGNOSTICS_RECORD
 uint16_t uniffi_seam_ffi_checksum_func_diagnostics_record(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_FUNC_FILES_CAPABILITY
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_FUNC_FILES_CAPABILITY
+uint16_t uniffi_seam_ffi_checksum_func_files_capability(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_FUNC_FILES_OFF
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_FUNC_FILES_OFF
+uint16_t uniffi_seam_ffi_checksum_func_files_off(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_FUNC_IS_FILE_PATH
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_FUNC_IS_FILE_PATH
+uint16_t uniffi_seam_ffi_checksum_func_is_file_path(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_FUNC_IS_FILE_THUMBNAIL
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_FUNC_IS_FILE_THUMBNAIL
+uint16_t uniffi_seam_ffi_checksum_func_is_file_thumbnail(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_FUNC_MAX_THUMBNAILS
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_FUNC_MAX_THUMBNAILS
+uint16_t uniffi_seam_ffi_checksum_func_max_thumbnails(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_FUNC_THUMBNAIL_SIDE
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_FUNC_THUMBNAIL_SIDE
+uint16_t uniffi_seam_ffi_checksum_func_thumbnail_side(void
     
 );
 #endif
@@ -2305,6 +2395,12 @@ uint16_t uniffi_seam_ffi_checksum_method_samewifi_is_lan_address(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_METHOD_FILELISTING_PAGE
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_METHOD_FILELISTING_PAGE
+uint16_t uniffi_seam_ffi_checksum_method_filelisting_page(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_METHOD_TIMEWORDS_TIME
 #define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_METHOD_TIMEWORDS_TIME
 uint16_t uniffi_seam_ffi_checksum_method_timewords_time(void
@@ -2512,6 +2608,12 @@ uint16_t uniffi_seam_ffi_checksum_constructor_cliprules_new(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_CONSTRUCTOR_COMPUTER_NEW
 #define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_CONSTRUCTOR_COMPUTER_NEW
 uint16_t uniffi_seam_ffi_checksum_constructor_computer_new(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_CONSTRUCTOR_FILELISTING_NEW
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_CONSTRUCTOR_FILELISTING_NEW
+uint16_t uniffi_seam_ffi_checksum_constructor_filelisting_new(void
     
 );
 #endif

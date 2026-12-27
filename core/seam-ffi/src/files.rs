@@ -13,6 +13,13 @@ pub fn files_capability() -> String {
     rules::CAPABILITY.to_owned()
 }
 
+/// Said in the Hello next to [`files_capability`] while Files is switched off on this phone, so the
+/// computer lets go of what it holds.
+#[uniffi::export]
+pub fn files_off() -> String {
+    rules::OFF.to_owned()
+}
+
 /// True if this `seam.v1.FilePath` can only name something below its volume (or is the top). The
 /// phone still has to check where it really leads.
 #[uniffi::export]

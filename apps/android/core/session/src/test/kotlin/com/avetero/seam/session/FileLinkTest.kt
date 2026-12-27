@@ -29,6 +29,8 @@ class FileLinkTest {
         override fun receive(payload: Payload, fromPeer: String) = Unit
         val got = mutableListOf<FileLink>()
         override fun receiveWindow(window: FileWindow, link: FileLink) { got += link }
+        var off = false
+        override val says get() = if (off) listOf("test.off") else emptyList()
     }
 
     private val mac = SeamDevice.generate()
@@ -104,6 +106,42 @@ class FileLinkTest {
         paired()
         advanceUntilIdleFor(1_000)
         assertTrue(tor.hellos.last().control.hello.capabilitiesList.contains("files.test"))
+        scope!!.cancel()
+    }
+
+    private fun lastHelloSaysOff() = tor.hellos.last().control.hello.capabilitiesList.contains("test.off")
+
+    @Test fun whatAFeatureSaysGoesInAHelloAtOnceEvenWhilePaused() = runTest {
+        val s = paired()
+        advanceUntilIdleFor(1_000)
+        assertFalse(lastHelloSaysOff())
+        s.pause(Long.MAX_VALUE)
+        advanceUntilIdleFor(60_000)
+        links.off = true
+        s.saysChanged()
+        advanceUntilIdleFor(10_000)
+        assertTrue(lastHelloSaysOff())
+        assertEquals(Long.MAX_VALUE, tor.hellos.last().control.hello.pausedUntilMs)
+        links.off = false
+        s.saysChanged()
+        advanceUntilIdleFor(10_000)
+        assertFalse(lastHelloSaysOff())
+        scope!!.cancel()
+    }
+
+    @Test fun whatAFeatureSaidWhileTheMacWasAwayIsInTheHelloWhenItsBack() = runTest {
+        val s = paired()
+        tor.services.remove(onion)
+        tor.drop()
+        runCurrent()
+        links.off = true
+        s.saysChanged()
+        advanceUntilIdleFor(600_000)
+        assertFalse(lastHelloSaysOff())
+        tor.services[onion] = mac
+        s.reconnect()
+        advanceUntilIdleFor(10_000)
+        assertTrue(lastHelloSaysOff())
         scope!!.cancel()
     }
 

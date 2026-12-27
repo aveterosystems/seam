@@ -801,6 +801,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_seam_ffi_checksum_func_files_capability(
     ): Int
+    external fun uniffi_seam_ffi_checksum_func_files_off(
+    ): Int
     external fun uniffi_seam_ffi_checksum_func_is_file_path(
     ): Int
     external fun uniffi_seam_ffi_checksum_func_is_file_thumbnail(
@@ -1269,6 +1271,8 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_seam_ffi_fn_func_files_capability(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_seam_ffi_fn_func_files_off(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_seam_ffi_fn_func_is_file_path(`path`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
     external fun uniffi_seam_ffi_fn_func_is_file_thumbnail(`data`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1477,6 +1481,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_seam_ffi_checksum_func_files_capability() and 0xFFFF) != 9555) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_seam_ffi_checksum_func_files_off() and 0xFFFF) != 7465) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_seam_ffi_checksum_func_is_file_path() and 0xFFFF) != 42550) {
@@ -10136,6 +10143,20 @@ public object FfiConverterSequenceTypePeerPath: FfiConverterRustBuffer<List<Peer
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_seam_ffi_fn_func_files_capability(
+    
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * Said in the Hello next to [`files_capability`] while Files is switched off on this phone, so the
+         * computer lets go of what it holds.
+         */ fun `filesOff`(): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_seam_ffi_fn_func_files_off(
     
         _status)
 }

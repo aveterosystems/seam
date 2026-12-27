@@ -453,6 +453,15 @@ class Session(
     /** Read from any thread: the switches are a StateFlow. */
     override fun pausedNow(): Boolean = paused()
 
+    override fun saysChanged() {
+        scope.launch {
+            if (mac == null || pairing.active) return@launch
+            queueHello()
+            reconsider()
+            if (canSend() || canSendHello()) flush()
+        }
+    }
+
     override fun send(payload: Payload) {
         scope.launch {
             if (mac == null || pairing.active) return@launch
@@ -828,7 +837,7 @@ class Session(
 
     /** Only the latest Hello matters: it replaces any still queued. */
     private fun queueHello(wifi: Boolean = switches.wifi, tor: Boolean = switches.tor) =
-        outbox.replaceHello(switches.nextHello(wifi, tor, upPaths.map(::pathOf)))
+        outbox.replaceHello(switches.nextHello(wifi, tor, upPaths.map(::pathOf), features.flatMap { it.says }))
 
     /** Closes both paths and stops looking for the Mac. */
     private fun closePaths() = paths.forEach { stopPath(it) }
