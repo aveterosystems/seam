@@ -6,7 +6,8 @@ use std::collections::BTreeSet;
 use std::sync::Mutex;
 use std::time::Duration;
 
-use seam_core::proto::v1::{Payload, payload::Body};
+use seam_core::links::Path;
+use seam_core::proto::v1::{FileWindow, Payload, payload::Body};
 
 use super::{Host, Reach};
 use crate::Event;
@@ -15,6 +16,10 @@ use crate::timers::{Due, TimerToken};
 pub struct FakeHost {
     pub sent: Vec<Payload>,
     pub reach: Reach,
+    /// The path used while it's connected.
+    pub path: Path,
+    /// How far the phone was told it may send a file, and on which path.
+    pub windows: Vec<(Path, FileWindow)>,
     pub now: i64,
     pub hellos: usize,
     pub withheld: BTreeSet<String>,
@@ -30,6 +35,8 @@ impl Default for FakeHost {
         Self {
             sent: Vec::new(),
             reach: Reach::Connected,
+            path: Path::Lan,
+            windows: Vec::new(),
             now: 1_000_000,
             hellos: 0,
             withheld: BTreeSet::new(),
@@ -68,6 +75,13 @@ impl Host for FakeHost {
         self.phone_can
             .as_ref()
             .is_none_or(|c| c.iter().any(|x| x == capability))
+    }
+    fn path(&self) -> Option<Path> {
+        (self.reach == Reach::Connected).then_some(self.path)
+    }
+    fn send_window(&mut self, path: Path, window: FileWindow) -> bool {
+        self.windows.push((path, window));
+        self.path() == Some(path)
     }
     fn now_ms(&self) -> i64 {
         self.now

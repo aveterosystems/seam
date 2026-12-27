@@ -3,7 +3,8 @@
 
 use std::time::Duration;
 
-use seam_core::proto::v1::Payload;
+use seam_core::links::Path;
+use seam_core::proto::v1::{FileWindow, Payload, ServerFrame, server_frame};
 
 use super::core::Core;
 use crate::Event;
@@ -44,6 +45,23 @@ impl Host for Core {
                 .dev()
                 .app_data()
                 .is_some_and(|d| d.peer_supports(capability))
+    }
+
+    fn path(&self) -> Option<Path> {
+        match Host::reach(self) {
+            Reach::Connected => self.route(false),
+            Reach::Off | Reach::Away => None,
+        }
+    }
+
+    fn send_window(&mut self, path: Path, window: FileWindow) -> bool {
+        let (Some(phone), Some(link)) = (&self.phone, self.links.get(&path)) else {
+            return false;
+        };
+        let frame = ServerFrame {
+            frame: Some(server_frame::Frame::FileWindow(window)),
+        };
+        self.up.contains(&path) && link.send(&frame, &phone.id)
     }
 
     fn now_ms(&self) -> i64 {

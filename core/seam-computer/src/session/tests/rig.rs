@@ -408,8 +408,14 @@ impl Rig {
             notifications: Notifications::new(self.centre.clone()),
             status: Status::new(self.saved.clone()),
             messages: crate::features::messages::Messages::new(),
+            files: crate::features::files::Files::new(self.files_folder()),
         };
         Session::new(core, features)
+    }
+
+    /// Where files for other apps are kept.
+    pub fn files_folder(&self) -> std::path::PathBuf {
+        self._dir.path().join("files")
     }
 
     /// Quit and relaunch: the computer comes back from what it saved, with a new session.
@@ -619,6 +625,9 @@ fn placeholder() -> Session {
             notifications: Notifications::new(Arc::new(MemoryNotifications::default())),
             status: Status::new(Arc::new(No)),
             messages: crate::features::messages::Messages::new(),
+            files: crate::features::files::Files::new(
+                std::env::temp_dir().join("seam-placeholder-files"),
+            ),
         },
     )
 }

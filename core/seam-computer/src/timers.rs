@@ -25,6 +25,12 @@ pub enum Due {
     /// An ask for a whole picture had its time (its picture id, and which ask of it: one asked
     /// again since isn't failed by the first one's timer, already on its way when cancelled).
     PictureOverdue(String, u64),
+    /// A question about the phone's files had its time (which kind, and which ask of it).
+    FilesOverdue(crate::features::files::Asked, u64),
+    /// Look whether a file on its way still moves.
+    FileStalled(u64),
+    /// A file handed to another app has been kept long enough.
+    FileKept(u64),
 }
 
 pub trait Timers: Send + Sync {

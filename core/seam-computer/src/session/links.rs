@@ -88,6 +88,11 @@ impl Session {
                 }
                 c.save_outbox();
             }
+            LanEvent::FileChunk(peer, chunk) => {
+                if is_phone(&peer) {
+                    self.features.files.chunk(chunk, path, &mut self.core);
+                }
+            }
             LanEvent::BundleRequest(peer) => {
                 if peer == PAIRING {
                     self.core.send_bundle(path);

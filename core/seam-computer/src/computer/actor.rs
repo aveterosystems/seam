@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use seam_core::links::Path;
+use seam_core::proto::v1::FilePath;
 use tokio::sync::mpsc;
 
 use super::carriers::SameWifiCarrier;
@@ -57,6 +58,9 @@ pub(super) struct Shared {
     pub(super) icons: Mutex<HashMap<String, Vec<u8>>>,
     /// Messages' whole pictures, in memory only; they share their bytes with the session's.
     pub(super) pictures: Mutex<HashMap<String, crate::features::messages::FullPicture>>,
+    /// Files' thumbnails, and what its viewer has open, likewise.
+    pub(super) thumbnails: Mutex<HashMap<FilePath, Option<Arc<Vec<u8>>>>>,
+    pub(super) files: Mutex<HashMap<u64, crate::features::files::Contents>>,
 }
 
 /// The session, its paths and its timers, once the store is open.
@@ -136,6 +140,7 @@ pub(super) struct Actor {
     last: Option<Snapshot>,
     icons_version: Option<u64>,
     pictures_version: Option<u64>,
+    thumbnails_version: Option<u64>,
 }
 
 fn now_secs() -> u64 {
@@ -169,6 +174,7 @@ impl Actor {
             last: None,
             icons_version: None,
             pictures_version: None,
+            thumbnails_version: None,
         }
     }
 
@@ -187,7 +193,18 @@ impl Actor {
                 }
                 msg => {
                     if let Some(live) = &mut self.live {
+                        // Hundreds of these arrive a second, and few change what's shown
+                        let part = matches!(
+                            msg,
+                            Msg::Lan {
+                                event: LanEvent::FileChunk(..),
+                                ..
+                            }
+                        );
                         live.step(msg).await;
+                        if !live.session.features.files.take_changed() && part {
+                            continue;
+                        }
                         if live.session.state().phone.is_some() {
                             self.pair_again = false;
                         }
@@ -243,6 +260,8 @@ impl Actor {
             notifications: Notifications::new(self.os.notifications.clone()),
             status: Status::new(self.os.battery.clone()),
             messages: crate::features::messages::Messages::new(),
+            // Spotlight leaves out a folder with this ending; elsewhere it means nothing
+            files: crate::features::files::Files::new(self.settings.folder.join("Files.noindex")),
         };
         let mut session = Session::new(core, features);
         let (same_wifi, tx) = (self.os.same_wifi.clone(), self.tx.clone());
@@ -331,6 +350,20 @@ impl Actor {
                 _ => HashMap::new(),
             };
         }
+        let thumbnails_version = features.as_ref().map(|f| f.files.thumbnails_version);
+        if self.thumbnails_version != thumbnails_version {
+            self.thumbnails_version = thumbnails_version;
+            *lock(&self.shared.thumbnails) =
+                live.map_or_else(HashMap::new, |l| l.session.features.files.all_thumbnails());
+        }
+        *lock(&self.shared.files) = live.map_or_else(HashMap::new, |l| {
+            l.session
+                .features
+                .files
+                .all_contents()
+                .into_iter()
+                .collect()
+        });
         Snapshot {
             health: self.health.clone(),
             opens: self.opens,

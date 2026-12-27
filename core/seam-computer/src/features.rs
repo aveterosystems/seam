@@ -5,6 +5,7 @@
 //! its line in each hook below.
 
 pub mod clipboard;
+pub mod files;
 pub mod messages;
 pub mod notifications;
 pub mod status;
@@ -13,7 +14,8 @@ pub(crate) mod testing;
 
 use std::time::Duration;
 
-use seam_core::proto::v1::{Payload, payload::Body};
+use seam_core::links::Path;
+use seam_core::proto::v1::{FileWindow, Payload, payload::Body};
 
 use crate::timers::{Due, TimerToken};
 
@@ -38,6 +40,11 @@ pub trait Host: Send {
     fn set_withheld(&mut self, capability: &str, off: bool);
     /// The phone said it can do this in its last Hello.
     fn phone_supports(&self, capability: &str) -> bool;
+    /// The path a message would take now; None when it can't be reached, or is paused.
+    fn path(&self) -> Option<Path>;
+    /// How far the phone may send a file, on the link its data comes on. Never queued: false if
+    /// that link is gone.
+    fn send_window(&mut self, path: Path, window: FileWindow) -> bool;
     fn now_ms(&self) -> i64;
     fn after(&self, delay: Duration, due: Due) -> TimerToken;
     fn event(&mut self, event: crate::Event);
@@ -50,6 +57,7 @@ pub enum Command {
     Notifications(notifications::Command),
     Status(status::Command),
     Messages(messages::Command),
+    Files(files::Command),
 }
 
 /// What each feature shows.
@@ -59,6 +67,7 @@ pub struct Views {
     pub notifications: notifications::View,
     pub status: status::View,
     pub messages: messages::View,
+    pub files: files::View,
 }
 
 /// Every feature, in the order each hears of things.
@@ -67,6 +76,7 @@ pub struct Features {
     pub notifications: notifications::Notifications,
     pub status: status::Status,
     pub messages: messages::Messages,
+    pub files: files::Files,
 }
 
 impl Features {
@@ -80,6 +90,7 @@ impl Features {
         self.notifications.receive(body, host).await;
         self.status.receive(body, host);
         self.messages.receive(body, host);
+        self.files.receive(body, host);
     }
 
     /// A path to the phone came up.
@@ -92,6 +103,7 @@ impl Features {
     /// The phone's Hello was applied: what it can do may have changed.
     pub fn phone_hello(&mut self, host: &mut dyn Host) {
         self.messages.phone_hello(host);
+        self.files.phone_hello(host);
     }
 
     /// The phone was forgotten (or replaced): nothing from it may stay.
@@ -100,6 +112,7 @@ impl Features {
         self.notifications.reset().await;
         self.status.reset();
         self.messages.reset();
+        self.files.reset();
     }
 
     pub async fn command(&mut self, command: Command, host: &mut dyn Host) {
@@ -108,6 +121,7 @@ impl Features {
             Command::Notifications(c) => self.notifications.command(c, host).await,
             Command::Status(c) => self.status.command(c, host),
             Command::Messages(c) => self.messages.command(c, host),
+            Command::Files(c) => self.files.command(c, host),
         }
     }
 
@@ -117,6 +131,7 @@ impl Features {
             notifications: self.notifications.view(),
             status: self.status.view(),
             messages: self.messages.view(),
+            files: self.files.view(),
         }
     }
 
@@ -124,5 +139,6 @@ impl Features {
     pub fn stop(&mut self) {
         self.clipboard.stop();
         self.messages.stop();
+        self.files.stop();
     }
 }
