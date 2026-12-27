@@ -458,7 +458,6 @@ public nonisolated struct Seam_V1_FolderPage: Sendable {
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  /// none: not an answer; with TURNED_OFF, Files was just switched off on the phone
   public var requestID: Data = Data()
 
   /// not the one asked for: that one is gone, and this is a new first page

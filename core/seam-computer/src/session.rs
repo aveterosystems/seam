@@ -207,6 +207,7 @@ impl Session {
                 self.features.files.overdue(asked, ask, &mut self.core)
             }
             Due::FileStalled(id) => self.features.files.stalled(id, &mut self.core),
+            Due::FileIdle(id) => self.features.files.idle(id, &mut self.core),
             Due::FileKept(id) => self.features.files.done(id),
         }
     }

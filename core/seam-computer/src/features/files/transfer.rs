@@ -188,6 +188,8 @@ pub(super) struct Transfer {
     pub name: String,
     pub purpose: Purpose,
     pub size: u64,
+    /// Its size and when it was modified, as the folder's list said when it was asked for.
+    pub listed: (u64, i64),
     pub got: u64,
     /// The progress last shown, and when.
     pub shown: (u64, i64),
@@ -214,6 +216,16 @@ impl Transfer {
         self.stage == Stage::Coming
     }
 
+    /// All of it is here.
+    pub fn whole(&self) -> bool {
+        matches!(self.stage, Stage::Picture | Stage::Text | Stage::File(_))
+    }
+
+    /// Some of it is here, waiting for the rest.
+    pub fn partial(&self) -> bool {
+        matches!(self.sink, Sink::Memory(..) | Sink::Disk(_))
+    }
+
     /// It holds a file on disk for another app.
     pub fn kept_bytes(&self) -> u64 {
         match self.sink {
@@ -232,6 +244,13 @@ impl Transfer {
             got: if self.busy() { self.shown.0 } else { self.got },
             stage: self.stage.clone(),
         }
+    }
+
+    /// Nothing of it is here any more.
+    pub fn start_over(&mut self) {
+        (self.got, self.shown, self.tries) = (0, (0, 0), 0);
+        self.version.clear();
+        self.sink = Sink::None;
     }
 
     /// The first bytes decide where they, and the rest, go.

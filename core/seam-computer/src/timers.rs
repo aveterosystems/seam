@@ -29,6 +29,8 @@ pub enum Due {
     FilesOverdue(crate::features::files::Asked, u64),
     /// Look whether a file on its way still moves.
     FileStalled(u64),
+    /// Part of a file has waited long enough for the rest.
+    FileIdle(u64),
     /// A file handed to another app has been kept long enough.
     FileKept(u64),
 }

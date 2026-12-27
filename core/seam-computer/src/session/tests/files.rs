@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! A file's parts through the session, as the links hand them over: only the paired phone's count.
 
-use seam_core::features::files::CAPABILITY;
+use seam_core::features::files::{CAPABILITY, OFF};
 use seam_core::file::FileSealer;
 use seam_core::links::Path;
 use seam_core::proto::v1::{
@@ -94,4 +94,38 @@ async fn a_part_from_anyone_else_is_dropped() {
     let phone = rig.phone_id();
     rig.event(LanEvent::FileChunk(phone, part), Path::Lan).await;
     assert_eq!(stage(&rig), Stage::Text);
+}
+
+/// The phone was out of reach when Files was switched off there, and may be paused by the time it's
+/// back: the Hello every connection starts with says so all the same.
+#[tokio::test]
+async fn a_phone_that_comes_back_with_files_off_clears_what_it_showed() {
+    for paused_until in [0, i64::MAX] {
+        let (mut rig, part) = one_part_out().await;
+        let phone = rig.phone_id();
+        rig.event(LanEvent::FileChunk(phone.clone(), part), Path::Lan)
+            .await;
+        rig.event(LanEvent::Closed(phone), Path::Lan).await;
+        assert_eq!(rig.session.features.files.all_contents().len(), 1);
+        rig.phone_extra = vec![CAPABILITY, OFF];
+        rig.phone_pauses_while_away(paused_until);
+        rig.phone_connects(Path::Lan).await;
+        assert!(rig.session.features.files.all_contents().is_empty());
+        let view = rig.session.features.view().files;
+        assert!(view.transfers.is_empty() && view.available);
+    }
+}
+
+/// A link that replaced the one a file was coming on: it's asked for again at once.
+#[tokio::test]
+async fn a_new_link_starts_the_file_again() {
+    let (mut rig, part) = one_part_out().await;
+    let phone = rig.phone_id();
+    rig.event(LanEvent::Authenticated(phone.clone()), Path::Lan)
+        .await;
+    rig.session.settle();
+    // Of the read that ended with the old link
+    rig.event(LanEvent::FileChunk(phone, part), Path::Lan).await;
+    assert_eq!(stage(&rig), Stage::Coming);
+    assert!(rig.session.features.files.all_contents().is_empty());
 }

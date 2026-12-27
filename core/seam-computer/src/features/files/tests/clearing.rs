@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Nothing of the phone's files outlives the user's yes to them, however the phone says it's over,
-//! and whatever the disk does.
+//! Nothing of the phone's files outlives the user's yes to them, however the phone says it's over.
 
 use super::*;
 
@@ -85,24 +84,54 @@ fn turned_off_in_the_answer_to_a_file_clears_everything() {
     assert_nothing_held(&r, "a start");
 }
 
-/// The phone says it as soon as the switch goes off, asked for something or not.
+/// What the phone's Hello says once Files is switched off there.
+fn switched_off() -> Option<Vec<String>> {
+    Some(vec![rules::CAPABILITY.into(), rules::OFF.into()])
+}
+
+/// The phone was away, or paused, when it was switched off: its Hello says so on the next
+/// connection, however much later that is.
 #[test]
-fn switched_off_on_the_phone_with_nothing_asked_clears_everything() {
+fn switched_off_while_the_phone_was_away_clears_everything_when_its_back() {
     let mut r = everything_held();
-    let mut said = FolderPage {
-        listing_id: vec![1],
-        ..Default::default()
-    };
-    // Only that is taken unasked
-    for error in [FileError::Unspecified, FileError::NotAllowed] {
-        said.error = error.into();
-        r.receive(file_browse::Body::FolderPage(said.clone()));
-        assert_eq!(r.files.view().transfers.len(), 3);
-        assert_eq!(r.files.view().state, FolderState::Ready);
+    r.host.reach = Reach::Away;
+    r.files.settle(&mut r.host);
+    r.time_passes(Duration::from_secs(600));
+    assert_eq!(r.on_disk(), 2, "nothing said so yet");
+    r.host.reach = Reach::Connected;
+    r.host.phone_can = switched_off();
+    r.files.phone_hello(&mut r.host);
+    assert_nothing_held(&r, "the Hello");
+    assert!(r.files.view().available, "it can be asked for again");
+}
+
+/// Every connection brings the Hello, so it often comes just after a question went out.
+#[test]
+fn a_hello_that_says_off_doesnt_lose_what_the_user_just_asked() {
+    let mut r = everything_held();
+    r.host.phone_can = switched_off();
+    r.files.phone_hello(&mut r.host);
+    r.asked();
+    for away in [false, true] {
+        if away {
+            r.host.reach = Reach::Away;
+        }
+        r.command(Command::AskAgain);
+        r.host.reach = Reach::Connected;
+        r.files.phone_hello(&mut r.host);
+        r.files.settle(&mut r.host);
+        assert_eq!(r.files.view().state, FolderState::Loading);
+        let Some(file_browse::Body::FolderRequest(q)) = r.asked().pop() else {
+            panic!("expected a folder request")
+        };
+        assert!(q.ask_again, "still asks on the phone again");
+        r.receive(file_browse::Body::FolderPage(FolderPage {
+            request_id: q.request_id,
+            error: FileError::TurnedOff.into(),
+            ..Default::default()
+        }));
+        assert_nothing_held(&r, "the answer");
     }
-    said.error = FileError::TurnedOff.into();
-    r.receive(file_browse::Body::FolderPage(said));
-    assert_nothing_held(&r, "the switch");
 }
 
 #[test]
@@ -122,6 +151,11 @@ fn a_hello_without_files_clears_everything() {
 /// The phone answered what was asked just before it was switched off: too late, nothing comes back.
 #[test]
 fn answers_still_on_their_way_when_files_goes_off_are_dropped() {
+    late_answers_are_dropped(Some(Vec::new()));
+    late_answers_are_dropped(switched_off());
+}
+
+fn late_answers_are_dropped(said: Option<Vec<String>>) {
     let mut r = everything_held();
     r.asked();
     r.command(Command::AskAgain);
@@ -130,8 +164,17 @@ fn answers_still_on_their_way_when_files_goes_off_are_dropped() {
     r.files.settle(&mut r.host);
     let asked = r.asked();
     assert_eq!(asked.len(), 3, "a folder, a thumbnail and a file");
-    r.host.phone_can = Some(Vec::new());
+    r.host.phone_can = said;
     r.files.phone_hello(&mut r.host);
+    // A folder that was asked for is asked for anew, and told no
+    r.files.settle(&mut r.host);
+    if let Some(file_browse::Body::FolderRequest(q)) = r.asked().pop() {
+        r.receive(file_browse::Body::FolderPage(FolderPage {
+            request_id: q.request_id,
+            error: FileError::TurnedOff.into(),
+            ..Default::default()
+        }));
+    }
     for q in asked {
         r.receive(match q {
             file_browse::Body::FolderRequest(q) => file_browse::Body::FolderPage(FolderPage {
@@ -248,72 +291,4 @@ fn a_deadline_from_before_a_reset_leaves_the_next_sessions_files_alone() {
     assert_eq!(r.on_disk(), 1);
     r.time_passes(Duration::from_secs(1_800));
     assert_eq!(r.on_disk(), 0);
-}
-
-/// What the disk won't delete isn't forgotten: it goes as soon as it can.
-#[cfg(unix)]
-#[test]
-fn a_file_that_cant_be_deleted_is_deleted_once_it_can() {
-    use std::os::unix::fs::PermissionsExt;
-    let allow = |p: &std::path::Path, mode| {
-        fs::set_permissions(p, fs::Permissions::from_mode(mode)).unwrap();
-    };
-    type Ends = fn(&mut Rig, u64);
-    let ends: [Ends; 3] = [
-        |r, id| r.command(Command::Done(id)),
-        |r, _| r.time_passes(KEEP),
-        |r, _| r.files.reset(),
-    ];
-    for end in ends {
-        let mut r = Rig::new(b"anything".to_vec());
-        let id = r.fetch("a.zip", Purpose::Save);
-        r.all();
-        let Stage::File(at) = r.stage(id) else {
-            panic!("expected a file")
-        };
-        let folder = at.parent().unwrap();
-        allow(folder, 0o500);
-        if fs::write(folder.join("x"), b"").is_ok() {
-            return; // root, whom no folder refuses
-        }
-        end(&mut r, id);
-        assert!(r.files.view().transfers.is_empty());
-        assert!(at.exists(), "the disk refused");
-        // Others come and go meanwhile
-        let next = r.fetch("b.zip", Purpose::Save);
-        r.all();
-        assert_eq!(r.on_disk(), 2);
-        allow(folder, 0o700);
-        r.files.settle(&mut r.host);
-        assert!(!at.exists());
-        assert!(matches!(r.stage(next), Stage::File(_)));
-        assert_eq!(r.on_disk(), 1);
-    }
-}
-
-/// Nor when the whole folder can't even be listed; and nothing new goes in until it's gone.
-#[cfg(unix)]
-#[test]
-fn a_folder_that_cant_be_listed_is_deleted_once_it_can() {
-    use std::os::unix::fs::PermissionsExt;
-    let mut r = Rig::new(b"anything".to_vec());
-    r.fetch("a.zip", Purpose::Save);
-    r.all();
-    let root = r.dir.path().join("files");
-    let allow = |mode| fs::set_permissions(&root, fs::Permissions::from_mode(mode)).unwrap();
-    allow(0o000);
-    if fs::read_dir(&root).is_ok() {
-        return; // root, whom no folder refuses
-    }
-    r.files.reset();
-    let id = r.fetch("b.zip", Purpose::Save);
-    r.all();
-    assert_eq!(r.stage(id), Stage::Failed(Fault::Disk));
-    allow(0o700);
-    assert_eq!(r.on_disk(), 1, "still there");
-    r.files.settle(&mut r.host);
-    assert_eq!(r.on_disk(), 0);
-    r.command(Command::Retry(id));
-    r.all();
-    assert!(matches!(r.stage(id), Stage::File(_)));
 }

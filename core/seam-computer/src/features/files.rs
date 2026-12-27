@@ -121,6 +121,8 @@ struct Folder {
     ask: Option<Ask>,
     /// It should be asked for as soon as the phone can be reached.
     wanted: bool,
+    /// The last question was to ask on the phone again.
+    again: bool,
 }
 
 impl Folder {
@@ -134,6 +136,7 @@ impl Folder {
             listing: Vec::new(),
             ask: None,
             wanted: false,
+            again: false,
         }
     }
 }
@@ -196,7 +199,7 @@ impl Files {
     }
 
     pub fn command(&mut self, command: Command, host: &mut dyn Host) {
-        self.phone_hello(host);
+        self.look(host);
         // Letting go of something here needs nothing from the phone; the rest does
         let asks = !matches!(command, Command::Done(_) | Command::Close);
         if asks && !self.available {
@@ -262,6 +265,7 @@ impl Files {
         }
         // A question is stale in a minute, so it isn't queued for a phone that's away
         self.folder.wanted = host.path().is_none();
+        self.folder.again = again;
         if self.folder.wanted {
             return;
         }
@@ -313,10 +317,6 @@ impl Files {
     }
 
     fn page(&mut self, page: &FolderPage) {
-        // Not an answer: it was switched off on the phone just now
-        if page.request_id.is_empty() && page.error() == FileError::TurnedOff {
-            return self.turned_off();
-        }
         let f = &mut self.folder;
         // Only the answer to the question that's out, and only once
         if f.ask.as_ref().is_none_or(|a| a.request != page.request_id) {
@@ -401,12 +401,36 @@ impl Files {
         self.transfers.stalled(id, host);
     }
 
+    pub fn idle(&mut self, id: u64, host: &mut dyn Host) {
+        self.transfers.idle(id, host);
+    }
+
     /// A file handed to another app has been kept its hour.
     pub fn done(&mut self, id: u64) {
         self.transfers.forget(id);
     }
 
     pub fn phone_hello(&mut self, host: &mut dyn Host) {
+        self.look(host);
+        if !self.available || !host.phone_supports(rules::OFF) {
+            return;
+        }
+        // An answer still on its way is from before; what the user waits for is asked anew
+        let waits = self.folder.wanted || self.folder.ask.is_some();
+        self.turned_off();
+        if waits {
+            self.folder.state = FolderState::Loading;
+            self.folder.wanted = true;
+        }
+    }
+
+    /// A new link to the phone on `path`, which may have replaced one that never said it closed.
+    pub fn linked(&mut self, path: seam_core::links::Path, host: &mut dyn Host) {
+        self.transfers.linked(path, host);
+    }
+
+    /// Whether the phone can show its files at all.
+    fn look(&mut self, host: &mut dyn Host) {
         let had = self.available;
         self.available = host.phone_supports(rules::CAPABILITY);
         if had && !self.available {
@@ -417,7 +441,7 @@ impl Files {
     /// After anything happens: what waited for the phone goes on.
     pub fn settle(&mut self, host: &mut dyn Host) {
         if self.folder.wanted && host.path().is_some() {
-            self.ask_folder(0, false, host);
+            self.ask_folder(0, self.folder.again, host);
         }
         if self.available {
             self.thumbnails.ask(&mut self.asks, host);

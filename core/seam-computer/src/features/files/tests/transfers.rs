@@ -123,6 +123,28 @@ fn clicking_twice_fetches_once() {
 }
 
 #[test]
+fn opening_it_again_after_it_changed_on_the_phone_fetches_the_new_one() {
+    let mut r = Rig::new(b"old".to_vec());
+    let old = r.fetch("a.txt", Purpose::Open);
+    r.all();
+    assert_eq!(r.fetch("a.txt", Purpose::Open), old, "still the same");
+    r.content = b"new".to_vec(); // as large as before: only its time tells
+    r.command(Command::Fetch {
+        path: file(&["DCIM", "a.txt"]),
+        entry: FileEntry {
+            modified_at: 9,
+            ..entry("a.txt", 3)
+        },
+        purpose: Purpose::Open,
+    });
+    r.all();
+    let held = r.files.all_contents();
+    assert_eq!(held.len(), 1);
+    assert_ne!(held[0].0, old);
+    assert_eq!(*held[0].1.data, b"new");
+}
+
+#[test]
 fn cancel_stops_it_on_both_sides() {
     let mut r = Rig::new(vec![7; 9 * CHUNK]);
     let id = r.fetch("a.zip", Purpose::Save);

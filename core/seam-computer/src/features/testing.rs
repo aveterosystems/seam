@@ -26,7 +26,7 @@ pub struct FakeHost {
     pub events: Vec<Event>,
     /// What the feature asked to be woken for, in order.
     pub timers: Mutex<Vec<(Duration, Due)>>,
-    /// What the phone said it can do; None: everything.
+    /// What the phone said it can do; None: everything, and nothing is switched off.
     pub phone_can: Option<Vec<String>>,
 }
 
@@ -72,9 +72,10 @@ impl Host for FakeHost {
         }
     }
     fn phone_supports(&self, capability: &str) -> bool {
-        self.phone_can
-            .as_ref()
-            .is_none_or(|c| c.iter().any(|x| x == capability))
+        match &self.phone_can {
+            Some(c) => c.iter().any(|x| x == capability),
+            None => capability != seam_core::features::files::OFF,
+        }
     }
     fn path(&self) -> Option<Path> {
         (self.reach == Reach::Connected).then_some(self.path)

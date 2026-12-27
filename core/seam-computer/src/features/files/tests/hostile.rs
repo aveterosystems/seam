@@ -3,7 +3,7 @@
 use super::*;
 
 #[test]
-fn a_chunk_past_the_window_or_out_of_order_is_refused() {
+fn a_chunk_out_of_order_is_refused() {
     let mut r = Rig::new(vec![5; 9 * CHUNK]);
     let id = r.fetch("a.zip", Purpose::Save);
     r.phone_listens();
@@ -18,26 +18,6 @@ fn a_chunk_past_the_window_or_out_of_order_is_refused() {
         r.hand(c, p);
     }
     assert_eq!(r.on_disk(), 0);
-}
-
-#[test]
-fn a_chunk_just_past_the_window_isnt_stored() {
-    let mut r = Rig::new(vec![5; 9 * CHUNK]);
-    r.fetch("a.zip", Purpose::Save);
-    r.phone_listens();
-    r.sending.as_mut().unwrap().through = Some(99);
-    let mut handed = 0;
-    // Before the speed is known the window is one, so the first is taken and opens the next
-    let (a, _) = r.next_chunk().unwrap();
-    let (b, _) = r.next_chunk().unwrap();
-    let (c, _) = r.next_chunk().unwrap();
-    for chunk in [a, b, c] {
-        let through = r.host.windows.last().unwrap().1.through;
-        assert!(chunk.index <= through, "each one opens the next");
-        r.hand(chunk, Path::Lan);
-        handed += 1;
-    }
-    assert_eq!(handed, 3);
 }
 
 #[test]

@@ -31,7 +31,6 @@ pub struct Part {
 }
 
 /// A whole file. Deleted, with its folder, when dropped.
-#[derive(Debug)]
 pub struct Kept {
     path: PathBuf,
     left: Left,
@@ -54,8 +53,12 @@ impl Cache {
         }
         // Each by itself: one that can't go doesn't keep the others, or what comes after. All of it
         // if it can't be listed, and then nothing comes after until it's gone (see `create`)
-        let there: io::Result<Vec<_>> =
-            fs::read_dir(&self.folder).and_then(|d| d.map(|e| e.map(|e| e.path())).collect());
+        let there = real_folder(&self.folder)
+            .and_then(|()| fs::read_dir(&self.folder))
+            .and_then(|d| {
+                d.map(|e| e.map(|e| e.path()))
+                    .collect::<io::Result<Vec<_>>>()
+            });
         *lock(&self.left) = there.unwrap_or_else(|_| vec![self.folder.clone()]);
         self.sweep();
     }
@@ -139,6 +142,15 @@ fn remove(path: &Path, left: &Left) {
     let Some(folder) = path.parent() else { return };
     if !gone(fs::remove_dir_all(folder)) {
         lock(left).push(folder.to_owned());
+    }
+}
+
+/// Not a link to one elsewhere, whose contents aren't Seam's to delete.
+fn real_folder(path: &Path) -> io::Result<()> {
+    if fs::symlink_metadata(path)?.is_dir() {
+        Ok(())
+    } else {
+        Err(io::ErrorKind::NotADirectory.into())
     }
 }
 

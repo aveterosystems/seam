@@ -87,6 +87,24 @@ fn only_the_answer_to_the_question_thats_out_counts() {
     assert_eq!(r.files.view().entries.len(), 2);
 }
 
+/// The listing's id is sent back with every later page, so it can't be any size.
+#[test]
+fn a_page_with_an_oversized_listing_id_is_refused_whole() {
+    for (len, state) in [
+        (64, FolderState::Ready),
+        (65, FolderState::Refused(FileError::CantRead)),
+    ] {
+        let mut r = Rig::new(vec![]);
+        let q = show(&mut r, file(&["DCIM"]));
+        let file_browse::Body::FolderPage(mut p) = page(&q, 1, 3, 3) else {
+            unreachable!()
+        };
+        p.listing_id = vec![1; len];
+        r.receive(file_browse::Body::FolderPage(p));
+        assert_eq!(r.files.view().state, state, "{len}");
+    }
+}
+
 #[test]
 fn a_page_with_a_name_that_leads_out_is_refused_whole() {
     let mut r = Rig::new(vec![]);

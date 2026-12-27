@@ -26,7 +26,8 @@ use crate::timers::Due;
 pub const STALL: Duration = Duration::from_secs(30);
 /// Tries in a row that brought nothing before it says so.
 const MAX_TRIES: u32 = 3;
-/// How long a file stays for another app, which never says when it's done with it.
+/// How long a file stays for another app, which never says when it's done with it. Part of a file
+/// waits as long for the rest.
 pub const KEEP: Duration = Duration::from_secs(3_600);
 /// All kept files together; the oldest go first. A larger one is allowed alone.
 const MAX_KEPT_BYTES: u64 = 2_000_000_000;
@@ -38,6 +39,8 @@ const SHOW_MS: i64 = 200;
 static LAST_ID: AtomicU64 = AtomicU64::new(0);
 
 pub struct Transfers {
+    /// [`MAX_KEPT_BYTES`], less in a test.
+    pub most_kept: u64,
     cache: Cache,
     list: Vec<Transfer>,
     changed: bool,
@@ -46,6 +49,7 @@ pub struct Transfers {
 impl Transfers {
     pub fn new(cache: Cache) -> Self {
         Self {
+            most_kept: MAX_KEPT_BYTES,
             cache,
             list: Vec::new(),
             changed: false,
@@ -82,14 +86,18 @@ impl Transfers {
         if entry.folder || path.names.is_empty() || rules::check_path(&path).is_err() {
             return;
         }
-        // A second click on one that's already coming
+        let listed = (entry.size, entry.modified_at);
+        // A second click on one that's already coming, or here and still the same on the phone
         let same = |t: &Transfer| {
-            t.path == path && t.purpose == purpose && !matches!(t.stage, Stage::Failed(_))
+            t.path == path
+                && t.purpose == purpose
+                && !matches!(t.stage, Stage::Failed(_))
+                && !(t.whole() && t.listed != listed)
         };
         if self.list.iter().any(same) {
             return;
         }
-        // One that failed is replaced by this try
+        // One that failed, or is out of date, is replaced by this try
         self.list.retain(|t| t.path != path || t.purpose != purpose);
         self.list.push(Transfer {
             id: LAST_ID.fetch_add(1, Ordering::Relaxed) + 1,
@@ -97,6 +105,7 @@ impl Transfers {
             path,
             purpose,
             size: entry.size,
+            listed,
             got: 0,
             shown: (0, 0),
             stage: Stage::Waiting,
@@ -137,9 +146,7 @@ impl Transfers {
             return;
         }
         // From the start: what's here may be of a file that has changed since
-        (t.got, t.shown, t.tries) = (0, (0, 0), 0);
-        t.version.clear();
-        t.sink = Sink::None;
+        t.start_over();
         t.stage = Stage::Waiting;
         self.changed = true;
         self.settle(host);
@@ -201,6 +208,17 @@ impl Transfers {
             self.fail(i, fault, host);
         } else {
             t.stage = Stage::Waiting;
+            self.changed = true;
+        }
+    }
+
+    /// A new link on `path`: a read on the one before it, which may never have said it closed, has
+    /// nothing more coming. It goes on over the new one. (A question goes again by itself.)
+    pub fn linked(&mut self, path: Path, host: &mut dyn Host) {
+        let on = |t: &Transfer| t.read.as_ref().is_some_and(|r| r.path == path);
+        if let Some(i) = self.list.iter().position(on) {
+            self.end_read(i, host);
+            self.list[i].stage = Stage::Waiting;
             self.changed = true;
         }
     }
@@ -336,8 +354,9 @@ impl Transfers {
         }
         let t = &mut self.list[i];
         let Some(read) = &mut t.read else { return };
-        // Past the window, or out of order: not a phone keeping to the rules
-        if c.index != read.next || c.index > read.through {
+        // Out of order: some were dropped, or it's not a phone keeping to the rules. One that sends
+        // past its window is held back by the queue (`computer::queue`), not here
+        if c.index != read.next {
             return self.broke(i, Fault::Damaged, host);
         }
         let Ok(data) = read.receiver.open_next(&c.data, c.last) else {
@@ -393,7 +412,7 @@ impl Transfers {
         let mut total: u64 = self.list.iter().map(Transfer::kept_bytes).sum();
         self.list.retain(|t| {
             let bytes = t.kept_bytes();
-            let go = total > MAX_KEPT_BYTES && bytes > 0 && t.id != newest;
+            let go = total > self.most_kept && bytes > 0 && t.id != newest;
             if go {
                 total -= bytes;
             }
@@ -406,10 +425,14 @@ impl Transfers {
         let Some(i) = self.at(id) else { return };
         let t = &mut self.list[i];
         t.watched = false;
+        let still = (host.now_ms() - t.moved).max(0) as u64;
         if !t.busy() {
+            if t.partial() {
+                let left = (KEEP.as_millis() as u64).saturating_sub(still);
+                host.after(Duration::from_millis(left), Due::FileIdle(id));
+            }
             return;
         }
-        let still = (host.now_ms() - t.moved).max(0) as u64;
         let left = (STALL.as_millis() as u64).saturating_sub(still);
         if left > 0 {
             t.watched = true;
@@ -417,6 +440,21 @@ impl Transfers {
             return;
         }
         self.broke(i, Fault::NoAnswer, host);
+        self.settle(host);
+    }
+
+    /// Part of a file waited its hour for the rest: it goes, and comes from the start if the phone
+    /// is back.
+    pub fn idle(&mut self, id: u64, host: &mut dyn Host) {
+        let Some(i) = self.at(id) else { return };
+        let t = &mut self.list[i];
+        let still = (host.now_ms() - t.moved).max(0) as u128;
+        // One that moved since has another look planned
+        if t.busy() || !t.partial() || still < KEEP.as_millis() {
+            return;
+        }
+        t.start_over();
+        self.changed = true;
         self.settle(host);
     }
 }

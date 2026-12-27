@@ -143,3 +143,20 @@ fn a_slow_file_that_still_moves_isnt_given_up_on() {
     assert!(matches!(r.stage(id), Stage::File(_)));
     assert_eq!(r.reads.len(), 1, "one read all the way");
 }
+
+/// The phone came back on the same path before the old link was known to be gone.
+#[test]
+fn a_new_link_on_the_same_path_goes_on_at_once() {
+    let mut r = Rig::new(vec![5; 6 * CHUNK]);
+    let id = r.fetch("a.zip", Purpose::Save);
+    r.cross(2, 5);
+    r.sending = None; // it went with the old link
+    r.files.linked(Path::Tor, &mut r.host);
+    r.files.settle(&mut r.host);
+    assert!(r.asked().is_empty(), "another path's link changes nothing");
+    r.files.linked(Path::Lan, &mut r.host);
+    r.files.settle(&mut r.host);
+    r.all();
+    assert!(matches!(r.stage(id), Stage::File(_)));
+    assert_eq!(r.reads[1].offset, 2 * CHUNK as u64);
+}

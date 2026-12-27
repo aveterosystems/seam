@@ -6,6 +6,8 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use prost::Message;
+use seam_core::file::MAX_SEALED;
 use seam_core::links::Path;
 use tokio::sync::mpsc::UnboundedSender;
 
@@ -13,8 +15,11 @@ use super::actor::Msg;
 use crate::lan::{EventSink, LanEvent};
 
 /// Well over the most a phone is ever told to send ahead (`rules::window`), so one that keeps to
-/// that never meets it. At 256 KB each, 8 MB.
+/// that never meets it. At 256 KB each, 8 MB: a larger one is refused before it waits.
 const MOST_PARTS: usize = 32;
+
+/// The most a part can weigh: its data, sealed, and the few fields around it.
+const PART_BYTES: usize = MAX_SEALED + 256;
 
 /// The parts of files waiting in the queue, whichever link they came on.
 #[derive(Clone, Default)]
@@ -44,7 +49,7 @@ impl Parts {
     }
 }
 
-/// Where the link on `path` puts its events. A part too many is dropped, so the file it's of
+/// Where the link on `path` puts its events. A part too many, or too large, is dropped, so the file it's of
 /// fails its next check and is asked for again.
 pub(super) fn sink(
     tx: UnboundedSender<Msg>,
@@ -53,7 +58,9 @@ pub(super) fn sink(
     generation: u64,
 ) -> EventSink {
     Arc::new(move |event| {
-        if matches!(event, LanEvent::FileChunk(..)) && !parts.add() {
+        if let LanEvent::FileChunk(_, c) = &event
+            && (c.encoded_len() > PART_BYTES || !parts.add())
+        {
             return;
         }
         let _ = tx.send(Msg::Lan {
@@ -67,6 +74,7 @@ pub(super) fn sink(
 #[cfg(test)]
 mod tests {
     use seam_core::features::files::window;
+    use seam_core::proto::v1::FileChunk;
     use tokio::sync::mpsc::unbounded_channel;
 
     use super::*;
@@ -91,6 +99,28 @@ mod tests {
             links[1](LanEvent::FileChunk("phone".into(), Default::default()));
         }
         assert_eq!(rx.len(), MOST_PARTS);
+    }
+
+    #[test]
+    fn a_part_larger_than_any_real_one_never_waits() {
+        let (tx, mut rx) = unbounded_channel();
+        let parts = Parts::default();
+        let link = sink(tx, parts, Path::Lan, 1);
+        let part = |id: usize, data: usize| {
+            let c = FileChunk {
+                transfer_id: vec![1; id],
+                index: u32::MAX,
+                last: true,
+                data: vec![2; data],
+                error: i32::MAX,
+            };
+            LanEvent::FileChunk("phone".into(), c)
+        };
+        link(part(16, MAX_SEALED));
+        assert!(rx.try_recv().is_ok(), "the largest real one");
+        link(part(16, PART_BYTES));
+        link(part(PART_BYTES, 16));
+        assert!(rx.try_recv().is_err());
     }
 
     #[test]

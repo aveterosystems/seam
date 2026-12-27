@@ -51,6 +51,7 @@ impl Session {
                     self.core.outbox.requeue_sent();
                     self.core.save_outbox();
                 }
+                self.features.files.linked(path, &mut self.core);
                 self.path_came_up();
             }
             LanEvent::Closed(peer) if peer == PAIRING => self.pairing_unlinked(path).await,

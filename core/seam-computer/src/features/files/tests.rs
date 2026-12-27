@@ -14,6 +14,7 @@ use crate::features::Reach;
 use crate::features::testing::FakeHost;
 
 mod clearing;
+mod disk;
 mod folders;
 mod going_on;
 mod hostile;
@@ -241,6 +242,7 @@ impl Rig {
             }
             match d {
                 Due::FileStalled(id) => self.files.stalled(id, &mut self.host),
+                Due::FileIdle(id) => self.files.idle(id, &mut self.host),
                 Due::FileKept(id) => self.files.done(id),
                 Due::FilesOverdue(a, n) => self.files.overdue(a, n, &mut self.host),
                 _ => {}

@@ -19,6 +19,11 @@ use crate::proto::v1::{FileEntry, FilePath, FolderPage};
 /// adds it itself.
 pub const CAPABILITY: &str = "files.browse.v1";
 
+/// Said in the Hello by a phone whose Files is switched off, next to [`CAPABILITY`]: the computer
+/// then lets go of all it holds. In the Hello, because that comes with every connection and in
+/// order, so a phone that was away or paused when it was switched off still says so.
+pub const OFF: &str = "files.off";
+
 /// How long a question, or its answer, may wait: someone is looking at the screen.
 pub const REQUEST_WAIT_S: u32 = 60;
 
