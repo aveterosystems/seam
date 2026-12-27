@@ -99,6 +99,48 @@ fn a_hello_without_files_clears_everything() {
     assert!(r.asked().is_empty());
 }
 
+/// The phone answered what was asked just before it was switched off: too late, nothing comes back.
+#[test]
+fn answers_still_on_their_way_when_files_goes_off_are_dropped() {
+    let mut r = everything_held();
+    r.asked();
+    r.command(Command::AskAgain);
+    r.command(Command::Thumbnails(vec![file(&["DCIM", "b.jpg"])]));
+    r.host.path = Path::Tor; // the file on its way is asked for again there
+    r.files.settle(&mut r.host);
+    let asked = r.asked();
+    assert_eq!(asked.len(), 3, "a folder, a thumbnail and a file");
+    r.host.phone_can = Some(Vec::new());
+    r.files.phone_hello(&mut r.host);
+    for q in asked {
+        r.receive(match q {
+            file_browse::Body::FolderRequest(q) => file_browse::Body::FolderPage(FolderPage {
+                request_id: q.request_id,
+                listing_id: vec![2],
+                entries: vec![entry("a.jpg", 5)],
+                total: 1,
+                ..Default::default()
+            }),
+            file_browse::Body::ThumbnailRequest(q) => {
+                file_browse::Body::ThumbnailPage(ThumbnailPage {
+                    request_id: q.request_id,
+                    ..Default::default()
+                })
+            }
+            file_browse::Body::FileRead(q) => file_browse::Body::FileStart(FileStart {
+                request_id: q.request_id,
+                transfer_id: vec![1; 16],
+                key: vec![1; 32],
+                size: 9,
+                version: vec![1],
+                error: 0,
+            }),
+            q => panic!("not asked for: {q:?}"),
+        });
+        assert_nothing_held(&r, "a late answer");
+    }
+}
+
 #[test]
 fn an_old_turned_off_after_the_read_ended_changes_nothing() {
     let mut r = everything_held();
