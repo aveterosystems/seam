@@ -1,143 +1,97 @@
+<p align="center">
+  <img src="assets/readme/banner.png" alt="Stop reaching for your phone. Seam's Messages window on a Mac, next to Seam on an Android phone, connected and encrypted.">
+</p>
+
 <h1 align="center">Seam</h1>
 
 <p align="center">
-  <strong>Your phone and your computer, stitched together.</strong><br>
-  Notifications, texts, clipboard and battery from your phone, right there on your desktop.<br>
-  End-to-end encrypted with the Signal Protocol. No account. Nothing in the cloud that can read it.
+  <strong>Your Android phone, on your Mac or Linux computer.</strong><br>
+  Answer texts, see what matters and paste what you copied, without picking up your phone.<br>
+  At home or away, and only your two devices can read any of it.
 </p>
 
 <p align="center">
-  <a href="https://github.com/aveterosystems/seam/releases/latest"><strong>Download the latest release →</strong></a>
+  <a href="https://github.com/aveterosystems/seam/releases/latest"><strong>Download</strong></a> ·
+  <a href="#get-started">Get started</a> ·
+  <a href="#private-and-you-can-check">Privacy</a> ·
+  <a href="docs/parity.md">Compare</a> ·
+  <a href="#faq">FAQ</a>
 </p>
 
 <p align="center">
   <a href="https://github.com/aveterosystems/seam/releases/latest"><img src="https://img.shields.io/github/v/release/aveterosystems/seam?color=0B7F6F&label=release" alt="Latest release"></a>
-  <img src="https://img.shields.io/badge/Android-12%2B-0B7F6F" alt="Android 12+">
-  <img src="https://img.shields.io/badge/macOS-14%2B-0B7F6F" alt="macOS 14+">
-  <img src="https://img.shields.io/badge/Linux-GNOME%20%7C%20KDE%20Plasma-0B7F6F" alt="Linux: GNOME and KDE Plasma">
-  <img src="https://img.shields.io/badge/Windows-planned-lightgrey" alt="Windows: planned">
+  <img src="https://img.shields.io/badge/Android-12%2B-0B7F6F" alt="Android 12 or later">
+  <img src="https://img.shields.io/badge/macOS-14%2B-0B7F6F" alt="macOS 14 or later">
+  <img src="https://img.shields.io/badge/Linux-GNOME%20%7C%20KDE%20Plasma-0B7F6F" alt="Linux with GNOME or KDE Plasma">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-0B7F6F" alt="Licence: AGPL-3.0"></a>
 </p>
 
-<p align="center">
-  <img src="assets/readme/hero-animated.png" width="560" alt="The Mac's menu bar inbox, and text copied on the Mac appearing on the Android phone a moment later">
-</p>
+## Keep your mind on your work
 
----
+Every buzz is a choice: ignore it and wonder, or pick up the phone and lose ten minutes. Seam takes the choice away. What matters comes to the screen you're already looking at, you deal with it in seconds, and the phone stays where it is.
 
-## Your phone, on your computer
-
-### 🔔 Notifications that follow you
-
-Your phone buzzes on the desk. Your computer already knows. Phone notifications land in your desktop's own notifications, and you can reply or dismiss right there. Dismiss one on the computer and it's gone from the phone too.
-
-On the Mac, the menu bar is your phone's inbox: new chats and notifications in one list, newest first. Search it, reply right in the list, or start a new message.
-
-You pick which apps get through. Every app starts off, and the phone filters before anything leaves it.
-
-Need a break? Pause Seam on the phone, or from your computer for an hour or until tomorrow. While it's paused, nothing is read or sent. You resume on the phone.
-
-### 📋 Copy here, paste there
-
-Copy on your computer, paste on your phone. Copy a code on your phone, paste it on your computer. Switch on automatic clipboard once and phone copies reach your computer by themselves; until then it's one tap of **Send clipboard**. No sharing sheets, no emailing yourself links.
-
-### 🔋 Battery at a glance
-
-Your phone's charge sits right on your desktop, so you know when it needs a charger before it tells you.
-
-### 💬 Texts on your computer
-
-Read and reply to your texts from your phone's number, in Seam's own window. Turning on Messages covers SMS, MMS, RCS and chat apps: your SMS and MMS conversations come from the phone itself, and chats from apps like Google Messages (RCS), WhatsApp and Signal come from their notifications. You don't need Computer notifications on for that. A reply goes out from the phone at once while it's connected; one written while the phone is asleep or out of reach says it's waiting, and never leaves more than an hour late.
-
-The first time your computer asks, your phone asks you to allow it, and nothing is shared until you do. Missed it? Your computer can ask on the phone again. Messages has its own switch on the phone, **Show on your computer**: turn it off and every conversation leaves your computer, and nothing more is shared until you turn it back on.
-
-On Android, RCS and chat apps need Seam to have notification access, since their chats aren't in the phone's SMS store; Messages' settings on the phone ask for it. Seam lists your messaging apps by itself, and you can add any other app or remove one (your texting app can only be switched off). Every messaging app is on to start with (except any you set to Sender only in Computer notifications), and switching one off takes its chats off your computer. After that, Computer notifications' settings don't limit Messages: pausing them, or Quiet while unlocked, doesn't stop chats; only pausing Seam does. RCS messages you send from the phone itself don't show.
-
-Conversations are never saved on your computer: they come from the phone each time Seam starts. Chats are kept only in the phone's memory, so after the phone restarts they begin again from the next notification. Only a reply still waiting for the phone is kept, encrypted, until it goes or its hour is up, then removed from disk.
+| Without Seam | With Seam |
+|---|---|
+| Pick up the phone for every buzz | It's on your computer. Reply or dismiss it there, and it's gone from both. |
+| Type long texts with your thumbs | Use your real keyboard. Texts still come from your own number. |
+| Email yourself a link, or retype a code | Copy on one, paste on the other. |
+| Find out at six that your phone is at 4% | Its charge is on your computer all day. |
+| Everything interrupts you | Only the apps you choose get through. Pause it all for an hour, or until tomorrow. |
 
 <p align="center">
-  <img src="assets/readme/messages.png" width="640" alt="Seam's window on a Mac: Messages, with Notifications and Clipboard as tabs beside it, texting from the phone's number">
+  <img src="assets/readme/hero-animated.png" width="560" alt="The phone's new messages and notifications in the Mac's menu bar, and text copied on the Mac arriving on the phone a moment later">
 </p>
 
-### Coming soon
+Exactly how each part behaves is in [What Seam does, in detail](docs/features.md).
 
-- 📁 **Files both ways.** Share sheet, drag and drop, or browse your phone like a drive.
-- 📣 **Ring my phone.** Find it down the side of the sofa, even on silent.
+## Private, and you can check
 
-## Works where you work
+Your texts and codes are the last things you'd hand to a stranger's server, so Seam doesn't use one.
 
-| | Today | Next |
-|---|---|---|
-| **Phone** | Android 12+ | |
-| **Computer** | macOS 14+, and Linux with GNOME or KDE Plasma | Windows |
+- **Only your two devices can read it.** Everything is end-to-end encrypted with the [Signal Protocol](https://github.com/signalapp/libsignal), with post-quantum protection. No home-made cryptography.
+- **It works away from home without giving you away.** On the same Wi‑Fi your devices talk directly. Everywhere else they meet through Tor, which hides where you are.
+- **There's no account.** No email, no password, no sign-in, no analytics and no ads.
+- **You don't have to take our word for it.** The code is open, releases are built in public and signed, and [automated tests check the promises](SECURITY.md#what-the-tests-prove-and-what-they-dont). That page also says what they don't cover. An independent audit is planned before 1.0.
 
-The encryption, pairing and sync all live in one shared core, so each new platform is a new app on top, not a rewrite.
-
-## Why Seam?
+## How it compares
 
 | | **Seam** | Bounce Connect | KDE Connect | Phone Link |
 |---|---|---|---|---|
-| **Your computer** | [Mac and Linux today; Windows next](#works-where-you-work) | [Mac](https://bounceconnect.app) | [Linux, Windows, Mac](https://kdeconnect.kde.org/download.html) | [Windows](https://www.microsoft.com/en-us/windows/sync-across-your-devices) |
-| **Works away from home** | ✅ [Through Tor](#private-by-design) | [Same Wi‑Fi only](https://bounceconnect.app) | [Same network, or through your own VPN](https://userbase.kde.org/KDEConnect) | [Over Wi‑Fi or mobile data](https://www.microsoft.com/en-us/windows/sync-across-your-devices) |
-| **Encryption** | [Signal Protocol, end-to-end, post-quantum](#private-by-design) | [AES-256](https://bounceconnect.app) | [TLS](https://invent.kde.org/network/kdeconnect-kde/-/blob/master/README.md) | [Not published](https://support.microsoft.com/en-us/windows/apps/phonelink/frequently-asked-questions-about-the-phone-link) |
-| **Hides where you are** | ✅ [Tor](#private-by-design) | [Not needed (local only)](https://bounceconnect.app/privacy) | [Not needed (local or your own VPN)](https://userbase.kde.org/KDEConnect) | [Not published](https://www.microsoft.com/en-us/windows/sync-across-your-devices) |
-| **Account** | [None](#set-up-in-ten-seconds) | [None](https://bounceconnect.app/privacy) | [None](https://userbase.kde.org/KDEConnect) | [Microsoft account](https://support.microsoft.com/en-us/windows/apps/phonelink/frequently-asked-questions-about-the-phone-link) |
-| **Open source** | ✅ [AGPL-3.0](LICENSE) | [Not stated](https://bounceconnect.app) | ✅ [GPL](https://invent.kde.org/network/kdeconnect-kde/-/blob/master/README.md) | [Not stated](https://www.microsoft.com/en-us/windows/sync-across-your-devices) |
+| **Your computer** | [Mac and Linux today; Windows next](#get-started) | [Mac](https://bounceconnect.app) | [Linux, Windows, Mac](https://kdeconnect.kde.org/download.html) | [Windows](https://www.microsoft.com/en-us/windows/sync-across-your-devices) |
+| **Works away from home** | ✅ [Through Tor](#private-and-you-can-check) | [Same Wi‑Fi only](https://bounceconnect.app) | [Same network, or through your own VPN](https://userbase.kde.org/KDEConnect) | [Over Wi‑Fi or mobile data](https://www.microsoft.com/en-us/windows/sync-across-your-devices) |
+| **Encryption** | [Signal Protocol, end-to-end, post-quantum](#private-and-you-can-check) | [AES-256](https://bounceconnect.app) | [TLS](https://invent.kde.org/network/kdeconnect-kde/-/blob/master/README.md) | [Not published](https://support.microsoft.com/en-us/windows/apps/phonelink/frequently-asked-questions-about-the-phone-link) |
+| **Account** | [None](#get-started) | [None](https://bounceconnect.app/privacy) | [None](https://userbase.kde.org/KDEConnect) | [Microsoft account](https://support.microsoft.com/en-us/windows/apps/phonelink/frequently-asked-questions-about-the-phone-link) |
 | **Price** | [Free](#faq) | [Paid Android app](https://bounceconnect.app) | [Free](https://kdeconnect.kde.org/) | [Comes with Windows](https://www.microsoft.com/en-us/windows/sync-across-your-devices) |
 
-<sub>Each value links to the project's own page it comes from, checked October 2026. Something out of date? Please [open an issue](https://github.com/aveterosystems/seam/issues).</sub>
+Seam can't do everything the others can yet: there's no file sending, calls, media controls or ringing your phone. [Where Seam stands](docs/parity.md) has the full list, feature by feature.
 
-## Set up in ten seconds
+<sub>Each value links to the project's own page it comes from, checked December 2026. Something out of date? Please [open an issue](https://github.com/aveterosystems/seam/issues).</sub>
+
+## Get started
+
+You need a phone with Android 12 or later, and a Mac or a Linux computer.
+
+**1. Install Seam on both**, from the [latest release](https://github.com/aveterosystems/seam/releases/latest):
+
+| | |
+|---|---|
+| **Android** | Open `Seam-<version>-android.apk` on the phone and allow the install. |
+| **Mac** (macOS 14 or later) | Unzip `Seam-<version>-mac.zip` and drag Seam to Applications. Apple hasn't notarized Seam yet, so the first time you open each version, go to **System Settings › Privacy & Security** and click **Open Anyway**. |
+| **Linux** (GNOME or KDE Plasma on Wayland, x86_64 or ARM) | Open [com.avetero.Seam.flatpakref](https://aveterosystems.github.io/seam/com.avetero.Seam.flatpakref) and click **Install** in Software or Discover. [More on Linux](#linux). |
+
+**2. Scan the code** on your computer with Seam on your phone, and check both show the same code.
 
 <p align="center">
   <img src="assets/readme/pairing.png" width="480" alt="Pairing in Seam's window on the Mac, showing a QR code">
 </p>
 
-Open Seam on your computer. Scan the code with your phone. That's it. Away from your Wi‑Fi, through Tor, pairing can take a few minutes, so keep the window open.
+**3. Choose what comes through.** Every app starts off, so no notification leaves your phone until you choose its app. Messages waits for your Allow on the phone.
 
-No account, no email, no password, no sign-in.
+Pairing takes seconds on the same Wi‑Fi. Through Tor it can take a few minutes, so keep the window open.
 
-## Private by design
+The Mac and Android apps check GitHub once a day for updates, ask before installing, and accept only updates signed with Seam's keys. You can turn the check off in Settings. On Linux, updates come through Software, Discover or `flatpak update`. To check a download yourself, see [Checking a release](SECURITY.md#checking-a-release).
 
-Only your two devices can read anything. Not us, not Google or Apple, not anyone on your network.
-
-- **The Signal Protocol**, through Signal's own [libsignal](https://github.com/signalapp/libsignal), with post-quantum protection. No home-made cryptography.
-- **Keys never leave your devices.** They're made on each device and pinned when you pair, so nothing can slip in between.
-- **A new key for every message.** A leaked key opens one message, not your history.
-- **Fast at home, private everywhere.** On the same Wi‑Fi your devices talk directly. Everywhere else they connect through Tor, which also hides where you are. Seam runs no servers that carry your messages.
-- **Open source, signed releases.** Every release is built in public by GitHub Actions and signed with Seam's keys.
-
-### Tested, not just promised
-
-Privacy claims are easy to make. Seam's are checked by automated tests in Rust, Swift and Kotlin, and CI runs them on every change:
-
-- 🚫 **No Google tracking, enforced.** The Android build fails if Firebase, Google's telemetry transport or ML Kit ever sneaks in through a dependency.
-- 📏 **Size gives nothing away.** Tests prove an encrypted message doesn't reveal how long the original was.
-- 🛡️ **Forgeries bounce off.** Tampered, replayed and unknown-sender messages are all rejected.
-- 🧅 **Invisible on Tor.** A test on the real Tor network shows only your paired phone can even find your computer, and that Tor keys never touch the disk. This one needs the live network, so it's run by hand, not by CI.
-- ⏸️ **Paused means paused.** Pause Seam, on the phone or from your computer, and tests check the phone makes no connections and reads no notifications or clipboard until you resume.
-
-What the tests don't do, so you know exactly what you're getting:
-
-- The no-tracking check looks for known Google libraries. It doesn't watch every connection the app makes.
-- The Mac and Linux apps have no tracking libraries, but no test enforces that yet.
-- Tests prove the code does what it says. They're not a replacement for an outside security review.
-
-Found a vulnerability? Please read [SECURITY.md](SECURITY.md) rather than opening an issue.
-
-## Install
-
-Seam is an early release. Expect rough edges, and tell us about them. What changed in each version is in the [changelog](CHANGELOG.md).
-
-Get the phone app and the app for your computer from the [latest release](https://github.com/aveterosystems/seam/releases/latest), or on Linux from Seam's Flatpak repo.
-
-| | |
-|---|---|
-| **Android** (12+) | Open `Seam-<version>-android.apk` on the phone and allow the install. |
-| **Mac** (macOS 14+, Apple silicon or Intel) | Unzip `Seam-<version>-mac.zip` and drag Seam to Applications. Seam isn't notarized by Apple yet, so the first time you open each version, go to **System Settings › Privacy & Security** and click **Open Anyway**. |
-| **Linux** (GNOME or KDE Plasma on Wayland, x86_64 or ARM) | Open [com.avetero.Seam.flatpakref](https://aveterosystems.github.io/seam/com.avetero.Seam.flatpakref) and click **Install** in Software or Discover. See [Linux](#linux) for the terminal, Ubuntu and automatic clipboard. |
-
-The Mac and Android apps keep themselves up to date. They check GitHub once a day, ask before installing, and only accept updates signed with Seam's keys. You can turn this off in Settings. On Linux, updates come through Software, Discover or `flatpak update`, and Flatpak checks each one against Seam's signing key.
+Seam is an early release. Expect rough edges, and [tell us about them](https://github.com/aveterosystems/seam/issues). The [changelog](CHANGELOG.md) says what's new.
 
 ### Linux
 
@@ -160,29 +114,11 @@ sudo apt install flatpak gnome-software-plugin-flatpak
 
 Seam keeps running when you close its window, so notifications still arrive. Turn on **Preferences › General › Open at Login** to have it start with your session.
 
-### Check what you downloaded
+## What's next
 
-Every release is built by GitHub Actions from a tagged commit, and every file carries a GitHub attestation that proves it. With the [GitHub CLI](https://cli.github.com):
-
-```sh
-gh attestation verify Seam-<version>-mac.zip --repo aveterosystems/seam \
-  --signer-workflow aveterosystems/seam/.github/workflows/release.yml \
-  --source-ref refs/tags/v<version>
-```
-
-Run the same for `Seam-<version>-android.apk` and the Linux files. Then check the files are signed by Seam. These fingerprints never change; if one ever does, don't install it.
-
-| App | Signing certificate SHA-256 | Check with |
-|---|---|---|
-| Android | `8da099e274277f70752f943f5081a163d10a434192adee0fc630478844c7459a` | `apksigner verify --print-certs` |
-| Mac | `2049f2317d0b7caeac304b764586b661c8e9393a5a6f8328104bd07cdc05c06a` | `codesign -d --extract-certificates`, then `shasum -a 256` |
-| Linux (Flatpak repo key) | `5BDE2486390C840E44DFC6F4EC4F1E034BDA0CAB` (OpenPGP fingerprint) | `gpg --show-keys apps/linux/flatpak/seam.gpg` |
-
-The same fingerprints are kept in [`release/`](release/). On Linux, Flatpak checks every update against the key Seam was first installed with. To check that key before the first install, see that the `.flatpakref` carries the fingerprint above:
-
-```sh
-curl -sL https://aveterosystems.github.io/seam/com.avetero.Seam.flatpakref | sed -n 's/^GPGKey=//p' | base64 -d | gpg --show-keys
-```
+- **Your phone's files on your computer.** Being built now: [#125](https://github.com/aveterosystems/seam/issues/125).
+- **Sending files both ways**, and **ringing a lost phone**, even on silent.
+- **Windows**, on the same core as the Mac and Linux apps.
 
 ## FAQ
 
@@ -195,7 +131,7 @@ Yes. Free and open source, with no subscription, no ads and no in-app purchases.
 <details>
 <summary><strong>Can you see my messages, clipboard or notifications?</strong></summary>
 
-No. Everything is end-to-end encrypted between your two devices, and Seam runs no servers that carry your data. There are no analytics or tracking either, and [tests keep it that way](#tested-not-just-promised). Besides Tor, the only outside service Seam talks to is GitHub, for the daily update check, which you can turn off.
+No. Everything is end-to-end encrypted between your two devices, and Seam runs no servers that carry your data. There are no analytics or tracking either, and [tests keep it that way](SECURITY.md#what-the-tests-prove-and-what-they-dont). Besides Tor, the only outside service Seam talks to is GitHub, for the daily update check, which you can turn off.
 </details>
 
 <details>
@@ -248,7 +184,7 @@ Seam is one Rust core with a native app on each platform: SwiftUI on the Mac, GT
 
 ## Contributing
 
-Contributions are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md). It covers setup, the security rules every change follows, and how to add a feature.
+Contributions are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md). It covers setup, the security rules every change follows, and how to add a feature. Found a vulnerability? Please read [SECURITY.md](SECURITY.md) rather than opening an issue.
 
 ## Licence
 

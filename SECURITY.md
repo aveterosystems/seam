@@ -40,6 +40,28 @@ Seam is in early development. Until 1.0, only the [latest release](https://githu
 
 Each release is built by `.github/workflows/release.yml` from a tag on `main`, signed in a separate job that needs the maintainer's approval, and checked against the signing-certificate fingerprints pinned in [`release/`](release/). Its notes show how to verify the build attestations and fingerprints. A release signed by any other certificate isn't ours: please report it.
 
+Every release is built by GitHub Actions from a tagged commit, and every file carries a GitHub attestation that proves it. With the [GitHub CLI](https://cli.github.com):
+
+```sh
+gh attestation verify Seam-<version>-mac.zip --repo aveterosystems/seam \
+  --signer-workflow aveterosystems/seam/.github/workflows/release.yml \
+  --source-ref refs/tags/v<version>
+```
+
+Run the same for `Seam-<version>-android.apk` and the Linux files. Then check the files are signed by Seam. These fingerprints never change; if one ever does, don't install it.
+
+| App | Signing certificate SHA-256 | Check with |
+|---|---|---|
+| Android | `8da099e274277f70752f943f5081a163d10a434192adee0fc630478844c7459a` | `apksigner verify --print-certs` |
+| Mac | `2049f2317d0b7caeac304b764586b661c8e9393a5a6f8328104bd07cdc05c06a` | `codesign -d --extract-certificates`, then `shasum -a 256` |
+| Linux (Flatpak repo key) | `5BDE2486390C840E44DFC6F4EC4F1E034BDA0CAB` (OpenPGP fingerprint) | `gpg --show-keys apps/linux/flatpak/seam.gpg` |
+
+The same fingerprints are kept in [`release/`](release/). On Linux, Flatpak checks every update against the key Seam was first installed with. To check that key before the first install, see that the `.flatpakref` carries the fingerprint above:
+
+```sh
+curl -sL https://aveterosystems.github.io/seam/com.avetero.Seam.flatpakref | sed -n 's/^GPGKey=//p' | base64 -d | gpg --show-keys
+```
+
 ## How Seam is protected
 
 - End-to-end encryption with the Signal Protocol, through Signal's own libsignal (pinned release): PQXDH post-quantum session setup and the triple ratchet
@@ -50,3 +72,19 @@ Each release is built by `.github/workflows/release.yml` from a tag on `main`, s
 - Every connection, on Wi‑Fi or through Tor, is a second encrypted, mutually authenticated channel (Noise, then each side signs with the key pinned at pairing)
 - Security properties are tested in `core/seam-core`, the Swift and Kotlin bindings and the apps; the threat model lists what isn't covered yet
 - An independent audit is planned before 1.0
+
+## What the tests prove, and what they don't
+
+Privacy claims are easy to make. Seam's are checked by automated tests in Rust, Swift and Kotlin, and CI runs them on every change:
+
+- 🚫 **No Google tracking, enforced.** The Android build fails if Firebase, Google's telemetry transport or ML Kit ever sneaks in through a dependency.
+- 📏 **Size gives nothing away.** Tests prove an encrypted message doesn't reveal how long the original was.
+- 🛡️ **Forgeries bounce off.** Tampered, replayed and unknown-sender messages are all rejected.
+- 🧅 **Invisible on Tor.** A test on the real Tor network shows only your paired phone can even find your computer, and that Tor keys never touch the disk. This one needs the live network, so it's run by hand, not by CI.
+- ⏸️ **Paused means paused.** Pause Seam, on the phone or from your computer, and tests check the phone makes no connections and reads no notifications or clipboard until you resume.
+
+What the tests don't do, so you know exactly what you're getting:
+
+- The no-tracking check looks for known Google libraries. It doesn't watch every connection the app makes.
+- The Mac and Linux apps have no tracking libraries, but no test enforces that yet.
+- Tests prove the code does what it says. They're not a replacement for an outside security review.
