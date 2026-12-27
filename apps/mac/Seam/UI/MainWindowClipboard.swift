@@ -12,58 +12,61 @@ struct ClipboardPane: View {
     @Environment(\.accessibilityReduceMotion) private var reduce
 
     var body: some View {
+        Group {
+            if controller.clipboard.clips.isEmpty { empty } else { list }
+        }
+        .animation(Motion.spatial(reduce), value: controller.clipboard.clips.map(\.id))
+    }
+
+    /// Centred, as the other tabs' are: off (which clears the copies), then what's waiting, then nothing yet.
+    @ViewBuilder private var empty: some View {
+        if !controller.clipboardSync {
+            EmptyPane(symbol: "doc.on.clipboard", title: "Clipboard sync is off", detail: "Turn it on to share copies with \(phoneName).",
+                      action: ("Turn on", { controller.setClipboardSync(true) }))
+        } else if waits {
+            EmptyPane(symbol: "clock", title: waitingWords(count: UInt32(controller.waiting)), detail: "Sends when \(phoneName) is back.")
+        } else {
+            EmptyPane(symbol: "doc.on.clipboard", title: "Nothing copied yet",
+                      detail: "Copies to and from \(phoneName) show here for a day, or until Seam quits. \(Self.privacy)")
+        }
+    }
+
+    // What's proven: the core never sends an item marked private (clipboard/tests.rs).
+    // A password copied as plain text isn't recognised, so it isn't promised
+    private static let privacy = "Copies a password manager or app marks private never leave this Mac."
+
+    /// Something is queued for a phone that's away.
+    private var waits: Bool { controller.waiting > 0 && !controller.connected }
+
+    private var list: some View {
         // The same list as Notifications: one look across the window's tabs. Rows select; a
-        // double-click, Return or ⌘C copies, as clipboard history apps do
+        // double-click, Return or ⌘C copies, as clipboard history apps do. No header: the tab says
+        // Clipboard already
         List(selection: $selected) {
-            // Only when there's something to say: an empty grouped section still draws its box
-            if !controller.clipboardSync || (controller.waiting > 0 && !controller.connected) {
-            Section {
-                if !controller.clipboardSync {
-                    LabeledContent {
-                        Button("Turn on") { controller.setClipboardSync(true) }
-                    } label: {
-                        Label("Clipboard sync is off", systemImage: "doc.on.clipboard")
-                    }
-                    .listRowSeparator(.hidden)
+            if waits {
+                Label {
+                    Text("\(Text(waitingWords(count: UInt32(controller.waiting))).fontWeight(.semibold)) · sends when \(phoneName) is back")
+                } icon: {
+                    Image(systemName: "clock")
                 }
-                if controller.waiting > 0, !controller.connected {
-                    Label {
-                        Text("\(Text(waitingWords(count: UInt32(controller.waiting))).fontWeight(.semibold)) · sends when \(phoneName) is back")
-                    } icon: {
-                        Image(systemName: "clock")
-                    }
-                    .foregroundStyle(.secondary)
-                    .listRowSeparator(.hidden)
-                    .transition(.opacity)
-                }
-            }
-            }
-            Section {
-                if controller.clipboard.clips.isEmpty {
-                    VStack(spacing: 6) {
-                        Image(systemName: "doc.on.clipboard").font(.title2).foregroundStyle(.tertiary)
-                        Text("Nothing copied yet").font(.headline)
-                        Text(controller.clipboardSync ? "Copies to and from \(phoneName) show here for a day." : "Turn on sync to share copies with \(phoneName).")
-                            .foregroundStyle(.secondary).multilineTextAlignment(.center)
-                    }
-                    .frame(maxWidth: .infinity).padding(.vertical, 24)
-                }
-                ForEach(controller.clipboard.clips) { clip in
-                    ClipRow(clip: clip, controller: controller).tag(clip.id).transition(.arrive(reduce))
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    // What's proven: the core never sends an item marked private (clipboard/tests.rs).
-                    // A password copied as plain text isn't recognised, so it isn't promised
-                    Text("Copies a password manager or app marks private never leave this Mac.")
-                    Text("Copies are kept in memory for a day, and gone when Seam quits.")
-                }
-                .font(.callout).foregroundStyle(.secondary)
-                .padding(.top, 6)
+                .foregroundStyle(.secondary)
+                .readableWidth()
                 .listRowSeparator(.hidden)
                 .selectionDisabled()
-            } header: {
-                Text("Recent copies")
+                .transition(.opacity)
             }
+            ForEach(controller.clipboard.clips) { clip in
+                ClipRow(clip: clip, controller: controller).tag(clip.id).transition(.arrive(reduce))
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(Self.privacy)
+                Text("Copies are kept in memory for a day, and gone when Seam quits.")
+            }
+            .font(.callout).foregroundStyle(.secondary)
+            .padding(.top, 6)
+            .readableWidth()
+            .listRowSeparator(.hidden)
+            .selectionDisabled()
         }
         .listStyle(.inset(alternatesRowBackgrounds: false))
         // The list's menu replaces each row's, so the row's actions are here
@@ -79,9 +82,6 @@ struct ClipboardPane: View {
             copy(selected)
             return []
         }
-        .frame(maxWidth: 720)
-        .frame(maxWidth: .infinity)
-        .animation(Motion.spatial(reduce), value: controller.clipboard.clips.map(\.id))
     }
 
     private var phoneName: String {
@@ -141,6 +141,7 @@ private struct ClipRow: View {
             .animation(Motion.ease(0.2), value: hovering || copied || focus != nil)
         }
         .padding(.vertical, 6)
+        .readableWidth()
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
     }
