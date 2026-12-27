@@ -1614,6 +1614,152 @@ public func FfiConverterTypeComputerListener_lower(_ value: ComputerListener) ->
 
 
 /**
+ * A folder's entries, kept while they're paged.
+ */
+public protocol FileListingProtocol: AnyObject, Sendable {
+    
+    /**
+     * The `seam.v1.FolderPage` from this entry on: its offset, total and entries. The phone adds
+     * the ids.
+     */
+    func page(offset: UInt32)  -> Data
+    
+}
+/**
+ * A folder's entries, kept while they're paged.
+ */
+open class FileListing: FileListingProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_seam_ffi_fn_clone_filelisting(self.handle, $0) }
+    }
+    /**
+     * `entries`: a `seam.v1.FolderPage` with every entry in it. `top`: they're the places. One
+     * that couldn't be asked for (its name isn't a file's) is left out.
+     */
+public convenience init(entries: Data, top: Bool) {
+    let handle =
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_seam_ffi_fn_constructor_filelisting_new(
+        FfiConverterData.lower(entries),
+        FfiConverterBool.lower(top),uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_seam_ffi_fn_free_filelisting(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * The `seam.v1.FolderPage` from this entry on: its offset, total and entries. The phone adds
+     * the ids.
+     */
+open func page(offset: UInt32) -> Data  {
+    return try!  FfiConverterData.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_seam_ffi_fn_method_filelisting_page(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(offset),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFileListing: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = FileListing
+
+    public static func lift(_ handle: UInt64) throws -> FileListing {
+        return FileListing(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: FileListing) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FileListing {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: FileListing, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFileListing_lift(_ handle: UInt64) throws -> FileListing {
+    return try FfiConverterTypeFileListing.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFileListing_lower(_ value: FileListing) -> UInt64 {
+    return FfiConverterTypeFileListing.lower(value)
+}
+
+
+
+
+
+
+/**
  * Opens one received file's chunks, in order, and checks it wasn't cut short.
  */
 public protocol FileReceiverProtocol: AnyObject, Sendable {
@@ -5264,6 +5410,12 @@ public protocol TorStreamProtocol: AnyObject, Sendable {
     func listen(listener: TorStreamListener) 
     
     /**
+     * Bytes sent and not written yet: what a slow or stuck peer makes this side hold. Means nothing
+     * once the stream is closed.
+     */
+    func queued()  -> UInt64
+    
+    /**
      * False once the stream is closed (the bytes won't go).
      */
     func send(bytes: Data)  -> Bool
@@ -5342,6 +5494,19 @@ open func listen(listener: TorStreamListener)  {try! rustCall() {
         FfiConverterTypeTorStreamListener_lower(listener),uniffiCallStatus
     )
 }
+}
+    
+    /**
+     * Bytes sent and not written yet: what a slow or stuck peer makes this side hold. Means nothing
+     * once the stream is closed.
+     */
+open func queued() -> UInt64  {
+    return try!  FfiConverterUInt64.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_seam_ffi_fn_method_torstream_queued(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
 }
     
     /**
@@ -11626,6 +11791,70 @@ public func diagnosticsRecord(source: String, event: String)  {try! rustCall() {
 }
 }
 /**
+ * Said in the Hello by a device that shows its files, or looks through them.
+ */
+public func filesCapability() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_seam_ffi_fn_func_files_capability(uniffiCallStatus
+    )
+})
+}
+/**
+ * Said in the Hello next to [`files_capability`] while Files is switched off on this phone, so the
+ * computer lets go of what it holds.
+ */
+public func filesOff() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_seam_ffi_fn_func_files_off(uniffiCallStatus
+    )
+})
+}
+/**
+ * True if this `seam.v1.FilePath` can only name something below its volume (or is the top). The
+ * phone still has to check where it really leads.
+ */
+public func isFilePath(path: Data) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_seam_ffi_fn_func_is_file_path(
+        FfiConverterData.lower(path),uniffiCallStatus
+    )
+})
+}
+/**
+ * True if this is a JPEG small enough to go as a thumbnail.
+ */
+public func isFileThumbnail(data: Data) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_seam_ffi_fn_func_is_file_thumbnail(
+        FfiConverterData.lower(data),uniffiCallStatus
+    )
+})
+}
+/**
+ * The most thumbnails asked for at once.
+ */
+public func maxThumbnails() -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_seam_ffi_fn_func_max_thumbnails(uniffiCallStatus
+    )
+})
+}
+/**
+ * A thumbnail's longest side.
+ */
+public func thumbnailSide() -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_seam_ffi_fn_func_thumbnail_side(uniffiCallStatus
+    )
+})
+}
+/**
  * "12 min ago", "today at 14:02"; `just_now` for under a minute ("just now", or "now").
  */
 public func agoWords(atMs: Int64, nowMs: Int64, justNow: String, time: TimeWords) -> String  {
@@ -11998,6 +12227,24 @@ private let initializationResult: InitializationResult = {
     if (uniffi_seam_ffi_checksum_func_diagnostics_record() != 1956) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_seam_ffi_checksum_func_files_capability() != 9555) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_seam_ffi_checksum_func_files_off() != 7465) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_seam_ffi_checksum_func_is_file_path() != 42550) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_seam_ffi_checksum_func_is_file_thumbnail() != 57772) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_seam_ffi_checksum_func_max_thumbnails() != 60763) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_seam_ffi_checksum_func_thumbnail_side() != 53049) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_seam_ffi_checksum_func_ago_words() != 35036) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -12280,6 +12527,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_seam_ffi_checksum_method_samewifi_is_lan_address() != 36984) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_seam_ffi_checksum_method_filelisting_page() != 3920) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_seam_ffi_checksum_method_timewords_time() != 8766) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -12346,6 +12596,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_seam_ffi_checksum_method_torstream_listen() != 12116) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_seam_ffi_checksum_method_torstream_queued() != 879) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_seam_ffi_checksum_method_torstream_send() != 32431) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -12383,6 +12636,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_seam_ffi_checksum_constructor_computer_new() != 37231) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_seam_ffi_checksum_constructor_filelisting_new() != 16996) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_seam_ffi_checksum_constructor_pictureassembler_new() != 63688) {

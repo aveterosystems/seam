@@ -9,6 +9,8 @@ import com.avetero.seam.protocol.v1.ClientFrame
 import com.avetero.seam.protocol.v1.Control
 import com.avetero.seam.protocol.v1.Delivered
 import com.avetero.seam.protocol.v1.Envelope
+import com.avetero.seam.protocol.v1.FileChunk
+import com.avetero.seam.protocol.v1.FileWindow
 import com.avetero.seam.protocol.v1.PairAccept
 import com.avetero.seam.protocol.v1.Payload
 import com.avetero.seam.protocol.v1.ServerFrame
@@ -77,6 +79,10 @@ internal open class FakeLan(var macs: Map<LanAddress, SeamDevice>) : Lan {
     val lost = mutableListOf<Envelope>()
     /** Every envelope that arrived, as sent (duplicates included). */
     val envelopes = mutableListOf<Envelope>()
+    /** Every piece of a file the phone sent. */
+    val chunks = mutableListOf<FileChunk>()
+    /** What every link says it still has to write: a Mac that reads slowly, or not at all. */
+    var queued = 0L
 
     override fun discover(found: (LanAddress) -> Unit, lost: (LanAddress) -> Unit) {
         discovering = true
@@ -115,6 +121,7 @@ internal open class FakeLan(var macs: Map<LanAddress, SeamDevice>) : Lan {
         var drops = false
         var corrupts = false
         private var authed = false
+        override val queued get() = this@FakeLan.queued
         override fun send(frame: ByteArray): Boolean {
             if (closed) return false
             if (drops || ch == null) return true.also { refuse("dropped") }
@@ -160,6 +167,7 @@ internal open class FakeLan(var macs: Map<LanAddress, SeamDevice>) : Lan {
                     if (acks) delivered(c.send.msgId)
                 }
                 ClientFrame.FrameCase.DELIVERED -> delivered++
+                ClientFrame.FrameCase.FILE_CHUNK -> chunks += c.fileChunk
                 else -> Unit
             }
         }
@@ -202,6 +210,7 @@ internal open class FakeLan(var macs: Map<LanAddress, SeamDevice>) : Lan {
         }
         private fun reply(f: ServerFrame.Builder) = listener.onFrame(ch!!.send(f.build().toByteArray()))
         fun deliverToPhone(env: ByteArray) = reply(ServerFrame.newBuilder().setDeliver(Envelope.parseFrom(env)))
+        fun window(w: FileWindow) = reply(ServerFrame.newBuilder().setFileWindow(w))
         fun drop() = listener.onClosed("dropped")
         fun delivered(id: ByteString) = reply(ServerFrame.newBuilder().setDelivered(Delivered.newBuilder().setMsgId(id)))
     }

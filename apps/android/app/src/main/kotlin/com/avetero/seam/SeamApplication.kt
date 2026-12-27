@@ -6,6 +6,7 @@ import android.os.Build
 import android.provider.Settings
 import com.avetero.seam.feature.StatusFeature
 import com.avetero.seam.feature.clipboard.ClipboardFeature
+import com.avetero.seam.feature.files.FilesFeature
 import com.avetero.seam.feature.messages.MessagesFeature
 import com.avetero.seam.feature.messages.PauseWatch
 import com.avetero.seam.feature.notifications.NotificationsFeature
@@ -19,6 +20,7 @@ import com.avetero.seam.session.KeystoreStateStore
 import com.avetero.seam.session.NsdLan
 import com.avetero.seam.session.PrefsSettingsStore
 import com.avetero.seam.crypto.Tor
+import com.avetero.seam.crypto.filesCapability
 import com.avetero.seam.session.TorLan
 import com.avetero.seam.session.Session
 import java.io.File
@@ -63,6 +65,7 @@ class SeamApplication : Application() {
             settingsStore = PrefsSettingsStore(this),
             pendingStore = FilePendingStore(File(noBackupFilesDir, "seam")),
             appVersion = BuildConfig.VERSION_NAME,
+            capabilities = if (filesInThisBuild) listOf(filesCapability()) else emptyList(),
             scope = CoroutineScope(
                 SupervisorJob() + Dispatchers.Default.limitedParallelism(1) +
                     CoroutineExceptionHandler { _, _ -> if (::session.isInitialized) session.internalError() },
@@ -71,17 +74,12 @@ class SeamApplication : Application() {
         // Screens find each one by type (session.feature<T>()): a new feature is one line here
         val notifications = NotificationsFeature(this, session)
         val messages = MessagesFeature(this, session, smsAvailable = BuildConfig.FLAVOR == "full", notifications = notifications)
-        listOf(StatusFeature(this), ClipboardFeature(this, session), notifications, messages).forEach(session::register)
+        val files = FilesFeature.create(this, session, enabled = filesInThisBuild)
+        listOf(StatusFeature(this), ClipboardFeature(this, session), notifications, messages, files).forEach(session::register)
         // The computer asked for conversations before the user allowed it: ask once, by its name
-        messages.onAsk = { ask ->
-            val name = when (val st = session.state.value) {
-                is SessionState.Connected -> st.macName
-                is SessionState.Idle -> st.macName
-                is SessionState.Connecting -> st.macName
-                else -> "your computer"
-            }
-            MessagesAsk.post(this, name, ask)
-        }
+        messages.onAsk = { ask -> MessagesAsk.post(this, computerName(), ask) }
+        files.onAsk = { ask -> FilesAsk.post(this, computerName(), ask) }
+        files.onAskOver = { FilesAsk.cancel(this) }
         session.start()
         // Checks only once paired and the user has answered the updates question (SR-17-04)
         updater = Updater(this) { session.paired }.also { it.start() }
@@ -90,6 +88,8 @@ class SeamApplication : Application() {
         CoroutineScope(Dispatchers.Main).launch {
             session.pairingOutcome.collect {
                 if (it != PairingOutcome.NewMac) return@collect
+                // Straight from one computer to another: the old one's ask goes, whose Allow does nothing now
+                MessagesAsk.cancel(this@SeamApplication)
                 _pairedAt.value = System.currentTimeMillis()
                 ui.edit().putLong(PAIRED_AT, _pairedAt.value!!).apply()
             }
@@ -113,6 +113,13 @@ class SeamApplication : Application() {
                 ui.edit().remove(PAIRED_AT).apply()
             }
         }
+    }
+
+    private fun computerName(): String = when (val st = session.state.value) {
+        is SessionState.Connected -> st.macName
+        is SessionState.Idle -> st.macName
+        is SessionState.Connecting -> st.macName
+        else -> "your computer"
     }
 
     private companion object {

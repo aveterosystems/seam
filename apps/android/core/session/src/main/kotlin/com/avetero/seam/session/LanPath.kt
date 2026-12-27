@@ -113,6 +113,8 @@ internal class LanPath(
         return link?.send(bytes) == true
     }
 
+    override val queued get() = link?.queued ?: 0
+
     private fun tryNext() {
         if (link != null || authed || !wanted()) return
         val next = found.firstOrNull()

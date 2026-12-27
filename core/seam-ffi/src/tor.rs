@@ -10,7 +10,7 @@
 //! uses TLS in process, so nothing else is affected (SR-33-12).
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use seam_tor::{Blocked, DiscoveryKey, OnionAddress, ServiceKey, TorNode, TorStatus};
@@ -241,6 +241,8 @@ impl Drop for TorService {
 #[derive(uniffi::Object)]
 pub struct TorStream {
     writes: mpsc::UnboundedSender<Vec<u8>>,
+    /// Bytes sent and not written yet.
+    queue: Arc<AtomicU64>,
     reader: Mutex<Option<Box<dyn AsyncRead + Send + Unpin>>>,
     closed: Arc<AtomicBool>,
     /// Set once to stop both directions; it stays set, so a task that starts later sees it too.
@@ -265,12 +267,16 @@ impl TorStream {
             Arc::new(watch::Sender::new(false)),
         );
         let (done, halt) = (closed.clone(), stop.subscribe());
+        let queue = Arc::new(AtomicU64::new(0));
+        let waiting = queue.clone();
         handle.spawn(async move {
             loop {
                 tokio::select! {
                     biased; // what was queued before a shutdown still goes, e.g. an Unpair goodbye
                     next = queued.recv() => match next {
-                        Some(bytes) if write.write_all(&bytes).await.is_ok() && write.flush().await.is_ok() => {}
+                        Some(bytes) if write.write_all(&bytes).await.is_ok() && write.flush().await.is_ok() => {
+                            waiting.fetch_sub(bytes.len() as u64, Ordering::SeqCst);
+                        }
                         _ => break,
                     },
                     () = stopped(halt.clone()) => {
@@ -291,6 +297,7 @@ impl TorStream {
         });
         Arc::new(Self {
             writes,
+            queue,
             reader: Mutex::new(Some(Box::new(read))),
             closed,
             stop,
@@ -303,7 +310,15 @@ impl TorStream {
 impl TorStream {
     /// False once the stream is closed (the bytes won't go).
     pub fn send(&self, bytes: Vec<u8>) -> bool {
+        let len = bytes.len() as u64;
+        self.queue.fetch_add(len, Ordering::SeqCst);
         !self.closed.load(Ordering::SeqCst) && self.writes.send(bytes).is_ok()
+    }
+
+    /// Bytes sent and not written yet: what a slow or stuck peer makes this side hold. Means nothing
+    /// once the stream is closed.
+    pub fn queued(&self) -> u64 {
+        self.queue.load(Ordering::SeqCst)
     }
 
     /// Starts reading: every chunk to `listener.on_bytes`, then `on_closed` once. Only the first
@@ -449,6 +464,22 @@ mod tests {
             got.recv_timeout(Duration::from_millis(200)).is_err(),
             "once"
         );
+    }
+
+    /// What a peer that reads nothing makes this side hold can be seen, and goes down as it reads.
+    #[test]
+    fn what_waits_to_be_written_is_counted() {
+        let rt = rt();
+        let (a, b) = stream_pair(&rt); // holds 64 KiB between them
+        assert!(a.send(vec![1; 200_000]) && a.send(vec![2; 50_000]));
+        std::thread::sleep(Duration::from_millis(50));
+        assert_eq!(a.queued(), 250_000);
+        let _got = collect(&b);
+        let end = std::time::Instant::now() + Duration::from_secs(5);
+        while a.queued() > 0 {
+            assert!(std::time::Instant::now() < end, "{} left", a.queued());
+            std::thread::sleep(Duration::from_millis(5));
+        }
     }
 
     #[test]

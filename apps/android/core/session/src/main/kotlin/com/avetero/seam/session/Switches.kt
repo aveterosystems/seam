@@ -21,6 +21,8 @@ internal class Switches(
     private val device: SeamDevice,
     private val store: SettingsStore,
     private val appVersion: String,
+    /** What this build can do beyond the core's own list. */
+    private val capabilities: List<String> = emptyList(),
 ) {
     private val _settings = MutableStateFlow(ConnectionSettings())
     /** The connection switches, and what the Mac allows. */
@@ -55,10 +57,13 @@ internal class Switches(
      * The next Hello telling the Mac these switches, counted up in the app data now; the session
      * seals it and persists both in one write before anything is sent. Null if there's no Mac to tell.
      */
-    /** [open]: the links this phone has open to the Mac now, so the Mac can close any it holds that died. */
-    fun nextHello(wifi: Boolean = this.wifi, tor: Boolean = this.tor, open: List<PeerPath> = emptyList()): Payload? {
+    /**
+     * [open]: the links this phone has open to the Mac now, so the Mac can close any it holds that died.
+     * [says]: what the features add ([Feature.says]).
+     */
+    fun nextHello(wifi: Boolean = this.wifi, tor: Boolean = this.tor, open: List<PeerPath> = emptyList(), says: List<String> = emptyList()): Payload? {
         // The pause goes in the Hello, so the Mac learns it in order (SR-32-01)
-        val facts = HelloFacts(appVersion, "android", enabled(wifi, tor), open, _settings.value.pausedUntil, coreCapabilities() + PAUSE_CAPABILITY)
+        val facts = HelloFacts(appVersion, "android", enabled(wifi, tor), open, _settings.value.pausedUntil, coreCapabilities() + PAUSE_CAPABILITY + capabilities + says)
         val next = device.nextHello(facts) ?: return null
         syncPeer()
         return Payload.parseFrom(next)

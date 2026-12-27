@@ -11,6 +11,7 @@ import com.avetero.seam.protocol.v1.ClientFrame
 import com.avetero.seam.protocol.v1.Control
 import com.avetero.seam.protocol.v1.Delivered
 import com.avetero.seam.protocol.v1.Envelope
+import com.avetero.seam.protocol.v1.FileChunk
 import com.avetero.seam.protocol.v1.Hello
 import com.avetero.seam.protocol.v1.Payload
 import com.avetero.seam.protocol.v1.ServerFrame
@@ -23,6 +24,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 sealed interface SessionState {
     data object Unpaired : SessionState
@@ -60,6 +63,8 @@ class Session(
     /** Direct-link envelopes the Mac hasn't acked yet, kept across process deaths. */
     private val pendingStore: PendingStore = MemoryPendingStore(),
     private val appVersion: String = "",
+    /** What this build can do beyond the core's own list, for the Hello. */
+    capabilities: List<String> = emptyList(),
 ) : SessionApi {
     private val _state = MutableStateFlow<SessionState>(SessionState.Unpaired)
     val state: StateFlow<SessionState> = _state
@@ -86,7 +91,7 @@ class Session(
     private var storageBlocked = false
     private val device: SeamDevice = openDevice()
 
-    private val switches = Switches(device, settingsStore, appVersion).apply { load() }
+    private val switches = Switches(device, settingsStore, appVersion, capabilities).apply { load() }
 
     @PublishedApi internal val features = mutableListOf<Feature>()
     private val outbox = Outbox(pendingStore, now)
@@ -142,6 +147,8 @@ class Session(
     private var lastReconnect = Long.MIN_VALUE / 2
     /** Paths that authenticated and haven't gone down since: only their drop can lose an unacked envelope. */
     private val upPaths = mutableSetOf<Path>()
+    /** The way for a file's data over each of [upPaths]: a new one every time the path comes up. */
+    private val fileLinks = mutableMapOf<Path, FileLink>()
     /** Each envelope sent and not yet acked, timing the link it went on (see [watchAck]). */
     private val ackWatch = mutableMapOf<ByteString, Job>()
 
@@ -447,12 +454,29 @@ class Session(
     /** Read from any thread: the switches are a StateFlow. */
     override fun pausedNow(): Boolean = paused()
 
-    override fun send(payload: Payload) {
+    override fun saysChanged() {
         scope.launch {
             if (mac == null || pairing.active) return@launch
+            queueHello()
+            reconsider()
+            if (canSend() || canSendHello()) flush()
+        }
+    }
+
+    override fun keepOpen() {
+        scope.launch { if (direct?.up == true) wake.touch(Wakefulness.REPLY_WINDOW_MS) }
+    }
+
+    override fun send(payload: Payload) = queue(payload, null)
+
+    override fun send(payload: Payload, still: () -> Boolean) = queue(payload, still)
+
+    private fun queue(payload: Payload, still: (() -> Boolean)?) {
+        scope.launch {
+            if (mac == null || pairing.active || still?.invoke() == false) return@launch
             val rules = payloadRules(payload.toByteArray())
             if (paused() && rules.paused) return@launch // nothing is captured while paused
-            outbox.add(payload, rules)
+            outbox.add(payload, rules, still)
             if (canSend()) flush() else if (!rules.lazy) reconsider() // a copy connects; a battery update waits
         }
     }
@@ -463,6 +487,7 @@ class Session(
         val request = pairing.request()
         if (request == null) {
             upPaths += path
+            fileLinks[path] = LinkForFiles(path)
             return becameConnected()
         }
         if (pairingVia != null) return path.stop() // lost the race: one pairing channel is enough
@@ -484,7 +509,27 @@ class Session(
                 ackWatch.remove(frame.delivered.msgId)?.cancel()
                 if (paused()) reconsider(connect = false) // the last thing the Mac had to confirm
             }
+            // Progress on a file the Mac is getting is activity, so the connection stays while it moves
+            ServerFrame.FrameCase.FILE_WINDOW -> fileLinks[path]?.takeIf { !pairing.active && !paused() }?.let { link ->
+                val moves = features.map { runCatching { it.receiveWindow(frame.fileWindow, link) }.getOrDefault(false) }
+                if (moves.any { it }) wake.touch()
+            }
             else -> Unit
+        }
+    }
+
+    /** Called from a feature's own thread; the link itself is only ever touched on the session's. */
+    private inner class LinkForFiles(private val path: Path) : FileLink {
+        override suspend fun send(chunk: FileChunk, still: () -> Boolean): Boolean = withContext(scope.coroutineContext.minusKey(Job)) {
+            fun open() = path in upPaths && fileLinks[path] === this@LinkForFiles && !paused() && still()
+            withTimeoutOrNull(FILE_ROOM_WAIT_MS) {
+                var wait = 5L
+                while (open() && path.queued > MAX_FILE_QUEUED) {
+                    delay(wait)
+                    wait = minOf(wait * 2, 100)
+                }
+            } ?: return@withContext false // the Mac takes nothing
+            open() && path.send(ClientFrame.newBuilder().setFileChunk(chunk).build())
         }
     }
 
@@ -603,7 +648,7 @@ class Session(
                 val bytes = next.toByteArray()
                 val e = device.seal(m.id, bytes, payloadRules(bytes).ttlS)
                 persist() // the ratchet moved: save before anything leaves, or a crash could reuse a key
-                e
+                Envelope.parseFrom(e)
             } catch (e: SeamException) {
                 trace("seal failed, dropped: ${next.bodyCase} $e")
                 outbox.removeNext()
@@ -611,9 +656,9 @@ class Session(
             } catch (_: Exception) {
                 return fail(SAVE_FAILED)
             }
-            outbox.removeNext()
+            outbox.removeNext(env.msgId)
             trace("flush: ${next.bodyCase} ${next.serializedSize} bytes")
-            if (!sendEnvelope(env, hello = next.isHello())) return
+            if (!sendSealed(env, hello = next.isHello())) return
             wake.touchAfter(next)
         }
     }
@@ -654,7 +699,7 @@ class Session(
     }
 
     /** Over Same Wi‑Fi when it's up and allowed at both ends, else Tor; while pairing, only the pairing channel. */
-    private fun sendEnvelope(env: ByteArray, hello: Boolean = false): Boolean = sendSealed(Envelope.parseFrom(env), hello)
+    private fun sendEnvelope(env: ByteArray): Boolean = sendSealed(Envelope.parseFrom(env))
 
     /**
      * A [hello] may use any open path this phone allows, so a change of switches always reaches the
@@ -806,7 +851,7 @@ class Session(
 
     /** Only the latest Hello matters: it replaces any still queued. */
     private fun queueHello(wifi: Boolean = switches.wifi, tor: Boolean = switches.tor) =
-        outbox.replaceHello(switches.nextHello(wifi, tor, upPaths.map(::pathOf)))
+        outbox.replaceHello(switches.nextHello(wifi, tor, upPaths.map(::pathOf), features.flatMap { it.says }))
 
     /** Closes both paths and stops looking for the Mac. */
     private fun closePaths() = paths.forEach { stopPath(it) }
@@ -854,6 +899,11 @@ internal const val SAVE_FAILED = "Couldn't save Seam's data on this phone. Free 
 
 /** No ack for this long on one link while the other is up: that link is taken for dead. */
 internal const val ACK_TIMEOUT_MS = 8_000L
+
+/** A file's next piece waits while more than this is queued on its link: one piece going out and one behind it. */
+internal const val MAX_FILE_QUEUED = 256 * 1024L
+/** The Mac gives up on a file that stands still after 30 s; this phone a little later. */
+internal const val FILE_ROOM_WAIT_MS = 60_000L
 
 /** This phone's Hello lists it: the Mac may ask it to pause ([macPause]). */
 internal const val PAUSE_CAPABILITY = "pause.v1"

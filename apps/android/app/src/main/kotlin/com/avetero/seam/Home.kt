@@ -143,6 +143,10 @@ internal fun Home(
     messages: MessagesSummary? = null,
     onOpenMessages: () -> Unit = {},
     onAllowMessages: () -> Unit = {},
+    /** Files' row; null hides it. */
+    files: FilesSummary? = null,
+    onOpenFiles: () -> Unit = {},
+    onAllowFiles: () -> Unit = {},
 ) {
     val macLook = mac?.let { Looks.mac(it, look) }
     var macOpen by remember { mutableStateOf(false) }
@@ -196,6 +200,7 @@ internal fun Home(
                 val pause = look.short.takeIf { look.pausedHere }
                 if (messages != null) MessagesItem(messages, onOpenMessages, onAllowMessages)
                 if (notifications != null) NotificationsItem(notifications, paused = pause != null, onOpen = onOpenNotifications)
+                if (files != null) FilesItem(files, onOpenFiles, onAllowFiles)
                 AutoClipboardItem(clipboard, pause)
             }
         }

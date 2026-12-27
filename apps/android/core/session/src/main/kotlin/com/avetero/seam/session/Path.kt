@@ -26,6 +26,9 @@ internal interface Path {
     fun restart()
 
     fun send(frame: ClientFrame): Boolean
+
+    /** Bytes accepted by [send] and not written yet. */
+    val queued: Long
 }
 
 /** What a [Path] reports to Session. */
@@ -45,6 +48,8 @@ internal interface PathEvents {
 /** A plain byte pipe under a path: a TCP socket on Same Wi‑Fi, or a stream through Tor. */
 interface Link {
     fun send(frame: ByteArray): Boolean
+    /** Bytes accepted by [send] and not written yet. */
+    val queued: Long get() = 0
     fun close()
     /** Closes at once, dropping anything still queued: for a peer that never proved who it is. */
     fun abort() = close()

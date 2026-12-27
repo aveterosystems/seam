@@ -16,6 +16,7 @@ import android.os.BatteryManager
 import android.os.PowerManager
 import com.avetero.seam.feature.clipboard.AutoClipboard
 import com.avetero.seam.feature.clipboard.ClipboardFeature
+import com.avetero.seam.feature.files.FilesFeature
 import com.avetero.seam.session.CpuPlan
 import com.avetero.seam.session.SessionState
 import kotlinx.coroutines.CoroutineScope
@@ -55,7 +56,7 @@ class ConnectionService : Service() {
         })
         scope.launch { session.cpu.collect(::followCpu) }
         scope.launch {
-            combine(session.state, session.settings.map { it.pausedUntil }.distinctUntilChanged(), ::Pair).collectLatest { (state, pausedUntil) ->
+            combine(session.state, session.settings.map { it.pausedUntil }.distinctUntilChanged(), session.feature<FilesFeature>().looking, ::Triple).collectLatest { (state, pausedUntil, looking) ->
                 SeamTile.refresh(this@ConnectionService)
                 val now = System.currentTimeMillis()
                 val paused = pausedUntil > now
@@ -65,7 +66,8 @@ class ConnectionService : Service() {
                             ?: (state as SessionState.Idle).macName
                         val text = when {
                             paused -> pausedLabel(pausedUntil, now)
-                            state is SessionState.Connected -> "Connected to $name"
+                            // Never which folder or file
+                            state is SessionState.Connected -> if (looking) "$name is looking at your files" else "Connected to $name"
                             state is SessionState.Connecting -> "Reconnecting to $name"
                             else -> "Paired with $name"
                         }

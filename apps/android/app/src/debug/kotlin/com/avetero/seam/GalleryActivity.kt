@@ -33,7 +33,7 @@ import com.avetero.seam.session.SessionState
  * Debug builds only: the real screens with the prototype's sample data, so each state can be put
  * beside docs/design/prototypes/android-app.html. Nothing here talks to a Mac.
  * `am start -n com.avetero.seam.full/com.avetero.seam.GalleryActivity --es link wifi|tor|offline|paused
- *  --es page home|settings|notifications --ez clip true --ez update true`; it follows the system theme
+ *  --es page home|settings|notifications|messages|files --ez clip true --ez update true`; it follows the system theme
  */
 class GalleryActivity : ComponentActivity() {
     private companion object {
@@ -63,6 +63,7 @@ class GalleryActivity : ComponentActivity() {
             "settings" -> listOf(Page.Home, Page.Settings)
             "notifications" -> listOf(Page.Home, Page.Notifications)
             "messages" -> listOf(Page.Home, Page.Settings, Page.Messages)
+            "files" -> listOf(Page.Home, Page.Files)
             else -> listOf(Page.Home)
         }
         setContent {
@@ -72,6 +73,8 @@ class GalleryActivity : ComponentActivity() {
                 var pages by remember { mutableStateOf(start) }
                 var wifi by remember { mutableStateOf(true) }
                 var tor by remember { mutableStateOf(true) }
+                var filesOn by remember { mutableStateOf(false) }
+                var filesAllowed by remember { mutableStateOf(false) }
                 val look = when (link) {
                     "tor" -> Looks.throughTor
                     "offline" -> Looks.offline
@@ -89,6 +92,8 @@ class GalleryActivity : ComponentActivity() {
                                             var chats by remember { mutableStateOf(SAMPLE_CHATS) }
                                             MessagesScreen(chats, SAMPLE_SMS_APP, asked = true, { id, on -> chats = chats.switched(id, on) }, onBack = back)
                                         }
+                                        // The switch and Android's permission, both made up: the button here only pretends
+                                        Page.Files -> FilesScreen(filesOn, filesAllowed, "MacBook Pro", { filesOn = it }, { filesAllowed = !filesAllowed }, onBack = back)
                                         Page.Settings -> SettingsScreen(
                                             "MacBook Pro", clipboard, "482913", "0.2.3 (7, full)", {}, back,
                                             app.updater, notifications, { pages = pages + Page.Notifications },
@@ -96,6 +101,7 @@ class GalleryActivity : ComponentActivity() {
                                             pairedAt = 1_789_380_000_000L,
                                             messages = MessagesSummary("On · texts and 3 chat apps", sending = true),
                                             onOpenMessages = { pages = pages + Page.Messages },
+                                            files = FilesSummary(filesLine(filesOn, filesAllowed, "MacBook Pro")), onOpenFiles = { pages = pages + Page.Files },
                                         )
                                         Page.Home -> SeamScreen(
                                             state = SessionState.Connected("MacBook Pro"), scanError = null, toConfirm = null,
@@ -108,6 +114,7 @@ class GalleryActivity : ComponentActivity() {
                                             mac = MacStatus(Status.newBuilder().setBatteryPct(64).setPowerMw(9_500).setMinutesLeft(300).setStorageFreeBytes(140_000_000_000).setStorageTotalBytes(500_000_000_000).setCpuPct(12).setMemoryUsedBytes(9L shl 30).setMemoryTotalBytes(24L shl 30).build(), now), notifications = notifications,
                                             clipboard = clipboard,
                                             update = if (intent.getBooleanExtra("update", false)) Release("0.3", "", "", "") else null,
+                                            files = FilesSummary(filesLine(filesOn, filesAllowed, "MacBook Pro")), onOpenFiles = { pages = pages + Page.Files },
                                             look = look, onPause = { link = "paused" }, onResume = { link = "wifi" },
                                         )
                                     }

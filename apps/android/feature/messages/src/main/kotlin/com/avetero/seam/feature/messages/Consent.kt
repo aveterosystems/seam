@@ -2,6 +2,7 @@
 package com.avetero.seam.feature.messages
 
 import com.avetero.seam.protocol.v1.Payload
+import com.avetero.seam.session.AskPacing
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.util.UUID
@@ -20,12 +21,10 @@ internal class Consent(
     ask: String,
     private val save: (allowed: Boolean, ask: String) -> Unit,
     private val newAsk: () -> String = { UUID.randomUUID().toString() },
-    private val now: () -> Long = System::currentTimeMillis,
+    now: () -> Long = System::currentTimeMillis,
 ) {
-    /** When the user was last asked, and how often since, so a computer asking again can't make the phone ring on and on. */
-    private var askedAt = Long.MIN_VALUE / 2
-    private var reasks = 0
     private var ask = if (allowed) "" else ask
+    private val pacing = AskPacing(if (this.ask.isEmpty()) 0 else 1, now)
     private val _allowed = MutableStateFlow(allowed)
     private val _waiting = MutableStateFlow(this.ask.isNotEmpty())
     val allowed: StateFlow<Boolean> = _allowed
@@ -35,7 +34,7 @@ internal class Consent(
     /**
      * Messages may act on [payload] now. Before Allow nothing may; the first ask for everything is held and [ask]s the user.
      * The user, on the computer, can ask to be asked again (`ask_again`): the same ask shows again, the
-     * first time at once, then after a gap that doubles each time ([reaskGap]).
+     * first time at once, then less and less often ([AskPacing]).
      */
     fun lets(payload: Payload, ask: (id: String) -> Unit): Boolean {
         if (_allowed.value) return true
@@ -45,12 +44,11 @@ internal class Consent(
                 this.ask = newAsk()
                 _waiting.value = true
                 save(false, this.ask)
-                askedAt = now()
-                reasks = 0
+                pacing.reset()
+                pacing.shown()
                 ask(this.ask)
-            } else if (payload.messageRequest.askAgain && now() - askedAt >= reaskGap(reasks)) {
-                askedAt = now()
-                reasks++
+            } else if (pacing.mayShow(payload.messageRequest.askAgain)) {
+                pacing.shown()
                 ask(this.ask)
             }
         }
@@ -80,13 +78,6 @@ internal class Consent(
     }
 
     companion object {
-        /** The least time before the second ask the computer raises again; each one after waits twice as long, up to [REASK_MAX_MS]. */
-        const val REASK_MS = 30_000L
-        const val REASK_MAX_MS = 600_000L
-
-        /** How long after the last ask the computer's next `ask_again` may show it, when it has raised [reasks] already. */
-        fun reaskGap(reasks: Int): Long = if (reasks == 0) 0 else minOf(REASK_MS shl minOf(reasks - 1, 10), REASK_MAX_MS)
-
         /**
          * A held ask for everything gets the answer that it waits for Allow, from a computer that
          * understands it ([ALLOW_CAPABILITY]); an older one hears nothing, as before. Paused, nothing.
