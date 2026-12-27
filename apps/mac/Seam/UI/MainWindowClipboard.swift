@@ -21,7 +21,9 @@ struct ClipboardPane: View {
     /// Centred, as the other tabs' are: off (which clears the copies), then what's waiting, then nothing yet.
     @ViewBuilder private var empty: some View {
         if !controller.clipboardSync {
-            EmptyPane(symbol: "doc.on.clipboard", title: "Clipboard sync is off", detail: "Turn it on to share copies with \(phoneName).",
+            // Other things (a reply, say) can still be waiting while the clipboard is off
+            let waiting = waits ? " \(waitingWords(count: UInt32(controller.waiting))), sends when \(phoneName) is back." : ""
+            EmptyPane(symbol: "doc.on.clipboard", title: "Clipboard sync is off", detail: "Turn it on to share copies with \(phoneName).\(waiting)",
                       action: ("Turn on", { controller.setClipboardSync(true) }))
         } else if waits {
             EmptyPane(symbol: "clock", title: waitingWords(count: UInt32(controller.waiting)), detail: "Sends when \(phoneName) is back.")
