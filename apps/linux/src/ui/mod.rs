@@ -4,6 +4,7 @@
 //! the status dot). Motion follows docs/design/motion.md, on libadwaita's springs.
 
 pub mod clipboard;
+pub mod files;
 pub mod messages;
 pub mod notifications;
 pub mod pairing;
@@ -138,16 +139,16 @@ pub fn dump(w: &gtk::Widget, depth: usize, out: &mut String) {
     }
 }
 
-/// Debug: draws the window (its own background, headers and pages) to a PNG.
+/// Debug: draws the window (its own background, headers and pages) to a PNG. False: nothing to
+/// draw just now.
 #[cfg(debug_assertions)]
-pub fn shot(window: &adw::ApplicationWindow, path: &std::path::Path) {
+pub fn shot(window: &adw::ApplicationWindow, path: &std::path::Path) -> bool {
     let (w, h) = (window.width(), window.height());
     let paintable = gtk::WidgetPaintable::new(Some(window));
     let snapshot = gtk::Snapshot::new();
     paintable.snapshot(&snapshot, w as f64, h as f64);
     let Some(node) = snapshot.to_node() else {
-        eprintln!("seam: screenshot: nothing drawn");
-        return;
+        return false;
     };
     let texture = window.renderer().map(|r| r.render_texture(&node, None));
     if let Some(t) = texture
@@ -155,6 +156,7 @@ pub fn shot(window: &adw::ApplicationWindow, path: &std::path::Path) {
     {
         eprintln!("seam: screenshot failed: {e}");
     }
+    true
 }
 
 #[cfg(all(test, debug_assertions))]

@@ -69,7 +69,7 @@ fn main() -> glib::ExitCode {
         actions(app, &c, &w);
         c.start();
         tray::start(&c);
-        // Debug screenshots: SEAM_OPEN=messages[:<thread id>[+new|+picture=<id>|+attach[=<words>]]|:new[=<to>]|:search=<words>] | clipboard | prefs:<page> | setup | phone-setup opens that at launch
+        // Debug screenshots: SEAM_OPEN=messages[:<thread id>[+new|+picture=<id>|+attach[=<words>]]|:new[=<to>]|:search=<words>] | files[:<folder>[+open=<n>|+select=<n>|+saved=<n>|+menu=<n>|+flip|+ask|+places]] | clipboard | prefs:<page> | setup | phone-setup opens that at launch
         #[cfg(debug_assertions)]
         if let Ok(what) = std::env::var("SEAM_OPEN") {
             let (app, w) = (app.clone(), w.clone());
@@ -106,6 +106,11 @@ fn main() -> glib::ExitCode {
                     w.new_message("");
                 }
                 Some(("messages", id)) => w.open_conversation(id),
+                Some(("files", at)) => {
+                    let (folder, then) = at.split_once('+').unwrap_or((at, ""));
+                    w.open_files(folder, then)
+                }
+                _ if what == "files" => w.open_files("", ""),
                 _ if what == "messages" => w.show_page("messages"),
                 _ if what == "clipboard" => w.show_page("clipboard"),
                 _ if what == "setup" => app.activate_action("clipboard-setup", None),
@@ -119,8 +124,16 @@ fn main() -> glib::ExitCode {
         if let (Some(path), true) = (std::env::var_os("SEAM_SHOT"), c.is_demo()) {
             let (win, app) = (w.window.clone(), app.clone());
             glib::timeout_add_local_once(std::time::Duration::from_millis(3500), move || {
-                ui::shot(&win, std::path::Path::new(&path));
-                app.quit();
+                // On a busy machine the window may be between two layouts: a moment later it isn't
+                let tries = Cell::new(0);
+                glib::timeout_add_local(std::time::Duration::from_millis(100), move || {
+                    tries.set(tries.get() + 1);
+                    if !ui::shot(&win, std::path::Path::new(&path)) && tries.get() < 50 {
+                        return glib::ControlFlow::Continue;
+                    }
+                    app.quit();
+                    glib::ControlFlow::Break
+                });
             });
         }
         #[cfg(debug_assertions)]

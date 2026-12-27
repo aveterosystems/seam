@@ -8,7 +8,7 @@ license = "AGPL-3.0-only"
 rust-version = "1.93.1"
 
 [dependencies]
-seam-computer = { path = "../../core/seam-computer" }
+seam-computer = { path = "../../core/seam-computer", features = ["files"] }
 seam-core = { path = "../../core/seam-core" }
 seam-looks = { path = "../../core/seam-looks" }
 adw = { package = "libadwaita", version = "0.9", features = ["v1_6"] }

@@ -20,6 +20,7 @@ use seam_looks::{DeviceStatusLook, Icon, LinkLook, Names, Side, TimeWords};
 
 use crate::os::doors::ClipboardDoor;
 
+pub mod files;
 pub mod messages;
 
 /// How this computer names itself and the phone.
@@ -70,6 +71,8 @@ pub struct Model {
     pub phone_capabilities: Vec<String>,
     /// The phone's conversations, in memory only.
     pub messages: seam_computer::features::messages::View,
+    /// The phone's folder on screen and files on their way; None until Seam has started.
+    pub files: Option<seam_computer::features::files::View>,
 }
 
 impl Default for Model {
@@ -100,6 +103,7 @@ impl Default for Model {
             opens: 0,
             phone_capabilities: Vec::new(),
             messages: Default::default(),
+            files: None,
         }
     }
 }
@@ -155,11 +159,13 @@ impl Model {
                 m.status = f.status.status.clone();
                 m.status_at = f.status.at;
                 m.messages = f.messages.clone();
+                m.files = Some(f.files.clone());
             }
             None => {
                 m.clips.clear();
                 m.shown.clear();
                 m.messages = Default::default();
+                m.files = None;
             }
         }
         m
@@ -293,6 +299,8 @@ impl Model {
             Page::Clipboard => format!("{away} Copies wait up to 10 minutes."),
             // A text waits an hour for the phone, then shows as not sent (the core's SEND_WAIT_S)
             Page::Messages => format!("{away} Texts you write wait up to an hour for it."),
+            // What's on screen stays; a file on its way says so itself
+            Page::Files => away,
         })
     }
 
@@ -412,6 +420,7 @@ pub enum Page {
     Notifications,
     Clipboard,
     Messages,
+    Files,
 }
 
 /// A page's empty state: an icon, what's going on, and the one thing to do about it.

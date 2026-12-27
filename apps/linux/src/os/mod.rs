@@ -7,6 +7,7 @@ pub mod banners;
 pub mod battery;
 pub mod clipboard;
 pub mod doors;
+pub mod files;
 pub mod keys;
 pub mod pictures;
 pub mod same_wifi;

@@ -229,3 +229,82 @@ pub fn file(scene: Scene) -> Vec<u8> {
     let (w, h) = scene.size();
     jpeg(&scene.draw(w / 2, h / 2), 90)
 }
+
+/// The Files page's `i`th made-up photo or, taller than wide, a phone's screen, as a JPEG.
+pub fn photo(i: usize, (w, h): (u32, u32), quality: u8) -> Vec<u8> {
+    // Pixel by pixel is slow in a debug build: a large one is drawn small and scaled up in C
+    let k = (w.max(h) / 800).max(1);
+    let small = if h > w {
+        screen(i, w / k, h / k)
+    } else {
+        let scenes = [Scene::Sunset, Scene::Lake, Scene::Cake, Scene::Tiles];
+        tinted(scenes[(i + i / 4) % 4], i, w / k, h / k)
+    };
+    let full = small.scale_simple(w as i32, h as i32, InterpType::Bilinear);
+    jpeg(&full.unwrap_or(small), quality)
+}
+
+fn pixels(w: u32, h: u32, colour: impl Fn(f64, f64) -> [f64; 3]) -> Pixbuf {
+    let mut px = Vec::with_capacity((w * h * 3) as usize);
+    for y in 0..h {
+        for x in 0..w {
+            let c = colour(x as f64 / w as f64, y as f64 / h as f64);
+            px.extend(c.map(|v| (v * 255.0).round().clamp(0.0, 255.0) as u8));
+        }
+    }
+    let bytes = glib::Bytes::from_owned(px);
+    let (w, h) = (w as i32, h as i32);
+    Pixbuf::from_bytes(&bytes, Colorspace::Rgb, false, 8, w, h, w * 3)
+}
+
+/// A scene turned round and lit differently, so no two photos look the same.
+fn tinted(scene: Scene, i: usize, w: u32, h: u32) -> Pixbuf {
+    let light = [[1.0, 1.0, 1.0], [0.86, 0.94, 1.08], [1.08, 0.96, 0.84]][i / 4 % 3];
+    pixels(w, h, |x, y| {
+        let c = scene.colour(if i % 8 > 3 { 1.0 - x } else { x }, y);
+        [c[0] * light[0], c[1] * light[1], c[2] * light[2]]
+    })
+}
+
+/// A made-up app: a coloured bar, then rows or bubbles.
+fn screen(i: usize, w: u32, h: u32) -> Pixbuf {
+    let accents = [
+        [0.04, 0.50, 0.44],
+        [0.40, 0.31, 0.64],
+        [0.78, 0.33, 0.24],
+        [0.18, 0.44, 0.87],
+    ];
+    let (accent, dark) = (accents[i % 4], i % 3 == 2);
+    let (ground, line) = if dark {
+        ([0.10, 0.12, 0.13], [0.24, 0.27, 0.29])
+    } else {
+        ([0.97, 0.97, 0.98], [0.85, 0.87, 0.89])
+    };
+    pixels(w, h, move |x, y| {
+        let (row, within) = (
+            ((y - 0.14) * 9.0).floor() as i64,
+            ((y - 0.14) * 9.0).fract(),
+        );
+        let inset = |a: f64, b: f64| x > a && x < b && (0.18..0.78).contains(&within);
+        if y < 0.12 {
+            accent
+        } else if y < 0.14 || y > 0.94 {
+            ground
+        } else if i.is_multiple_of(2) {
+            match row % 3 {
+                0 if inset(0.08, 0.66) => line,
+                1 if inset(0.38, 0.92) => accent,
+                2 if inset(0.08, 0.52) => line,
+                _ => ground,
+            }
+        } else if inset(0.08, 0.26) {
+            accent
+        } else if x > 0.34 && x < 0.86 && (0.26..0.38).contains(&within)
+            || x > 0.34 && x < 0.64 && (0.52..0.62).contains(&within)
+        {
+            line
+        } else {
+            ground
+        }
+    })
+}

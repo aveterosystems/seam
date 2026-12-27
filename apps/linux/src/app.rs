@@ -12,10 +12,10 @@ use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use seam_computer::Event;
 use seam_computer::computer::{Computer, Listener, Os, Settings, Snapshot};
-use seam_computer::features::{Command, clipboard, messages, notifications, status};
+use seam_computer::features::{Command, clipboard, files, messages, notifications, status};
 use seam_computer::store::Legacy;
 use seam_core::proto::v1::{
-    NotificationAction, NotificationSettingsChange, notification_action::Action,
+    FilePath, NotificationAction, NotificationSettingsChange, notification_action::Action,
 };
 
 use crate::model::{Icons, Model};
@@ -42,6 +42,12 @@ pub enum Msg {
     /// Debug: a whole picture the demo was asked for has come.
     #[cfg(debug_assertions)]
     DemoPicture(String),
+    /// Debug: a Files command for the demo's made-up phone.
+    #[cfg(debug_assertions)]
+    DemoFiles(files::Command),
+    /// Debug: a little more of a made-up file has come.
+    #[cfg(debug_assertions)]
+    DemoFileComes(u64),
 }
 
 // A copy's text never prints (rule 6)
@@ -60,6 +66,10 @@ impl std::fmt::Debug for Msg {
             Msg::DemoMessages(c) => f.debug_tuple("DemoMessages").field(c).finish(),
             #[cfg(debug_assertions)]
             Msg::DemoPicture(_) => f.write_str("DemoPicture(..)"),
+            #[cfg(debug_assertions)]
+            Msg::DemoFiles(_) => f.write_str("DemoFiles(..)"),
+            #[cfg(debug_assertions)]
+            Msg::DemoFileComes(id) => f.debug_tuple("DemoFileComes").field(id).finish(),
         }
     }
 }
@@ -310,6 +320,16 @@ impl Controller {
                 if crate::demo::picture_arrives(&mut self.model.borrow_mut(), &id) {
                     self.notify();
                 }
+            }
+            #[cfg(debug_assertions)]
+            Msg::DemoFiles(command) => {
+                let coming = crate::demo::files(&mut self.model.borrow_mut(), command);
+                self.demo_file(coming);
+            }
+            #[cfg(debug_assertions)]
+            Msg::DemoFileComes(id) => {
+                let more = crate::demo::file_comes(&mut self.model.borrow_mut(), id);
+                self.demo_file(more.then_some(id));
             }
         }
     }
@@ -583,6 +603,46 @@ impl Controller {
             return crate::demo::picture(id);
         }
         self.computer.borrow().as_ref()?.picture(id)
+    }
+
+    /// The next part of a made-up file, in a moment.
+    #[cfg(debug_assertions)]
+    fn demo_file(&self, coming: Option<u64>) {
+        if let Some(id) = coming {
+            let tx = self.tx.clone();
+            glib::timeout_add_local_once(std::time::Duration::from_millis(100), move || {
+                let _ = tx.send_blocking(Msg::DemoFileComes(id));
+            });
+        }
+        self.notify();
+    }
+
+    /// Files: show a folder, bring a file. The demo has a made-up phone answer.
+    pub fn files(&self, command: files::Command) {
+        #[cfg(debug_assertions)]
+        if self.demo.get() {
+            let _ = self.tx.send_blocking(Msg::DemoFiles(command));
+            return;
+        }
+        self.feature(Command::Files(command));
+    }
+
+    /// A file's thumbnail, once it's here and if the phone has one.
+    pub fn thumbnail(&self, path: &FilePath) -> Option<Arc<Vec<u8>>> {
+        #[cfg(debug_assertions)]
+        if self.demo.get() {
+            return crate::demo::thumbnail(path);
+        }
+        self.computer.borrow().as_ref()?.thumbnail(path)
+    }
+
+    /// What a transfer brought for Seam's own viewer.
+    pub fn file(&self, id: u64) -> Option<files::Contents> {
+        #[cfg(debug_assertions)]
+        if self.demo.get() {
+            return crate::demo::file_contents(&self.model.borrow(), id);
+        }
+        self.computer.borrow().as_ref()?.file(id)
     }
 
     pub fn ask_phone_status(&self) {
