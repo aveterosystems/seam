@@ -74,7 +74,7 @@ class SeamApplication : Application() {
         // Screens find each one by type (session.feature<T>()): a new feature is one line here
         val notifications = NotificationsFeature(this, session)
         val messages = MessagesFeature(this, session, smsAvailable = BuildConfig.FLAVOR == "full", notifications = notifications)
-        val files = FilesFeature.create(this, session)
+        val files = FilesFeature.create(this, session, enabled = filesInThisBuild)
         listOf(StatusFeature(this), ClipboardFeature(this, session), notifications, messages, files).forEach(session::register)
         // The computer asked for conversations before the user allowed it: ask once, by its name
         messages.onAsk = { ask -> MessagesAsk.post(this, computerName(), ask) }
@@ -87,6 +87,9 @@ class SeamApplication : Application() {
         CoroutineScope(Dispatchers.Main).launch {
             session.pairingOutcome.collect {
                 if (it != PairingOutcome.NewMac) return@collect
+                // Straight from one computer to another: the old one's asks go, whose Allow does nothing now
+                MessagesAsk.cancel(this@SeamApplication)
+                FilesAsk.cancel(this@SeamApplication)
                 _pairedAt.value = System.currentTimeMillis()
                 ui.edit().putLong(PAIRED_AT, _pairedAt.value!!).apply()
             }

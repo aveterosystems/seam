@@ -5410,6 +5410,12 @@ public protocol TorStreamProtocol: AnyObject, Sendable {
     func listen(listener: TorStreamListener) 
     
     /**
+     * Bytes sent and not written yet: what a slow or stuck peer makes this side hold. Means nothing
+     * once the stream is closed.
+     */
+    func queued()  -> UInt64
+    
+    /**
      * False once the stream is closed (the bytes won't go).
      */
     func send(bytes: Data)  -> Bool
@@ -5488,6 +5494,19 @@ open func listen(listener: TorStreamListener)  {try! rustCall() {
         FfiConverterTypeTorStreamListener_lower(listener),uniffiCallStatus
     )
 }
+}
+    
+    /**
+     * Bytes sent and not written yet: what a slow or stuck peer makes this side hold. Means nothing
+     * once the stream is closed.
+     */
+open func queued() -> UInt64  {
+    return try!  FfiConverterUInt64.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_seam_ffi_fn_method_torstream_queued(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
 }
     
     /**
@@ -12575,6 +12594,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_seam_ffi_checksum_method_torstream_listen() != 12116) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_seam_ffi_checksum_method_torstream_queued() != 879) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_seam_ffi_checksum_method_torstream_send() != 32431) {

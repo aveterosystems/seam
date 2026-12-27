@@ -1224,6 +1224,11 @@ void uniffi_seam_ffi_fn_free_torstream(uint64_t handle, RustCallStatus *_Nonnull
 void uniffi_seam_ffi_fn_method_torstream_listen(uint64_t ptr, uint64_t listener, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_METHOD_TORSTREAM_QUEUED
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_METHOD_TORSTREAM_QUEUED
+uint64_t uniffi_seam_ffi_fn_method_torstream_queued(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_METHOD_TORSTREAM_SEND
 #define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_METHOD_TORSTREAM_SEND
 int8_t uniffi_seam_ffi_fn_method_torstream_send(uint64_t ptr, RustBuffer bytes, RustCallStatus *_Nonnull out_status
@@ -2530,6 +2535,12 @@ uint16_t uniffi_seam_ffi_checksum_method_torstatelistener_on_state(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_METHOD_TORSTREAM_LISTEN
 #define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_METHOD_TORSTREAM_LISTEN
 uint16_t uniffi_seam_ffi_checksum_method_torstream_listen(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_METHOD_TORSTREAM_QUEUED
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_METHOD_TORSTREAM_QUEUED
+uint16_t uniffi_seam_ffi_checksum_method_torstream_queued(void
     
 );
 #endif

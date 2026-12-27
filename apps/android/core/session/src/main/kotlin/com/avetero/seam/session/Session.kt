@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 sealed interface SessionState {
     data object Unpaired : SessionState
@@ -462,9 +463,15 @@ class Session(
         }
     }
 
-    override fun send(payload: Payload) {
+    override fun keepOpen() {
+        scope.launch { if (direct?.up == true) wake.touch(Wakefulness.REPLY_WINDOW_MS) }
+    }
+
+    override fun send(payload: Payload) = send(payload) { true }
+
+    override fun send(payload: Payload, still: () -> Boolean) {
         scope.launch {
-            if (mac == null || pairing.active) return@launch
+            if (mac == null || pairing.active || !still()) return@launch
             val rules = payloadRules(payload.toByteArray())
             if (paused() && rules.paused) return@launch // nothing is captured while paused
             outbox.add(payload, rules)
@@ -502,8 +509,8 @@ class Session(
             }
             // Progress on a file the Mac is getting is activity, so the connection stays while it moves
             ServerFrame.FrameCase.FILE_WINDOW -> fileLinks[path]?.takeIf { !pairing.active && !paused() }?.let { link ->
-                wake.touch()
-                features.forEach { runCatching { it.receiveWindow(frame.fileWindow, link) } }
+                val moves = features.map { runCatching { it.receiveWindow(frame.fileWindow, link) }.getOrDefault(false) }
+                if (moves.any { it }) wake.touch()
             }
             else -> Unit
         }
@@ -511,9 +518,16 @@ class Session(
 
     /** Called from a feature's own thread; the link itself is only ever touched on the session's. */
     private inner class LinkForFiles(private val path: Path) : FileLink {
-        override suspend fun send(chunk: FileChunk): Boolean = withContext(scope.coroutineContext.minusKey(Job)) {
-            path in upPaths && fileLinks[path] === this@LinkForFiles && !paused() &&
-                path.send(ClientFrame.newBuilder().setFileChunk(chunk).build())
+        override suspend fun send(chunk: FileChunk, still: () -> Boolean): Boolean = withContext(scope.coroutineContext.minusKey(Job)) {
+            fun open() = path in upPaths && fileLinks[path] === this@LinkForFiles && !paused() && still()
+            withTimeoutOrNull(FILE_ROOM_WAIT_MS) {
+                var wait = 5L
+                while (open() && path.queued > MAX_FILE_QUEUED) {
+                    delay(wait)
+                    wait = minOf(wait * 2, 100)
+                }
+            } ?: return@withContext false // the Mac takes nothing
+            open() && path.send(ClientFrame.newBuilder().setFileChunk(chunk).build())
         }
     }
 
@@ -527,8 +541,6 @@ class Session(
             return ack(env, via)
         }
         val payload = runCatching { Payload.parseFrom(opened.payload) }.getOrNull()
-        // Someone is looking at this phone's files: the next folder shouldn't mean unlocking it again
-        if (payload?.hasFileBrowse() == true && via === direct) wake.touch(Wakefulness.REPLY_WINDOW_MS)
         // A PairAccept switches Macs in memory first, so the one save below holds either the old
         // pairing or the new one, never both (SR-2-63)
         val accepted = payload != null && pairing.accept(opened.peerId, payload)
@@ -885,6 +897,11 @@ internal const val SAVE_FAILED = "Couldn't save Seam's data on this phone. Free 
 
 /** No ack for this long on one link while the other is up: that link is taken for dead. */
 internal const val ACK_TIMEOUT_MS = 8_000L
+
+/** A file's next piece waits while more than this is queued on its link: one piece going out and one behind it. */
+internal const val MAX_FILE_QUEUED = 256 * 1024L
+/** The Mac gives up on a file that stands still after 30 s; this phone a little later. */
+internal const val FILE_ROOM_WAIT_MS = 60_000L
 
 /** This phone's Hello lists it: the Mac may ask it to pause ([macPause]). */
 internal const val PAUSE_CAPABILITY = "pause.v1"

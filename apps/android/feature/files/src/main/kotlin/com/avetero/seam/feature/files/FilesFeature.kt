@@ -22,6 +22,7 @@ import com.avetero.seam.session.FileLink
 import com.avetero.seam.session.SessionApi
 import com.google.protobuf.ByteString
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -31,6 +32,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
 import java.util.UUID
 
 /**
@@ -45,15 +47,27 @@ class FilesFeature internal constructor(
     /** Android's own "All files access". */
     private val permitted: () -> Boolean,
     io: CoroutineDispatcher,
+    /** Off in a build without Files' screens: the computer gets no answer and can't make it ask. */
+    private val enabled: Boolean = true,
 ) : Feature {
-    override val handles = setOf(Payload.BodyCase.FILE_BROWSE)
+    override val handles = if (enabled) setOf(Payload.BodyCase.FILE_BROWSE) else emptySet()
 
     /** Off, the computer lets go of what it holds, whenever it hears it. */
-    override val says get() = if (consent.switch.value == FilesSwitch.Off) listOf(filesOff()) else emptyList()
+    override val says get() = if (enabled && consent.switch.value == FilesSwitch.Off) listOf(filesOff()) else emptyList()
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    private val answers = CoroutineScope(SupervisorJob() + io.limitedParallelism(1))
-    private val sends = CoroutineScope(SupervisorJob() + io)
+    private val answers = CoroutineScope(SupervisorJob() + io.limitedParallelism(1) + unexpected)
+    private val sends = CoroutineScope(SupervisorJob() + io + unexpected)
+
+    /**
+     * Which yes this is: it goes up whenever one ends, by the switch or with the computer. Everything a
+     * question sets off carries the number it came under, and nothing goes out under an old one.
+     */
+    @Volatile private var yes = 0
+    /** For [yes] and [current] together, so a file can't start just after everything was stopped. */
+    private val lock = Any()
+    /** Questions waiting for their answer: a computer that asks without end is only heard so far. */
+    private val room = Semaphore(MAX_WAITING)
 
     /** Asked of the user the first time the computer looks, with the ask's id for [allow]. */
     @Volatile var onAsk: ((ask: String) -> Unit)? = null
@@ -67,34 +81,56 @@ class FilesFeature internal constructor(
 
     /** The folders being paged, so a photo taken meanwhile doesn't shift the rows. Answers' thread only. */
     private val listings = object : LinkedHashMap<ByteString, FileListing>(8, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<ByteString, FileListing>) = size > MAX_LISTINGS
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<ByteString, FileListing>) =
+            (size > MAX_LISTINGS).also { if (it) eldest.value.close() }
     }
     @Volatile private var current: Pair<Sending, Job>? = null
 
     override fun receive(payload: Payload, fromPeer: String) {
-        if (session.pausedNow()) return
-        val asked = payload.fileBrowse
+        if (session.pausedNow() || !room.tryAcquire()) return
+        val under = yes
         answers.launch {
-            when (asked.bodyCase) {
-                FileBrowse.BodyCase.FOLDER_REQUEST -> answer { setFolderPage(folder(asked.folderRequest)) }
-                FileBrowse.BodyCase.THUMBNAIL_REQUEST -> answer { setThumbnailPage(thumbnails(asked.thumbnailRequest)) }
-                FileBrowse.BodyCase.FILE_READ -> answer { setFileStart(start(asked.fileRead)) }
-                else -> Unit // the phone's own answers, or a newer computer's question
+            try {
+                // It may have waited behind others: paused, off, or another computer's by now
+                if (session.pausedNow() || yes != under) return@launch
+                val answer = answer(payload.fileBrowse, under) ?: return@launch
+                session.send(Payload.newBuilder().setFileBrowse(answer).build()) { yes == under }
+            } finally {
+                room.release()
             }
         }
     }
 
-    private fun answer(body: FileBrowse.Builder.() -> Unit) =
-        session.send(Payload.newBuilder().setFileBrowse(FileBrowse.newBuilder().apply(body)).build())
+    /** Null for what isn't a question: the phone's own answers, or a newer computer's. */
+    private fun answer(asked: FileBrowse, under: Int): FileBrowse? {
+        val b = FileBrowse.newBuilder()
+        // Whatever goes wrong with someone's storage, the computer hears that it did, and Seam goes on
+        return when (asked.bodyCase) {
+            FileBrowse.BodyCase.FOLDER_REQUEST -> asked.folderRequest.let { q ->
+                b.setFolderPage(orElse({ folder(q, under) }) { FolderPage.newBuilder().setRequestId(q.requestId).setError(it).build() })
+            }
+            FileBrowse.BodyCase.THUMBNAIL_REQUEST -> asked.thumbnailRequest.let { q ->
+                b.setThumbnailPage(orElse({ thumbnails(q, under) }) { ThumbnailPage.newBuilder().setRequestId(q.requestId).build() })
+            }
+            FileBrowse.BodyCase.FILE_READ -> asked.fileRead.let { q ->
+                b.setFileStart(orElse({ start(q, under) }) { FileStart.newBuilder().setRequestId(q.requestId).setError(it).build() })
+            }
+            else -> null
+        }?.build()
+    }
+
+    private fun <T> orElse(answer: () -> T, failed: (FileError) -> T): T =
+        runCatching(answer).getOrElse { if (it is Exception) failed(FileError.FILE_ERROR_CANT_READ) else throw it }
 
     /** Null: the computer may look. */
-    private fun refusal(askAgain: Boolean = false): FileError? =
-        (consent.refusal(askAgain) { onAsk?.invoke(it) } ?: FileError.FILE_ERROR_NO_PERMISSION.takeIf { !permitted() })
+    private fun refusal(under: Int, askAgain: Boolean = false): FileError? =
+        (consent.refusal(askAgain, { yes == under }) { onAsk?.invoke(it) } ?: FileError.FILE_ERROR_NO_PERMISSION.takeIf { !permitted() })
             .also { if (it == null) looked() }
 
     /** Answers' thread only, so turning Files off, which clears it there too, always has the last word. */
     private fun looked() {
         _looking.value = true
+        session.keepOpen()
         lookingEnds?.cancel()
         lookingEnds = answers.launch {
             do delay(LOOKING_MS) while (current?.second?.isActive == true) // a long file is still looking
@@ -102,9 +138,9 @@ class FilesFeature internal constructor(
         }
     }
 
-    private fun folder(q: FolderRequest): FolderPage {
+    private fun folder(q: FolderRequest, under: Int): FolderPage {
         val page = FolderPage.newBuilder().setRequestId(q.requestId)
-        refusal(q.askAgain)?.let { return page.setError(it).build() }
+        refusal(under, q.askAgain)?.let { return page.setError(it).build() }
         val paged = if (q.listingId.isEmpty) null else listings[q.listingId]
         if (paged != null) return page(paged, q.offset, q.listingId, q.requestId)
         // A new listing, or one let go since: its first page
@@ -122,9 +158,9 @@ class FilesFeature internal constructor(
     private fun page(listing: FileListing, offset: Int, id: ByteString, request: ByteString): FolderPage =
         FolderPage.parseFrom(listing.page(offset.toUInt())).toBuilder().setRequestId(request).setListingId(id).build()
 
-    private fun thumbnails(q: ThumbnailRequest): ThumbnailPage {
+    private fun thumbnails(q: ThumbnailRequest, under: Int): ThumbnailPage {
         val page = ThumbnailPage.newBuilder().setRequestId(q.requestId)
-        if (refusal() != null) return page.build()
+        if (refusal(under) != null) return page.build()
         for (path in q.pathsList.take(maxThumbnails().toInt())) {
             val file = storage.resolve(path)?.takeIf { it.isFile }
             page.addThumbnails(ByteString.copyFrom(file?.let { Thumbnails.of(it, PhoneStorage.mimeOf(it.name)) } ?: ByteArray(0)))
@@ -133,10 +169,10 @@ class FilesFeature internal constructor(
     }
 
     /** Every read gets a new key, a resumed one too. It replaces the one before: there's one file at a time. */
-    private fun start(q: FileRead): FileStart {
-        stopSending()
+    private fun start(q: FileRead, under: Int): FileStart {
+        synchronized(lock) { stopSending() }
         val start = FileStart.newBuilder().setRequestId(q.requestId)
-        refusal()?.let { return start.setError(it).build() }
+        refusal(under)?.let { return start.setError(it).build() }
         val file = storage.resolve(q.path)?.takeIf { it.isFile } ?: return start.setError(FileError.FILE_ERROR_NOT_FOUND).build()
         if (!file.canRead()) return start.setError(FileError.FILE_ERROR_CANT_READ).build()
         val version = Sending.Version.of(file)
@@ -144,19 +180,31 @@ class FilesFeature internal constructor(
         if ((!q.version.isEmpty && q.version != version.bytes()) || q.offset < 0 || q.offset > version.size) {
             return start.setError(FileError.FILE_ERROR_CHANGED).build()
         }
-        val sending = Sending(file, q.offset, version)
-        current = sending to sends.launch { sending.run() }
+        val sending = Sending(file, q.offset, version) { yes == under }
+        synchronized(lock) {
+            if (yes != under) return start.setError(FileError.FILE_ERROR_TURNED_OFF).build() // while the file was found
+            current = sending to sends.launch { sending.run() }
+        }
         return start.setTransferId(sending.id).setKey(sending.key).setSize(version.size).setVersion(version.bytes()).build()
     }
 
-    override fun receiveWindow(window: FileWindow, link: FileLink) {
-        val (sending, _) = current?.takeIf { it.first.id == window.transferId } ?: return
-        if (!sending.window(window, link)) stopSending()
+    override fun receiveWindow(window: FileWindow, link: FileLink): Boolean {
+        val sending = current?.first?.takeIf { it.id == window.transferId } ?: return false
+        if (sending.window(window, link)) return true
+        synchronized(lock) { if (current?.first === sending) stopSending() }
+        return false
     }
 
+    /** Holding [lock]. */
     private fun stopSending() {
         current?.second?.cancel()
         current = null
+    }
+
+    /** The yes ended: nothing asked for under it is answered or sent any more. Returns the file that was on its way. */
+    private fun endYes(): Sending? = synchronized(lock) {
+        yes++
+        current?.first.also { stopSending() }
     }
 
     /** Allow, from the notification for [ask]. True if that allowed it. */
@@ -169,7 +217,7 @@ class FilesFeature internal constructor(
         // On the answers' thread, so the computer hears it after the last of them
         if (consent.switch.value != was) answers.launch { session.saysChanged() }
         if (on) return
-        val sending = current?.first
+        val sending = endYes()
         forgetLooking()
         sending?.let { sends.launch { it.end(FileError.FILE_ERROR_TURNED_OFF) } }
     }
@@ -178,13 +226,14 @@ class FilesFeature internal constructor(
     fun hasPermission(): Boolean = permitted()
 
     override fun reset() {
+        endYes() // first, so a question of the computer now forgotten can't raise an ask after this
         consent.reset()
         forgetLooking()
     }
 
     private fun forgetLooking() {
-        stopSending()
         answers.launch {
+            listings.values.forEach { it.close() }
             listings.clear()
             lookingEnds?.cancel()
             _looking.value = false
@@ -193,12 +242,16 @@ class FilesFeature internal constructor(
 
     companion object {
         private const val MAX_LISTINGS = 4
+        internal const val MAX_WAITING = 32
+
+        /** Nothing here may stop Seam, or put a path in Android's log on its way out. */
+        private val unexpected = CoroutineExceptionHandler { _, _ -> }
         /** How long after its last question the computer still counts as looking. */
         internal const val LOOKING_MS = 60_000L
         private const val SWITCH = "switch"
         private const val ASK = "ask"
 
-        fun create(context: Context, session: SessionApi): FilesFeature {
+        fun create(context: Context, session: SessionApi, enabled: Boolean): FilesFeature {
             val app = context.applicationContext
             val prefs = app.getSharedPreferences("files", Context.MODE_PRIVATE)
             val saved = runCatching { FilesSwitch.valueOf(prefs.getString(SWITCH, null).orEmpty()) }.getOrDefault(FilesSwitch.NotAsked)
@@ -210,6 +263,7 @@ class FilesFeature internal constructor(
                 }),
                 permitted = Environment::isExternalStorageManager,
                 io = Dispatchers.IO,
+                enabled = enabled,
             )
         }
 

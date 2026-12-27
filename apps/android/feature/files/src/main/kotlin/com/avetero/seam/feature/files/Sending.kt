@@ -8,13 +8,13 @@ import com.avetero.seam.protocol.v1.FileError
 import com.avetero.seam.protocol.v1.FileWindow
 import com.avetero.seam.session.FileLink
 import com.google.protobuf.ByteString
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
-import java.io.IOException
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 
@@ -28,6 +28,8 @@ internal class Sending(
     /** The file as it was when the read began: it ends with "changed" if this no longer holds. */
     val version: Version,
     private val sealer: FileSealer = FileSealer(),
+    /** The yes it was asked for under still holds: looked at again for every chunk, where it's sent. */
+    private val allowed: () -> Boolean,
 ) {
     data class Version(val size: Long, val modified: Long) {
         /** Means nothing to the computer: it only gives it back. */
@@ -59,14 +61,16 @@ internal class Sending(
         val on = withTimeoutOrNull(WINDOW_WAIT_MS) { link.first { it != null } } ?: return
         try {
             RandomAccessFile(file, "r").use { read(it, on) }
-        } catch (_: IOException) {
-            on.send(ended(FileError.FILE_ERROR_CANT_READ))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            on.send(ended(FileError.FILE_ERROR_CANT_READ), allowed)
         }
     }
 
     /** Tells the computer it's over, so it doesn't wait for more. After [run] was stopped. */
     suspend fun end(why: FileError) {
-        link.value?.send(ended(why))
+        link.value?.send(ended(why)) { true }
     }
 
     private suspend fun read(f: RandomAccessFile, on: FileLink) {
@@ -77,23 +81,24 @@ internal class Sending(
         while (true) {
             currentCoroutineContext().ensureActive()
             withTimeoutOrNull(WINDOW_WAIT_MS) { through.first { it >= index } } ?: return // the computer went quiet
+            if (!allowed()) return
             val data = ByteArray(minOf(full.toLong(), version.size - at).toInt())
             val last = at + data.size == version.size
             try {
                 f.readFully(data)
             } catch (_: java.io.EOFException) {
-                on.send(ended(FileError.FILE_ERROR_CHANGED)) // it got shorter
+                on.send(ended(FileError.FILE_ERROR_CHANGED), allowed) // it got shorter
                 return
             }
             // Every time, so a long one stops at once; above all before the end is given, since a file
             // that changed on the way is never passed off as whole
             if (Version.of(file) != version) {
-                on.send(ended(FileError.FILE_ERROR_CHANGED))
+                on.send(ended(FileError.FILE_ERROR_CHANGED), allowed)
                 return
             }
             val chunk = FileChunk.newBuilder().setTransferId(id).setIndex(index).setLast(last)
                 .setData(ByteString.copyFrom(sealer.sealNext(data, last))).build()
-            if (!on.send(chunk) || last) return
+            if (!on.send(chunk, allowed) || last) return
             at += data.size
             index++
         }

@@ -31,12 +31,17 @@ internal class FilesConsent(
     val waiting: StateFlow<Boolean> = _waiting
     private val pacing = AskPacing(if (ask.isEmpty()) 0 else 1, now)
 
-    /** Null: go ahead. Otherwise what the computer is told, after [raise] if the user should be asked now. */
+    /**
+     * Null: go ahead. Otherwise what the computer is told, after [raise] if the user should be asked now.
+     * Unless [still], the question is from before the yes ended, or from a computer since forgotten: it
+     * gets nothing and asks nothing.
+     */
     @Synchronized
-    fun refusal(askAgain: Boolean, raise: (ask: String) -> Unit): FileError? = when (_switch.value) {
-        FilesSwitch.On -> null
-        FilesSwitch.Off -> FileError.FILE_ERROR_TURNED_OFF
-        FilesSwitch.NotAsked -> {
+    fun refusal(askAgain: Boolean, still: () -> Boolean = { true }, raise: (ask: String) -> Unit): FileError? = when {
+        !still() -> FileError.FILE_ERROR_NOT_ALLOWED
+        _switch.value == FilesSwitch.On -> null
+        _switch.value == FilesSwitch.Off -> FileError.FILE_ERROR_TURNED_OFF
+        else -> {
             if (pacing.mayShow(askAgain)) {
                 if (ask.isEmpty()) {
                     ask = newAsk()

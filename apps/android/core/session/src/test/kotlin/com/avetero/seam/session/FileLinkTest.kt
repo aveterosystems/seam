@@ -2,10 +2,12 @@
 package com.avetero.seam.session
 
 import com.avetero.seam.crypto.SeamDevice
+import com.avetero.seam.protocol.v1.FileBrowse
 import com.avetero.seam.protocol.v1.FileChunk
 import com.avetero.seam.protocol.v1.FileWindow
 import com.avetero.seam.protocol.v1.Payload
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -28,7 +30,9 @@ class FileLinkTest {
         override val handles = emptySet<Payload.BodyCase>()
         override fun receive(payload: Payload, fromPeer: String) = Unit
         val got = mutableListOf<FileLink>()
-        override fun receiveWindow(window: FileWindow, link: FileLink) { got += link }
+        /** What it says to a window: the file is on its way. */
+        var moves = true
+        override fun receiveWindow(window: FileWindow, link: FileLink): Boolean { got += link; return moves }
         var off = false
         override val says get() = if (off) listOf("test.off") else emptyList()
     }
@@ -56,7 +60,7 @@ class FileLinkTest {
         paired()
         tor.open!!.window(window)
         runCurrent()
-        assertTrue(links.got.single().send(chunk))
+        assertTrue(links.got.single().send(chunk) { true })
         assertEquals(listOf(7), tor.chunks.map { it.index })
         scope!!.cancel()
     }
@@ -68,11 +72,11 @@ class FileLinkTest {
         tor.drop()
         runCurrent()
         val old = links.got.single()
-        assertFalse(old.send(chunk))
+        assertFalse(old.send(chunk) { true })
         s.reconnect()
         advanceTimeBy(10_000); runCurrent()
         assertTrue(s.state.value is SessionState.Connected)
-        assertFalse("its file starts again with a new key instead", old.send(chunk))
+        assertFalse("its file starts again with a new key instead", old.send(chunk) { true })
         assertTrue(tor.chunks.isEmpty())
         scope!!.cancel()
     }
@@ -83,7 +87,7 @@ class FileLinkTest {
         runCurrent()
         s.pause(testScheduler.currentTime + 600_000)
         runCurrent()
-        assertFalse(links.got.single().send(chunk))
+        assertFalse(links.got.single().send(chunk) { true })
         assertTrue(tor.chunks.isEmpty())
         scope!!.cancel()
     }
@@ -99,6 +103,68 @@ class FileLinkTest {
         assertTrue(s.state.value is SessionState.Connected)
         advanceTimeBy(Wakefulness.IDLE_MS * 2); runCurrent()
         assertFalse("and it lets go afterwards", s.state.value is SessionState.Connected)
+        scope!!.cancel()
+    }
+
+    @Test fun aWindowForNoFileKeepsNothingOpen() = runTest {
+        val s = paired()
+        s.setScreenOn(false)
+        links.moves = false
+        repeat(4) {
+            advanceTimeBy(Wakefulness.IDLE_MS / 2)
+            tor.open?.takeIf { s.state.value is SessionState.Connected }?.window(window)
+            runCurrent()
+        }
+        assertFalse(s.state.value is SessionState.Connected)
+        scope!!.cancel()
+    }
+
+    @Test fun aSlowMacNeverMakesThisPhoneHoldTheFile() = runTest {
+        paired()
+        tor.open!!.window(window)
+        runCurrent()
+        val link = links.got.single()
+        tor.queued = MAX_FILE_QUEUED + 1
+        val sent = async { link.send(chunk) { true } }
+        advanceUntilIdleFor(10_000)
+        assertTrue("it waits", sent.isActive && tor.chunks.isEmpty())
+        tor.queued = MAX_FILE_QUEUED
+        advanceUntilIdleFor(200)
+        assertTrue(sent.await())
+        assertEquals(1, tor.chunks.size)
+        // One that never reads ends it
+        tor.queued = MAX_FILE_QUEUED + 1
+        val never = async { link.send(chunk) { true } }
+        advanceUntilIdleFor(FILE_ROOM_WAIT_MS + 1)
+        assertFalse(never.await())
+        assertEquals(1, tor.chunks.size)
+        scope!!.cancel()
+    }
+
+    @Test fun whatIsNoLongerWantedWhileItWaitedIsNeverSent() = runTest {
+        val s = paired()
+        tor.open!!.window(window)
+        runCurrent()
+        tor.queued = MAX_FILE_QUEUED + 1
+        var wanted = true
+        val sent = async { links.got.single().send(chunk) { wanted } }
+        advanceUntilIdleFor(1_000)
+        wanted = false
+        tor.queued = 0
+        advanceUntilIdleFor(1_000)
+        assertFalse(sent.await())
+        assertTrue(tor.chunks.isEmpty())
+        // An answer the same: looked at on the session's thread, after whatever came before it there
+        val before = tor.macReceived.size
+        var still = true
+        s.send(Payload.newBuilder().setFileBrowse(FileBrowse.getDefaultInstance()).build()) { still }
+        still = false
+        advanceUntilIdleFor(1_000)
+        assertEquals(before, tor.macReceived.size)
+        still = true
+        s.send(Payload.newBuilder().setFileBrowse(FileBrowse.getDefaultInstance()).build()) { still }
+        advanceUntilIdleFor(1_000)
+        assertEquals(before + 1, tor.macReceived.size)
         scope!!.cancel()
     }
 

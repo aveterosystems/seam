@@ -27,11 +27,11 @@ class AskPacing(
     }
 
     companion object {
-        /** The least time before the third showing; each one after waits twice as long, up to [MAX_MS]. */
+        /** The least time before the third showing; each one after waits twice as long, up to [MAX_MS]: a computer that asks without end gets a dozen on the first day, then one a day. */
         const val FIRST_MS = 30_000L
-        const val MAX_MS = 600_000L
+        const val MAX_MS = 24 * 3_600_000L
 
         /** How long after the last showing the next may come, after [asks] of them. */
-        fun gap(asks: Int): Long = if (asks <= 1) 0 else minOf(FIRST_MS shl minOf(asks - 2, 10), MAX_MS)
+        fun gap(asks: Int): Long = if (asks <= 1) 0 else minOf(FIRST_MS shl minOf(asks - 2, 12), MAX_MS)
     }
 }

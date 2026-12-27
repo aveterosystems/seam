@@ -81,6 +81,8 @@ internal open class FakeLan(var macs: Map<LanAddress, SeamDevice>) : Lan {
     val envelopes = mutableListOf<Envelope>()
     /** Every piece of a file the phone sent. */
     val chunks = mutableListOf<FileChunk>()
+    /** What every link says it still has to write: a Mac that reads slowly, or not at all. */
+    var queued = 0L
 
     override fun discover(found: (LanAddress) -> Unit, lost: (LanAddress) -> Unit) {
         discovering = true
@@ -119,6 +121,7 @@ internal open class FakeLan(var macs: Map<LanAddress, SeamDevice>) : Lan {
         var drops = false
         var corrupts = false
         private var authed = false
+        override val queued get() = this@FakeLan.queued
         override fun send(frame: ByteArray): Boolean {
             if (closed) return false
             if (drops || ch == null) return true.also { refuse("dropped") }

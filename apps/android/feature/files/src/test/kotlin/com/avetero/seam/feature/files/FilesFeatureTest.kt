@@ -48,6 +48,8 @@ class FilesFeatureTest {
         val sent = mutableListOf<FileBrowse>()
         override fun send(payload: Payload) { sent += payload.fileBrowse }
         override fun pausedNow() = paused
+        var kept = 0
+        override fun keepOpen() { kept++ }
         /** How much had been sent each time the Mac was told anew what the feature says. */
         val changes = mutableListOf<Int>()
         override fun saysChanged() { changes += sent.size }
@@ -55,15 +57,24 @@ class FilesFeatureTest {
     }
     private class FakeLink(var open: Boolean = true) : FileLink {
         val chunks = mutableListOf<FileChunk>()
-        override suspend fun send(chunk: FileChunk): Boolean = open.also { if (it) chunks += chunk }
+        /** Before each piece: whatever happens while the link had no room for it. */
+        var meanwhile = {}
+        override suspend fun send(chunk: FileChunk, still: () -> Boolean): Boolean {
+            meanwhile()
+            return (open && still()).also { if (it) chunks += chunk }
+        }
     }
     private val session = FakeSession()
 
     @Before fun setUp() { root = tmp.newFolder("sd") }
 
-    private fun TestScope.feature(switch: FilesSwitch = FilesSwitch.On) = FilesFeature(
-        session, PhoneStorage({ listOf(Volume("primary", "Internal storage", root)) }) { "" },
-        FilesConsent(switch, save = { _, _ -> }), { permitted }, StandardTestDispatcher(testScheduler),
+    /** Whenever storage is looked at: how often, and what happens meanwhile. */
+    private var looks = 0
+    private var whileLooking = {}
+
+    private fun TestScope.feature(switch: FilesSwitch = FilesSwitch.On, enabled: Boolean = true) = FilesFeature(
+        session, PhoneStorage({ looks++; whileLooking(); listOf(Volume("primary", "Internal storage", root)) }) { "" },
+        FilesConsent(switch, save = { _, _ -> }), { permitted }, StandardTestDispatcher(testScheduler), enabled,
     ).also { f -> f.onAsk = { asks++ } }
 
     private fun at(vararg names: String) = PhoneStorage.filePath("primary", names.toList())
@@ -250,9 +261,9 @@ class FilesFeatureTest {
         val f = feature()
         assertEquals(emptyList<String>(), f.says)
         f.receive(Payload.newBuilder().setFileBrowse(FileBrowse.newBuilder().setFolderRequest(FolderRequest.newBuilder().setRequestId(id(1)).setPath(at()))).build(), "mac")
+        runCurrent()
         f.setOn(false)
         runCurrent()
-        assertEquals(1, session.sent.size)
         assertEquals("what it says, and how much was sent before it", listOf(listOf(filesOff()) to 1), session.told(f))
         f.setOn(false)
         runCurrent()
@@ -261,6 +272,102 @@ class FilesFeatureTest {
         runCurrent()
         assertEquals(emptyList<String>(), f.says)
         assertEquals("on again is told too", 2, session.changes.size)
+    }
+
+    private fun question(build: FileBrowse.Builder.() -> Unit) = Payload.newBuilder().setFileBrowse(FileBrowse.newBuilder().apply(build)).build()
+    private val aFolder get() = question { setFolderRequest(FolderRequest.newBuilder().setRequestId(id(1)).setPath(at())) }
+    private val aRead get() = question { setFileRead(FileRead.newBuilder().setRequestId(id(2)).setPath(at("a"))) }
+
+    /** Each way a yes ends. */
+    private val ends = listOf<Pair<String, (FilesFeature) -> Unit>>("off" to { it.setOn(false) }, "another computer" to { it.reset() })
+
+    @Test fun aYesThatEndsWhileAFileIsLookedUpStartsNothing() = runTest {
+        file("a", 2_000_000)
+        for ((how, end) in ends) {
+            val f = feature()
+            whileLooking = { whileLooking = {}; end(f) }
+            f.receive(aRead, "mac")
+            runCurrent()
+            assertTrue("$how: nor is the key given", session.sent.isEmpty())
+            whileLooking = {}
+        }
+    }
+
+    @Test fun aYesThatEndsWhileAFolderIsListedAnswersNothing() = runTest {
+        file("a", 10)
+        for ((how, end) in ends) {
+            val f = feature()
+            whileLooking = { whileLooking = {}; end(f) }
+            f.receive(aFolder, "mac")
+            runCurrent()
+            assertTrue(how, session.sent.isEmpty())
+        }
+    }
+
+    @Test fun aYesThatEndsWhileAPieceWaitsForTheLinkSendsNoMore() = runTest {
+        file("a", 2_000_000)
+        for ((how, end) in ends) {
+            val f = feature()
+            val s = read(f, "a")
+            val link = FakeLink()
+            link.meanwhile = { if (link.chunks.size == 2) { link.meanwhile = {}; end(f) } }
+            window(f, s, link)
+            assertEquals(how, 2, link.chunks.count { it.error == FileError.FILE_ERROR_UNSPECIFIED })
+        }
+    }
+
+    @Test fun whatAForgottenComputerStillAskedIsntAnsweredNorAskedAboutForTheNext() = runTest {
+        val f = feature(FilesSwitch.NotAsked)
+        f.receive(aFolder, "mac")
+        f.reset()
+        runCurrent()
+        assertEquals("no ask in the next one's name", 0, asks)
+        assertFalse(f.waiting.value)
+        assertTrue(session.sent.isEmpty())
+        f.receive(aFolder, "next")
+        runCurrent()
+        assertEquals("which still gets its own", 1, asks)
+    }
+
+    @Test fun questionsThatWaitedUntilAPauseReadNothing() = runTest {
+        val f = feature()
+        f.receive(aFolder, "mac")
+        session.paused = true
+        runCurrent()
+        assertEquals(0, looks)
+        assertTrue(session.sent.isEmpty())
+    }
+
+    @Test fun aBuildWithoutFilesTakesNoQuestionAndSaysNothing() = runTest {
+        val f = feature(FilesSwitch.Off, enabled = false)
+        assertTrue(f.handles.isEmpty())
+        assertTrue(f.says.isEmpty())
+        assertEquals(setOf(Payload.BodyCase.FILE_BROWSE), feature().handles)
+    }
+
+    @Test fun aComputerThatAsksWithoutEndIsOnlyHeardSoFar() = runTest {
+        val f = feature()
+        repeat(FilesFeature.MAX_WAITING + 50) { f.receive(aFolder, "mac") }
+        runCurrent()
+        assertEquals(FilesFeature.MAX_WAITING, session.sent.size)
+        f.receive(aFolder, "mac")
+        runCurrent()
+        assertEquals("and again once those are answered", FilesFeature.MAX_WAITING + 1, session.sent.size)
+    }
+
+    @Test fun storageThatFailsInAnyWayIsAnAnswerNotACrash() = runTest {
+        whileLooking = { throw SecurityException("no") }
+        val f = feature()
+        assertEquals(FileError.FILE_ERROR_CANT_READ, folder(f, at("x")).error)
+        assertEquals(FileError.FILE_ERROR_CANT_READ, read(f, "a").error)
+    }
+
+    @Test fun onlyAnAllowedLookKeepsTheConnection() = runTest {
+        folder(feature(FilesSwitch.Off), at())
+        folder(feature(FilesSwitch.NotAsked), at())
+        assertEquals(0, session.kept)
+        folder(feature(), at())
+        assertEquals(1, session.kept)
     }
 
     @Test fun offIsStillSaidAfterARestart() = runTest {

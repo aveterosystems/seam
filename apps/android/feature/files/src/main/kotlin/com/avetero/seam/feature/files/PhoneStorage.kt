@@ -30,7 +30,11 @@ internal class PhoneStorage(private val volumes: () -> List<Volume>, private val
         if (hidden(path.namesList)) return null
         return try {
             val root = volume.dir.canonicalFile
-            val real = path.namesList.fold(root) { at, name -> File(at, name) }.canonicalFile
+            val real = path.namesList.fold(root) { at, name ->
+                // A memory card opens some folders by another name as well: only the one it lists counts
+                if (couldBeAnother(name) && at.list()?.contains(name) != true) return null
+                File(at, name)
+            }.canonicalFile
             // Where it really leads, links followed: still below the volume, and still not a hidden place
             val below = real.relativeToOrNull(root)?.invariantSeparatorsPath ?: return null
             val names = if (below.isEmpty()) emptyList() else below.split('/')
@@ -55,7 +59,9 @@ internal class PhoneStorage(private val volumes: () -> List<Volume>, private val
     /** Everything in [folder] the computer may see, or null if it can't be read. */
     fun list(path: FilePath, folder: File, sort: FileSort): List<FileEntry>? {
         val found = try {
-            Files.newDirectoryStream(folder.toPath()).use { stream -> stream.mapNotNull { read(it.toFile(), path.namesList) } }
+            Files.newDirectoryStream(folder.toPath()).use { stream ->
+                stream.asSequence().mapNotNull { read(it.toFile(), path.namesList) }.take(MAX_ENTRIES).toList()
+            }
         } catch (_: IOException) {
             return null
         } catch (_: java.nio.file.DirectoryIteratorException) {
@@ -88,6 +94,9 @@ internal class PhoneStorage(private val volumes: () -> List<Volume>, private val
     companion object {
         const val PRIMARY = "primary"
 
+        /** The most of one folder that's shown: far more than anyone keeps in one, and little enough to hold. */
+        const val MAX_ENTRIES = 50_000
+
         /** Each place, by the folders phones keep it in: the first there is. */
         private val PLACES = listOf(
             Triple(FilePlace.FILE_PLACE_CAMERA, "Camera", listOf(listOf("DCIM", "Camera"))),
@@ -105,8 +114,13 @@ internal class PhoneStorage(private val volumes: () -> List<Volume>, private val
         fun hidden(names: List<String>): Boolean = names.any(::startsWithDot) ||
             (names.size >= 2 && isCalled(names[0], "Android") && (isCalled(names[1], "data") || isCalled(names[1], "obb")))
 
-        /** Every letter that isn't plain ASCII is left out, which hides a little more than it has to rather than less. */
-        private fun isCalled(name: String, plain: String) = name.filter { it.code < 128 }.equals(plain, ignoreCase = true)
+        /** Only plain letters and digits count, which hides a little more than it has to rather than less. */
+        private fun isCalled(name: String, plain: String) =
+            name.filter { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' }.equals(plain, ignoreCase = true)
+
+        /** Cards take "data." for "data", and "THUMBN~1" for ".thumbnails". */
+        private fun couldBeAnother(name: String) = name.endsWith('.') || name.endsWith(' ') || SHORT_NAME.matches(name)
+        private val SHORT_NAME = Regex("""[^.]{0,7}~\d+(\..{0,3})?""")
 
         private fun startsWithDot(name: String) =
             name.codePoints().filter { !unseen(it) }.findFirst().orElse(0) == '.'.code

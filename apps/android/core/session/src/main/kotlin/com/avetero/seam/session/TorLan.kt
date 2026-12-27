@@ -189,6 +189,9 @@ class TorLan(private val tor: TorInterface, private val scope: CoroutineScope) :
             stream?.send(frame) ?: waiting.add(frame)
         }
 
+        override val queued: Long
+            get() = synchronized(this) { stream?.queued()?.toLong() ?: waiting.sumOf { it.size.toLong() } }
+
         override fun close() {
             val s = synchronized(this) {
                 accepting = false

@@ -14,6 +14,7 @@ import java.net.InetSocketAddress
 import java.net.Socket
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 /** A Seam service seen on the local network: maybe our Mac, maybe someone else's. */
 data class LanAddress(val host: String, val port: Int)
@@ -152,6 +153,7 @@ internal fun connectTcp(
     val accepting = AtomicBoolean(true)
     val finished = AtomicBoolean(false)
     val writer = Executors.newSingleThreadExecutor()
+    val queue = AtomicLong()
     lateinit var closer: (String) -> Unit
     fun closeOnce(reason: String) {
         accepting.set(false)
@@ -192,16 +194,21 @@ internal fun connectTcp(
     return object : Link {
         override fun send(frame: ByteArray): Boolean {
             if (!accepting.get()) return false
+            queue.addAndGet(frame.size.toLong())
             return runCatching {
                 writer.execute {
                     try {
                         socket.getOutputStream().apply { write(frame); flush() }
                     } catch (e: IOException) {
                         closeOnce(e.javaClass.simpleName)
+                    } finally {
+                        queue.addAndGet(-frame.size.toLong())
                     }
                 }
             }.isSuccess
         }
+
+        override val queued get() = queue.get()
 
         override fun abort() = closeOnce("aborted")
 

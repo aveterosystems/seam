@@ -991,6 +991,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_seam_ffi_checksum_method_torstream_listen(
     ): Int
+    external fun uniffi_seam_ffi_checksum_method_torstream_queued(
+    ): Int
     external fun uniffi_seam_ffi_checksum_method_torstream_send(
     ): Int
     external fun uniffi_seam_ffi_checksum_method_torstream_shutdown(
@@ -1243,6 +1245,8 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_seam_ffi_fn_method_torstream_listen(`ptr`: Long,`listener`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    external fun uniffi_seam_ffi_fn_method_torstream_queued(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
     external fun uniffi_seam_ffi_fn_method_torstream_send(`ptr`: Long,`bytes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
     external fun uniffi_seam_ffi_fn_method_torstream_shutdown(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -1766,6 +1770,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_seam_ffi_checksum_method_torstream_listen() and 0xFFFF) != 12116) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_seam_ffi_checksum_method_torstream_queued() and 0xFFFF) != 879) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_seam_ffi_checksum_method_torstream_send() and 0xFFFF) != 32431) {
@@ -6886,6 +6893,12 @@ public interface TorStreamInterface {
     fun `listen`(`listener`: TorStreamListener)
     
     /**
+     * Bytes sent and not written yet: what a slow or stuck peer makes this side hold. Means nothing
+     * once the stream is closed.
+     */
+    fun `queued`(): kotlin.ULong
+    
+    /**
      * False once the stream is closed (the bytes won't go).
      */
     fun `send`(`bytes`: kotlin.ByteArray): kotlin.Boolean
@@ -7018,6 +7031,23 @@ open class TorStream: Disposable, AutoCloseable, TorStreamInterface
 }
     }
     
+    
+
+    
+    /**
+     * Bytes sent and not written yet: what a slow or stuck peer makes this side hold. Means nothing
+     * once the stream is closed.
+     */override fun `queued`(): kotlin.ULong {
+            return FfiConverterULong.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_seam_ffi_fn_method_torstream_queued(
+        it,
+        _status)
+}
+    }
+    )
+    }
     
 
     

@@ -88,6 +88,27 @@ class PhoneStorageTest {
         assertFalse(PhoneStorage.hidden(listOf("Android", "media")))
     }
 
+    /** A memory card's file system ignores a dot or space at the end, and knows long names by a short one too. */
+    @Test fun aCardsOtherNamesDontLeadToAHiddenPlace() {
+        for (names in listOf(listOf("Android", "data."), listOf("Android.", "obb"), listOf("android ", "Data.. "), listOf("Android", "o b b"))) {
+            assertTrue("$names", PhoneStorage.hidden(names + "com.other"))
+        }
+        assertFalse(PhoneStorage.hidden(listOf("Android2", "data")))
+        assertFalse(PhoneStorage.hidden(listOf("Android", "data-2")))
+        // Here such a name is a file of its own, so it's found only because the folder lists it; a card's isn't listed
+        put("DCIM/IMG~1.JPG"); put("DCIM/odd./a.txt")
+        assertNotNull(storage.resolve(at("DCIM", "IMG~1.JPG")))
+        assertNotNull(storage.resolve(at("DCIM", "odd.", "a.txt")))
+        val card = object : File(root.path) {
+            override fun getCanonicalFile() = this
+            override fun list() = arrayOf(".thumbnails", "Download")
+        }
+        put("THUMBN~1/1.jpg"); put("Download./x")
+        val asCard = PhoneStorage({ listOf(Volume("card", "Card", card)) }) { "" }
+        assertNull(asCard.resolve(PhoneStorage.filePath("card", listOf("THUMBN~1", "1.jpg"))))
+        assertNull(asCard.resolve(PhoneStorage.filePath("card", listOf("Download.", "x"))))
+    }
+
     @Test fun foldersComeFirstThenTheSortAskedFor() {
         put("f/old-big.bin", size = 30, at = 1_000)
         put("f/New.txt", size = 10, at = 3_000)
