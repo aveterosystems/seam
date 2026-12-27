@@ -65,6 +65,10 @@ fun SettingsScreen(
     messages: MessagesSummary? = null,
     onOpenMessages: () -> Unit = {},
     onAllowMessages: () -> Unit = {},
+    /** Files' row; null hides it. */
+    files: FilesSummary? = null,
+    onOpenFiles: () -> Unit = {},
+    onAllowFiles: () -> Unit = {},
 ) {
     var confirmForget by remember { mutableStateOf(false) }
     var keepPasswords by remember { mutableStateOf(!sendSensitive) }
@@ -75,6 +79,7 @@ fun SettingsScreen(
         Section("On your computer") {
             if (messages != null) MessagesItem(messages, onOpenMessages, onAllowMessages)
             if (notifications != null) NotificationsItem(notifications, paused = pause != null, onOpen = onOpenNotifications)
+            if (files != null) FilesItem(files, onOpenFiles, onAllowFiles)
             AutoClipboardItem(clipboard, pause)
         }
         // The last one on can't be turned off: Seam would have no way to reach the Mac
@@ -106,7 +111,7 @@ fun SettingsScreen(
                 checked = keepPasswords, onChange = { keepPasswords = it; onSendSensitive(!it) },
                 lead = painterResource(R.drawable.ic_key),
             )
-            Item("What reaches your computer", "Messages, notifications and the clipboard", lead = painterResource(R.drawable.ic_laptop), onClick = { reaching = true }) { Chevron() }
+            Item("What reaches your computer", if (files != null) "Messages, notifications, files and the clipboard" else "Messages, notifications and the clipboard", lead = painterResource(R.drawable.ic_laptop), onClick = { reaching = true }) { Chevron() }
         }
         if (updater?.available == true) UpdatesSection(updater, version)
         if (macName != null) {
@@ -129,7 +134,7 @@ fun SettingsScreen(
             })
         }
     }
-    if (reaching) ReachesSheet(messages?.sending == true, notifications != null, clipboard, keepPasswords) { reaching = false }
+    if (reaching) ReachesSheet(messages?.sending == true, notifications != null, files?.sending == true, clipboard, keepPasswords) { reaching = false }
     if (confirmForget && macName != null) {
         SeamDialog(
             "Forget $macName?",
@@ -174,11 +179,12 @@ private fun EncryptedItem(code: String?) {
 
 /** Privacy's summary: one line per feature that sends anything, so the features keep their own words. */
 @Composable
-private fun ReachesSheet(messages: Boolean, notifications: Boolean, clipboard: ClipboardStatus, keepPasswords: Boolean, onDismiss: () -> Unit) =
+private fun ReachesSheet(messages: Boolean, notifications: Boolean, files: Boolean, clipboard: ClipboardStatus, keepPasswords: Boolean, onDismiss: () -> Unit) =
     SeamSheet("What reaches your computer", "End-to-end encrypted. Nothing is read or sent while Seam is paused.", onDismiss) {
         Section(null) {
             if (messages) Item("Messages", if (textsInThisBuild) "Your texts and chats, with names and pictures, from the apps you turn on" else "Chats, with names and pictures, from the apps you turn on", lead = painterResource(R.drawable.ic_message))
             if (notifications) Item("Computer notifications", "Each app you choose sends its full notification, or only who it's from", lead = painterResource(R.drawable.ic_bell))
+            if (files) Item("Files", "The names and small previews in the folders you look through there, and the files you open or save", lead = painterResource(R.drawable.ic_folder))
             Item(
                 "Clipboard",
                 // Only copies apps mark sensitive are held back: what you share on purpose goes as it is

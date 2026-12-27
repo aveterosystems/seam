@@ -30,11 +30,13 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.avetero.seam.crypto.filesCapability
 import com.avetero.seam.feature.QrViewfinder
 import com.avetero.seam.feature.ScanResult
 import com.avetero.seam.feature.StatusFeature
 import com.avetero.seam.feature.clipboard.ClipboardFeature
 import com.avetero.seam.feature.clipboard.CLIPBOARD_CAPABILITY
+import com.avetero.seam.feature.files.FilesFeature
 import com.avetero.seam.feature.messages.MessagesFeature
 import com.avetero.seam.feature.notifications.NotificationsFeature
 import com.avetero.seam.feature.clipboard.AutoClipboard
@@ -57,6 +59,7 @@ class MainActivity : ComponentActivity() {
         val clipboard = session.feature<ClipboardFeature>()
         val notifications = session.feature<NotificationsFeature>()
         val messages = session.feature<MessagesFeature>()
+        val files = session.feature<FilesFeature>()
         val status = session.feature<StatusFeature>()
         if (session.paired) ConnectionService.start(this)
         BootReceiver.dismiss(this)
@@ -98,6 +101,7 @@ class MainActivity : ComponentActivity() {
                 var pages by remember {
                     mutableStateOf(listOf(Page.Home) + when {
                         intent?.getBooleanExtra(EXTRA_OPEN_MESSAGES, false) == true -> listOf(Page.Settings, Page.Messages)
+                        intent?.getBooleanExtra(EXTRA_OPEN_FILES, false) == true && filesInThisBuild -> listOf(Page.Settings, Page.Files)
                         intent?.getBooleanExtra(EXTRA_OPEN_SETTINGS, false) == true -> listOf(Page.Settings)
                         else -> emptyList()
                     })
@@ -151,11 +155,20 @@ class MainActivity : ComponentActivity() {
                     messages.allow()
                     MessagesAsk.cancel(this@MainActivity)
                 }
+                val filesSummary = if (filesInThisBuild) rememberFiles(files, macName, connection.macTakes(filesCapability()), pause) else null
+                val openFiles = { pages = pages + Page.Files }
+                val allowFiles = {
+                    files.setOn(true)
+                    FilesAsk.cancel(this@MainActivity)
+                    // Android's own yes comes next, and the page explains it
+                    if (!files.hasPermission()) openFiles()
+                }
                 if (setup && macName != null) return@Box SetupScreen(macName, clipboardStatus) { setup = false }
                 Pages(pages, onPop = { pages = pages.dropLast(1) }) { page, back ->
                 when (page) {
                 Page.Notifications -> NotificationsScreen(notifications, onBack = back, messages = messagesSummary, onOpenMessages = { pages = pages + Page.Messages }, onAllowMessages = allowMessages)
                 Page.Messages -> MessagesPage(messages, pause, onResume = { session.resume() }, onBack = back)
+                Page.Files -> FilesPage(files, macName, connection.macTakes(filesCapability()), pause, onResume = { session.resume() }, onBack = back)
                 Page.Settings -> SettingsScreen(
                     macName = macName,
                     clipboard = clipboardStatus,
@@ -181,6 +194,7 @@ class MainActivity : ComponentActivity() {
                     messages = messagesSummary,
                     onOpenMessages = { pages = pages + Page.Messages },
                     onAllowMessages = allowMessages,
+                    files = filesSummary, onOpenFiles = openFiles, onAllowFiles = allowFiles,
                 )
                 Page.Home -> SeamScreen(
                     cameraOn = cameraAllowed,
@@ -216,6 +230,7 @@ class MainActivity : ComponentActivity() {
                     messages = messagesSummary,
                     onOpenMessages = { pages = pages + Page.Messages },
                     onAllowMessages = allowMessages,
+                    files = filesSummary, onOpenFiles = openFiles, onAllowFiles = allowFiles,
                     onResume = { session.resume() },
                     // Seam has focus here, so Android allows the read
                     onSendClipboard = { sendFeedback(clipboard.sendCurrent(), session.state.value, macName ?: "your computer", clipboard.offOnMac) },
@@ -270,5 +285,6 @@ class MainActivity : ComponentActivity() {
         /** Opens Settings straight away (the notification's Settings button). */
         const val EXTRA_OPEN_SETTINGS = "com.avetero.seam.OPEN_SETTINGS"
         const val EXTRA_OPEN_MESSAGES = "com.avetero.seam.OPEN_MESSAGES"
+        const val EXTRA_OPEN_FILES = "com.avetero.seam.OPEN_FILES"
     }
 }

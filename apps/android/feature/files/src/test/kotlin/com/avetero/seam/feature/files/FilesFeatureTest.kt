@@ -19,10 +19,12 @@ import com.google.protobuf.ByteString
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -98,6 +100,26 @@ class FilesFeatureTest {
         permitted = false
         assertEquals(FileError.FILE_ERROR_NO_PERMISSION, folder(feature(), at()).error)
         assertEquals(FileError.FILE_ERROR_TURNED_OFF, folder(feature(FilesSwitch.Off), at()).error)
+    }
+
+    @Test fun itSaysTheComputerIsLookingOnlyWhileItIs() = runTest {
+        file("a", 10)
+        val refused = feature(FilesSwitch.NotAsked)
+        folder(refused, at())
+        assertFalse("a refused look isn't one", refused.looking.value)
+        val f = feature()
+        folder(f, at())
+        assertTrue(f.looking.value)
+        advanceTimeBy(FilesFeature.LOOKING_MS - 1)
+        folder(f, at()) // still at it: the minute starts again
+        advanceTimeBy(FilesFeature.LOOKING_MS - 1)
+        assertTrue(f.looking.value)
+        advanceTimeBy(2)
+        assertFalse(f.looking.value)
+        folder(f, at())
+        f.setOn(false)
+        runCurrent()
+        assertFalse("turned off, it stops at once", f.looking.value)
     }
 
     @Test fun aPausedPhoneAnswersNothing() = runTest {

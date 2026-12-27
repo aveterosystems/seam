@@ -89,6 +89,10 @@ fun SeamScreen(
     messages: MessagesSummary? = null,
     onOpenMessages: () -> Unit = {},
     onAllowMessages: () -> Unit = {},
+    /** Files' row; null hides it. */
+    files: FilesSummary? = null,
+    onOpenFiles: () -> Unit = {},
+    onAllowFiles: () -> Unit = {},
 ) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         // One call site, so the sheet slides up once and then changes in place (confirm, then the code)
@@ -131,6 +135,7 @@ fun SeamScreen(
                 notifications, clipboard, onPause, onResume,
                 onRequestMac = onRequestMac,
                 messages = messages, onOpenMessages = onOpenMessages, onAllowMessages = onAllowMessages,
+                files = files, onOpenFiles = onOpenFiles, onAllowFiles = onAllowFiles,
                 banner = {
                     Unfold(askUpdates) { AskUpdatesCard(onAnswerUpdates) }
                     val last = remember { mutableStateOf(update) }

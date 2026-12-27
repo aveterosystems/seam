@@ -65,8 +65,7 @@ class SeamApplication : Application() {
             settingsStore = PrefsSettingsStore(this),
             pendingStore = FilePendingStore(File(noBackupFilesDir, "seam")),
             appVersion = BuildConfig.VERSION_NAME,
-            // Only the full build has Android's permission for it; and not in a release until every app has its screen
-            capabilities = if (BuildConfig.FLAVOR == "full" && BuildConfig.DEBUG) listOf(filesCapability()) else emptyList(),
+            capabilities = if (filesInThisBuild) listOf(filesCapability()) else emptyList(),
             scope = CoroutineScope(
                 SupervisorJob() + Dispatchers.Default.limitedParallelism(1) +
                     CoroutineExceptionHandler { _, _ -> if (::session.isInitialized) session.internalError() },

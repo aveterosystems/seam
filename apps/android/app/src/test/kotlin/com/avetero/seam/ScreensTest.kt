@@ -152,20 +152,21 @@ class ScreensTest(private val dark: Boolean) {
     private fun home(
         look: LinkLook, clip: Boolean = false, update: Boolean = false, clipboard: ClipboardStatus = ClipboardStatus.Automatic,
         messages: MessagesSummary? = MessagesSummary("On · texts and 3 chat apps", sending = true),
+        files: FilesSummary? = FilesSummary("On · MacBook Pro", sending = true),
     ) = SeamScreen(
         state = SessionState.Connected("MacBook Pro"), scanError = null, toConfirm = null,
         onConfirm = {}, onCancelConfirm = {}, onScan = {},
         onSendClipboard = { SendFeedback(label = "✓ Sent to computer", done = true) },
         fromMac = if (clip) FromMac("harbour-lights-42", now) else null, now = now,
         mac = MacStatus(Status.newBuilder().setBatteryPct(64).setPowerMw(9_500).setMinutesLeft(300).setStorageFreeBytes(140_000_000_000).setStorageTotalBytes(500_000_000_000).setCpuPct(12).setMemoryUsedBytes(9L shl 30).setMemoryTotalBytes(24L shl 30).build(), now), notifications = notifications, clipboard = clipboard,
-        update = if (update) Release("0.3", "", "", "") else null, look = look, messages = messages,
+        update = if (update) Release("0.3", "", "", "") else null, look = look, messages = messages, files = files,
     )
 
     @Composable
     private fun settings(messages: MessagesSummary = MessagesSummary("On · texts and 3 chat apps", sending = true)) = SettingsScreen(
         "MacBook Pro", ClipboardStatus.Automatic, "482913", "0.2.3 (7, full)", {}, {},
         notifications = notifications, connection = ConnectionSettings(), pairedAt = 1_789_380_000_000L,
-        messages = messages,
+        messages = messages, files = FilesSummary("On · MacBook Pro", sending = true),
     )
 
     @Test fun homeWifi() {
@@ -185,13 +186,18 @@ class ScreensTest(private val dark: Boolean) {
     @Test fun homeOffline() { show { home(Looks.offline) }; shot("home-offline") }
     @Test fun homePaused() {
         val look = Looks.paused(now + 30 * 60_000L, now)
-        show { home(look, messages = MessagesSummary(look.short)) }
+        show { home(look, messages = MessagesSummary(look.short), files = FilesSummary(look.short)) }
         shot("home-paused")
     }
     @Test fun homeMessagesWaiting() {
         show { home(Looks.sameWifi, messages = MessagesSummary("Your computer is asking for your texts and chats", waiting = true)) }
         rule.onNodeWithText("Allow").assertExists()
         shot("home-messages-waiting")
+    }
+    @Test fun homeFilesWaiting() {
+        show { home(Looks.sameWifi, files = FilesSummary(filesLine(false, false, "MacBook Pro", waiting = true), waiting = true)) }
+        rule.onNodeWithContentDescription(ALLOW_FILES).assertExists()
+        shot("home-files-waiting")
     }
     @Test fun homeLargeText() { show(1.3f) { home(Looks.sameWifi) }; shot("home-1.3x") }
     @Test fun homeClip() { show { home(Looks.sameWifi, clip = true) }; shot("home-clip") }
@@ -217,6 +223,30 @@ class ScreensTest(private val dark: Boolean) {
         show { settings() }
         open(rule.onNodeWithText("Forget"), "forget")
     }
+
+    @Test fun filesOff() { show { FilesScreen(false, false, "MacBook Pro", {}, {}) {} }; shot("files-off") }
+    @Test fun filesOffStillAllowed() { show { FilesScreen(false, true, "MacBook Pro", {}, {}) {} }; shot("files-off-still-allowed") }
+    @Test fun filesPermission() {
+        var opened = false
+        show { FilesScreen(true, false, "MacBook Pro", {}, { opened = true }) {} }
+        shot("files-permission")
+        rule.onNodeWithText("Open Android settings").performClick()
+        assertTrue(opened)
+    }
+    @Test fun filesOn() { show { FilesScreen(true, true, "MacBook Pro", {}, {}) {} }; shot("files-on") }
+    @Test fun filesPaused() {
+        show { FilesScreen(true, true, "MacBook Pro", {}, {}, pause = Looks.paused(now + 30 * 60_000L, now).short) {} }
+        shot("files-paused")
+    }
+    @Test fun filesOldComputer() { show { FilesScreen(true, true, "MacBook Pro", {}, {}, supported = false) {} }; shot("files-old-computer") }
+    @Test fun filesWaiting() {
+        var on = false
+        show { FilesScreen(false, false, "MacBook Pro", { on = it }, {}, waiting = true) {} }
+        shot("files-waiting")
+        rule.onNodeWithContentDescription(ALLOW_FILES).performClick()
+        assertTrue("Allow turns it on", on)
+    }
+    @Test fun filesLargeText() { show(1.3f) { FilesScreen(true, false, "MacBook Pro", {}, {}) {} }; shot("files-1.3x") }
 
     private val chats = com.avetero.seam.feature.messages.ChatApps(
         listOf("demo.messages" to "Messages", "demo.signal" to "Signal", "demo.telegram" to "Telegram", "demo.whatsapp" to "WhatsApp")

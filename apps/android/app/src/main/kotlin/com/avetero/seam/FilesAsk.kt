@@ -32,7 +32,10 @@ class FilesAsk : ComponentActivity() {
         private const val ASK = "ask"
         private const val CHANNEL = "requests"
         private const val NOTIFICATION_ID = 5
+        // Each its own: PendingIntents that differ only by an extra are otherwise one and the same
         private const val CODE = 5
+        private const val NOT_NOW_CODE = 6
+        private const val OPEN_CODE = 7
 
         fun post(context: Context, computer: String, ask: String) {
             val nm = context.getSystemService(NotificationManager::class.java)
@@ -41,17 +44,27 @@ class FilesAsk : ComponentActivity() {
                 context, CODE, Intent(context, FilesAsk::class.java).putExtra(ASK, ask),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
-            val line = "It can look at your files and save copies. It can't change or delete them."
+            // Answers nothing, only puts the ask away; Seam's Files page keeps offering it
+            val notNow = PendingIntent.getActivity(
+                context, NOT_NOW_CODE, Intent(context, FilesAsk::class.java),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            val open = PendingIntent.getActivity(
+                context, OPEN_CODE, Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_FILES, true),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
             runCatching {
                 nm.notify(
                     NOTIFICATION_ID,
                     Notification.Builder(context, CHANNEL)
                         .setSmallIcon(R.drawable.ic_seam_mark)
                         .setContentTitle("Show your files on $computer?")
-                        .setContentText(line)
-                        .setStyle(Notification.BigTextStyle().bigText(line))
+                        .setContentText(filesAskLine)
+                        .setStyle(Notification.BigTextStyle().bigText(filesAskLine))
+                        .setContentIntent(open)
                         .setAutoCancel(true)
                         .addAction(Notification.Action.Builder(null, "Allow", allow).setAuthenticationRequired(true).build())
+                        .addAction(Notification.Action.Builder(null, "Not now", notNow).setAuthenticationRequired(true).build())
                         .build(),
                 )
             }

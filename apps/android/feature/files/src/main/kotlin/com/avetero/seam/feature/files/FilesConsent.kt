@@ -25,6 +25,9 @@ internal class FilesConsent(
 ) {
     private val _switch = MutableStateFlow(saved)
     val switch: StateFlow<FilesSwitch> = _switch
+    private val _waiting = MutableStateFlow(ask.isNotEmpty())
+    /** The computer asked, and nobody has answered yet: Seam's own screens offer the same Allow as the notification. */
+    val waiting: StateFlow<Boolean> = _waiting
     private var askedAt = 0L
     /** How often it was shown. One still waiting from before Seam last stopped counts: it isn't shown by itself again. */
     private var asks = if (ask.isEmpty()) 0 else 1
@@ -38,6 +41,7 @@ internal class FilesConsent(
             if (asks == 0 || (askAgain && now() - askedAt >= gap(asks))) {
                 if (ask.isEmpty()) {
                     ask = newAsk()
+                    _waiting.value = true
                     save(FilesSwitch.NotAsked, ask)
                 }
                 askedAt = now()
@@ -69,6 +73,7 @@ internal class FilesConsent(
 
     private fun put(s: FilesSwitch) {
         ask = ""
+        _waiting.value = false
         _switch.value = s
         save(s, "")
     }

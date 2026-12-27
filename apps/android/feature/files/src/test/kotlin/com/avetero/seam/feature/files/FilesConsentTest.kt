@@ -52,6 +52,19 @@ class FilesConsentTest {
         assertFalse("once", c.allow("ask1"))
     }
 
+    @Test fun itWaitsFromTheAskUntilAnyAnswerEvenAcrossARestart() {
+        val c = consent()
+        assertFalse(c.waiting.value)
+        c.look()
+        assertTrue(c.waiting.value)
+        c.allow("ask1")
+        assertFalse(c.waiting.value)
+        val again = consent(ask = "ask1")
+        assertTrue("Seam restarted meanwhile", again.waiting.value)
+        again.set(false)
+        assertFalse("switched off is an answer too", again.waiting.value)
+    }
+
     @Test fun anAllowLeftFromAForgottenComputerDoesNothing() {
         val c = consent()
         c.look()

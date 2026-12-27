@@ -26,6 +26,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -52,6 +54,12 @@ class FilesFeature internal constructor(
     /** Asked of the user the first time the computer looks, with the ask's id for [allow]. */
     @Volatile var onAsk: ((ask: String) -> Unit)? = null
     val switch: StateFlow<FilesSwitch> get() = consent.switch
+    /** The computer asked to look and waits for the user's yes. */
+    val waiting: StateFlow<Boolean> get() = consent.waiting
+    private val _looking = MutableStateFlow(false)
+    /** The computer is looking through the phone's files now, or did within [LOOKING_MS]. */
+    val looking: StateFlow<Boolean> = _looking
+    private var lookingEnds: Job? = null
 
     /** The folders being paged, so a photo taken meanwhile doesn't shift the rows. Answers' thread only. */
     private val listings = object : LinkedHashMap<ByteString, FileListing>(8, 0.75f, true) {
@@ -77,7 +85,18 @@ class FilesFeature internal constructor(
 
     /** Null: the computer may look. */
     private fun refusal(askAgain: Boolean = false): FileError? =
-        consent.refusal(askAgain) { onAsk?.invoke(it) } ?: FileError.FILE_ERROR_NO_PERMISSION.takeIf { !permitted() }
+        (consent.refusal(askAgain) { onAsk?.invoke(it) } ?: FileError.FILE_ERROR_NO_PERMISSION.takeIf { !permitted() })
+            .also { if (it == null) looked() }
+
+    /** Answers' thread only, so turning Files off, which clears it there too, always has the last word. */
+    private fun looked() {
+        _looking.value = true
+        lookingEnds?.cancel()
+        lookingEnds = answers.launch {
+            do delay(LOOKING_MS) while (current?.second?.isActive == true) // a long file is still looking
+            _looking.value = false
+        }
+    }
 
     private fun folder(q: FolderRequest): FolderPage {
         val page = FolderPage.newBuilder().setRequestId(q.requestId)
@@ -158,11 +177,17 @@ class FilesFeature internal constructor(
 
     private fun forgetLooking() {
         stopSending()
-        answers.launch { listings.clear() }
+        answers.launch {
+            listings.clear()
+            lookingEnds?.cancel()
+            _looking.value = false
+        }
     }
 
     companion object {
         private const val MAX_LISTINGS = 4
+        /** How long after its last question the computer still counts as looking. */
+        internal const val LOOKING_MS = 60_000L
         private const val SWITCH = "switch"
         private const val ASK = "ask"
 
