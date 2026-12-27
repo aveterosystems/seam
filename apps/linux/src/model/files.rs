@@ -14,6 +14,15 @@ pub use words::*;
 
 use seam_core::proto::v1::{FileEntry, FilePath, FilePlace};
 
+/// Whether this version of Seam shows Files: only nightly and debug builds do for now.
+pub fn in_this_build(version: &str) -> bool {
+    cfg!(debug_assertions) || is_nightly(version)
+}
+
+fn is_nightly(version: &str) -> bool {
+    version.contains("-nightly.")
+}
+
 /// A file or folder on the phone, and where it is.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Row {

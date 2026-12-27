@@ -480,3 +480,9 @@ fn a_phone_thats_forgotten_leaves_nothing() {
     assert!(b.rows.is_empty() && b.places.is_empty() && !b.available);
     assert!(b.is_shown());
 }
+
+#[test]
+fn a_nightly_shows_files_and_a_release_doesnt() {
+    assert!(is_nightly("0.6.1-nightly.202612280200"));
+    assert!(!is_nightly("0.6.1"));
+}

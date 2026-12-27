@@ -145,6 +145,8 @@ fn main() -> glib::ExitCode {
                 let _ = std::fs::write("/tmp/seam-dump.txt", out);
             });
         }
+        let core = c.clone();
+        app.connect_shutdown(move |_| core.quit());
         *s.borrow_mut() = Some((c, w));
     });
     let s = state.clone();

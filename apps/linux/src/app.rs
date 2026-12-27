@@ -179,6 +179,12 @@ impl Controller {
         self.start_computer();
     }
 
+    /// Seam quits: its core stops, and what it opened from the phone goes off the disk. Something
+    /// always still holds the controller, so this can't wait for it to be dropped.
+    pub fn quit(&self) {
+        drop(self.computer.borrow_mut().take());
+    }
+
     fn start_computer(&self) {
         let folder = match data_folder() {
             Ok(f) => f,
