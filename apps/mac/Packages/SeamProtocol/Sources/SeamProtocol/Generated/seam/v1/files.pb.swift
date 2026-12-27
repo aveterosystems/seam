@@ -27,6 +27,176 @@ fileprivate nonisolated struct _GeneratedWithProtocGenSwiftVersion: SwiftProtobu
   typealias Version = _2
 }
 
+public nonisolated enum Seam_V1_FilePlace: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+  case unspecified // = 0
+  case camera // = 1
+  case screenshots // = 2
+  case downloads // = 3
+  case documents // = 4
+  case internalStorage // = 5
+
+  /// an SD card or USB drive
+  case card // = 6
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .camera
+    case 2: self = .screenshots
+    case 3: self = .downloads
+    case 4: self = .documents
+    case 5: self = .internalStorage
+    case 6: self = .card
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .camera: return 1
+    case .screenshots: return 2
+    case .downloads: return 3
+    case .documents: return 4
+    case .internalStorage: return 5
+    case .card: return 6
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Seam_V1_FilePlace] = [
+    .unspecified,
+    .camera,
+    .screenshots,
+    .downloads,
+    .documents,
+    .internalStorage,
+    .card,
+  ]
+
+}
+
+public nonisolated enum Seam_V1_FileSort: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+
+  /// newest first
+  case unspecified // = 0
+  case newest // = 1
+  case name // = 2
+
+  /// largest first
+  case size // = 3
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .newest
+    case 2: self = .name
+    case 3: self = .size
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .newest: return 1
+    case .name: return 2
+    case .size: return 3
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Seam_V1_FileSort] = [
+    .unspecified,
+    .newest,
+    .name,
+    .size,
+  ]
+
+}
+
+public nonisolated enum Seam_V1_FileError: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+
+  /// no error
+  case unspecified // = 0
+
+  /// nobody has said yes on the phone yet
+  case notAllowed // = 1
+
+  /// switched off on the phone
+  case turnedOff // = 2
+
+  /// yes in Seam, but Android's own permission is missing
+  case noPermission // = 3
+  case notFound // = 4
+
+  /// no longer the file it was when the read began
+  case changed // = 5
+  case cantRead // = 6
+  case busy // = 7
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .notAllowed
+    case 2: self = .turnedOff
+    case 3: self = .noPermission
+    case 4: self = .notFound
+    case 5: self = .changed
+    case 6: self = .cantRead
+    case 7: self = .busy
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .notAllowed: return 1
+    case .turnedOff: return 2
+    case .noPermission: return 3
+    case .notFound: return 4
+    case .changed: return 5
+    case .cantRead: return 6
+    case .busy: return 7
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Seam_V1_FileError] = [
+    .unspecified,
+    .notAllowed,
+    .turnedOff,
+    .noPermission,
+    .notFound,
+    .changed,
+    .cantRead,
+    .busy,
+  ]
+
+}
+
 /// Starts a transfer. The key travels only inside this encrypted message; chunks are sealed
 /// with it (see seam-core file.rs), so the relay and R2 only ever hold ciphertext.
 public nonisolated struct Seam_V1_FileOffer: Sendable {
@@ -46,7 +216,7 @@ public nonisolated struct Seam_V1_FileOffer: Sendable {
   /// of the whole plaintext file, checked after the last chunk
   public var sha256: Data = Data()
 
-  /// 1 MiB
+  /// 256 KiB
   public var chunkSize: UInt32 = 0
 
   public var chunkCount: UInt32 = 0
@@ -107,9 +277,356 @@ public nonisolated struct Seam_V1_FileDone: Sendable {
   public init() {}
 }
 
+/// Looking through the phone's files from the computer. The computer asks, the phone answers;
+/// nothing here changes a file. Kept apart from the transfer messages above, which are for sending.
+public nonisolated struct Seam_V1_FileBrowse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var body: Seam_V1_FileBrowse.OneOf_Body? = nil
+
+  /// computer → phone
+  public var folderRequest: Seam_V1_FolderRequest {
+    get {
+      if case .folderRequest(let v)? = body {return v}
+      return Seam_V1_FolderRequest()
+    }
+    set {body = .folderRequest(newValue)}
+  }
+
+  /// phone → computer
+  public var folderPage: Seam_V1_FolderPage {
+    get {
+      if case .folderPage(let v)? = body {return v}
+      return Seam_V1_FolderPage()
+    }
+    set {body = .folderPage(newValue)}
+  }
+
+  /// computer → phone
+  public var thumbnailRequest: Seam_V1_ThumbnailRequest {
+    get {
+      if case .thumbnailRequest(let v)? = body {return v}
+      return Seam_V1_ThumbnailRequest()
+    }
+    set {body = .thumbnailRequest(newValue)}
+  }
+
+  /// phone → computer
+  public var thumbnailPage: Seam_V1_ThumbnailPage {
+    get {
+      if case .thumbnailPage(let v)? = body {return v}
+      return Seam_V1_ThumbnailPage()
+    }
+    set {body = .thumbnailPage(newValue)}
+  }
+
+  /// computer → phone
+  public var fileRead: Seam_V1_FileRead {
+    get {
+      if case .fileRead(let v)? = body {return v}
+      return Seam_V1_FileRead()
+    }
+    set {body = .fileRead(newValue)}
+  }
+
+  /// phone → computer
+  public var fileStart: Seam_V1_FileStart {
+    get {
+      if case .fileStart(let v)? = body {return v}
+      return Seam_V1_FileStart()
+    }
+    set {body = .fileStart(newValue)}
+  }
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public nonisolated enum OneOf_Body: Equatable, Sendable {
+    /// computer → phone
+    case folderRequest(Seam_V1_FolderRequest)
+    /// phone → computer
+    case folderPage(Seam_V1_FolderPage)
+    /// computer → phone
+    case thumbnailRequest(Seam_V1_ThumbnailRequest)
+    /// phone → computer
+    case thumbnailPage(Seam_V1_ThumbnailPage)
+    /// computer → phone
+    case fileRead(Seam_V1_FileRead)
+    /// phone → computer
+    case fileStart(Seam_V1_FileStart)
+
+  }
+
+  public init() {}
+}
+
+/// Where a file or folder is. Names in a list, never one string, so no name can hold a separator.
+/// Both empty: the top, which lists the places.
+public nonisolated struct Seam_V1_FilePath: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// the phone's own id for a storage volume
+  public var volume: String = String()
+
+  /// from the volume down; at most 64, each at most 255 bytes
+  public var names: [String] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Seam_V1_FileEntry: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var name: String = String()
+
+  public var folder: Bool = false
+
+  /// 0 for a folder
+  public var size: UInt64 = 0
+
+  /// unix milliseconds; 0: unknown
+  public var modifiedAt: Int64 = 0
+
+  /// The phone's guess, at most 255 bytes, for the icon only: what opens a file is decided from the file
+  public var mime: String = String()
+
+  /// only at the top
+  public var place: Seam_V1_FilePlace = .unspecified
+
+  /// only at the top: where the place is. Elsewhere it's the folder's path plus name
+  public var path: Seam_V1_FilePath {
+    get {_path ?? Seam_V1_FilePath()}
+    set {_path = newValue}
+  }
+  /// Returns true if `path` has been explicitly set.
+  public var hasPath: Bool {self._path != nil}
+  /// Clears the value of `path`. Subsequent reads from it will return its default value.
+  public mutating func clearPath() {self._path = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _path: Seam_V1_FilePath? = nil
+}
+
+public nonisolated struct Seam_V1_FolderRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// 16 random bytes, repeated in the answer
+  public var requestID: Data = Data()
+
+  /// absent: the top
+  public var path: Seam_V1_FilePath {
+    get {_path ?? Seam_V1_FilePath()}
+    set {_path = newValue}
+  }
+  /// Returns true if `path` has been explicitly set.
+  public var hasPath: Bool {self._path != nil}
+  /// Clears the value of `path`. Subsequent reads from it will return its default value.
+  public mutating func clearPath() {self._path = nil}
+
+  public var sort: Seam_V1_FileSort = .unspecified
+
+  /// for a later page: the listing the first page came from. Empty: a new one
+  public var listingID: Data = Data()
+
+  /// the first entry wanted
+  public var offset: UInt32 = 0
+
+  /// ask on the phone again, after an earlier ask went unanswered
+  public var askAgain: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _path: Seam_V1_FilePath? = nil
+}
+
+public nonisolated struct Seam_V1_FolderPage: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var requestID: Data = Data()
+
+  /// not the one asked for: that one is gone, and this is a new first page
+  public var listingID: Data = Data()
+
+  /// of the first entry here
+  public var offset: UInt32 = 0
+
+  /// entries in the whole folder
+  public var total: UInt32 = 0
+
+  /// at most 200
+  public var entries: [Seam_V1_FileEntry] = []
+
+  /// set: there's nothing else here
+  public var error: Seam_V1_FileError = .unspecified
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Seam_V1_ThumbnailRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var requestID: Data = Data()
+
+  /// at most 12
+  public var paths: [Seam_V1_FilePath] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Seam_V1_ThumbnailPage: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var requestID: Data = Data()
+
+  /// One for each path asked, in the same order: a JPEG at most 320 px and 16,000 bytes, or empty
+  public var thumbnails: [Data] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// Asks for a file's bytes from `offset` to its end. Also how a read that stopped goes on.
+public nonisolated struct Seam_V1_FileRead: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var requestID: Data = Data()
+
+  public var path: Seam_V1_FilePath {
+    get {_path ?? Seam_V1_FilePath()}
+    set {_path = newValue}
+  }
+  /// Returns true if `path` has been explicitly set.
+  public var hasPath: Bool {self._path != nil}
+  /// Clears the value of `path`. Subsequent reads from it will return its default value.
+  public mutating func clearPath() {self._path = nil}
+
+  public var offset: UInt64 = 0
+
+  /// going on: the FileStart's. Empty the first time
+  public var version: Data = Data()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _path: Seam_V1_FilePath? = nil
+}
+
+/// The answer to a FileRead. Every read gets a new key and id, a resumed one too, so no chunk is
+/// ever sealed twice under one key.
+public nonisolated struct Seam_V1_FileStart: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var requestID: Data = Data()
+
+  /// 16 random bytes; also the file id bound into every chunk
+  public var transferID: Data = Data()
+
+  /// 32-byte AES-256-GCM file key
+  public var key: Data = Data()
+
+  /// of the whole file, whatever the offset
+  public var size: UInt64 = 0
+
+  /// changes when the file does; means nothing to the computer
+  public var version: Data = Data()
+
+  /// set: there's nothing else here
+  public var error: Seam_V1_FileError = .unspecified
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// A piece of a file, phone to computer, in a ClientFrame on the direct link: never in an Envelope,
+/// so never saved in an outbox. Sent only as far as the last FileWindow lets it.
+public nonisolated struct Seam_V1_FileChunk: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var transferID: Data = Data()
+
+  /// from 0 in every transfer
+  public var index: UInt32 = 0
+
+  public var last: Bool = false
+
+  /// sealed with the FileStart's key (see seam-core file.rs)
+  public var data: Data = Data()
+
+  /// set, with no data: the phone can't go on, and this ends the transfer
+  public var error: Seam_V1_FileError = .unspecified
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// How far the phone may send, computer to phone, in a ServerFrame on the direct link.
+public nonisolated struct Seam_V1_FileWindow: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var transferID: Data = Data()
+
+  /// the highest index it may send
+  public var through: UInt32 = 0
+
+  /// stop: the computer wants no more of it
+  public var cancel: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
 // MARK: - Code below here is support for the SwiftProtobuf runtime.
 
 fileprivate nonisolated let _protobuf_package = "seam.v1"
+
+nonisolated extension Seam_V1_FilePlace: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0FILE_PLACE_UNSPECIFIED\0\u{1}FILE_PLACE_CAMERA\0\u{1}FILE_PLACE_SCREENSHOTS\0\u{1}FILE_PLACE_DOWNLOADS\0\u{1}FILE_PLACE_DOCUMENTS\0\u{1}FILE_PLACE_INTERNAL_STORAGE\0\u{1}FILE_PLACE_CARD\0")
+}
+
+nonisolated extension Seam_V1_FileSort: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0FILE_SORT_UNSPECIFIED\0\u{1}FILE_SORT_NEWEST\0\u{1}FILE_SORT_NAME\0\u{1}FILE_SORT_SIZE\0")
+}
+
+nonisolated extension Seam_V1_FileError: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0FILE_ERROR_UNSPECIFIED\0\u{1}FILE_ERROR_NOT_ALLOWED\0\u{1}FILE_ERROR_TURNED_OFF\0\u{1}FILE_ERROR_NO_PERMISSION\0\u{1}FILE_ERROR_NOT_FOUND\0\u{1}FILE_ERROR_CHANGED\0\u{1}FILE_ERROR_CANT_READ\0\u{1}FILE_ERROR_BUSY\0")
+}
 
 nonisolated extension Seam_V1_FileOffer: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".FileOffer"
@@ -286,6 +803,618 @@ nonisolated extension Seam_V1_FileDone: SwiftProtobuf.Message, SwiftProtobuf._Me
 
   public static func ==(lhs: Seam_V1_FileDone, rhs: Seam_V1_FileDone) -> Bool {
     if lhs.transferID != rhs.transferID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Seam_V1_FileBrowse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".FileBrowse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}folder_request\0\u{3}folder_page\0\u{3}thumbnail_request\0\u{3}thumbnail_page\0\u{3}file_read\0\u{3}file_start\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try {
+        var v: Seam_V1_FolderRequest?
+        var hadOneofValue = false
+        if let current = self.body {
+          hadOneofValue = true
+          if case .folderRequest(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.body = .folderRequest(v)
+        }
+      }()
+      case 2: try {
+        var v: Seam_V1_FolderPage?
+        var hadOneofValue = false
+        if let current = self.body {
+          hadOneofValue = true
+          if case .folderPage(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.body = .folderPage(v)
+        }
+      }()
+      case 3: try {
+        var v: Seam_V1_ThumbnailRequest?
+        var hadOneofValue = false
+        if let current = self.body {
+          hadOneofValue = true
+          if case .thumbnailRequest(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.body = .thumbnailRequest(v)
+        }
+      }()
+      case 4: try {
+        var v: Seam_V1_ThumbnailPage?
+        var hadOneofValue = false
+        if let current = self.body {
+          hadOneofValue = true
+          if case .thumbnailPage(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.body = .thumbnailPage(v)
+        }
+      }()
+      case 5: try {
+        var v: Seam_V1_FileRead?
+        var hadOneofValue = false
+        if let current = self.body {
+          hadOneofValue = true
+          if case .fileRead(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.body = .fileRead(v)
+        }
+      }()
+      case 6: try {
+        var v: Seam_V1_FileStart?
+        var hadOneofValue = false
+        if let current = self.body {
+          hadOneofValue = true
+          if case .fileStart(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.body = .fileStart(v)
+        }
+      }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    switch self.body {
+    case .folderRequest?: try {
+      guard case .folderRequest(let v)? = self.body else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
+    }()
+    case .folderPage?: try {
+      guard case .folderPage(let v)? = self.body else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+    }()
+    case .thumbnailRequest?: try {
+      guard case .thumbnailRequest(let v)? = self.body else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
+    }()
+    case .thumbnailPage?: try {
+      guard case .thumbnailPage(let v)? = self.body else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
+    }()
+    case .fileRead?: try {
+      guard case .fileRead(let v)? = self.body else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 5)
+    }()
+    case .fileStart?: try {
+      guard case .fileStart(let v)? = self.body else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 6)
+    }()
+    case nil: break
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Seam_V1_FileBrowse, rhs: Seam_V1_FileBrowse) -> Bool {
+    if lhs.body != rhs.body {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Seam_V1_FilePath: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".FilePath"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}volume\0\u{1}names\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.volume) }()
+      case 2: try { try decoder.decodeRepeatedStringField(value: &self.names) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.volume.isEmpty {
+      try visitor.visitSingularStringField(value: self.volume, fieldNumber: 1)
+    }
+    if !self.names.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.names, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Seam_V1_FilePath, rhs: Seam_V1_FilePath) -> Bool {
+    if lhs.volume != rhs.volume {return false}
+    if lhs.names != rhs.names {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Seam_V1_FileEntry: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".FileEntry"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}name\0\u{1}folder\0\u{1}size\0\u{3}modified_at\0\u{1}mime\0\u{1}place\0\u{1}path\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.name) }()
+      case 2: try { try decoder.decodeSingularBoolField(value: &self.folder) }()
+      case 3: try { try decoder.decodeSingularUInt64Field(value: &self.size) }()
+      case 4: try { try decoder.decodeSingularInt64Field(value: &self.modifiedAt) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.mime) }()
+      case 6: try { try decoder.decodeSingularEnumField(value: &self.place) }()
+      case 7: try { try decoder.decodeSingularMessageField(value: &self._path) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if !self.name.isEmpty {
+      try visitor.visitSingularStringField(value: self.name, fieldNumber: 1)
+    }
+    if self.folder != false {
+      try visitor.visitSingularBoolField(value: self.folder, fieldNumber: 2)
+    }
+    if self.size != 0 {
+      try visitor.visitSingularUInt64Field(value: self.size, fieldNumber: 3)
+    }
+    if self.modifiedAt != 0 {
+      try visitor.visitSingularInt64Field(value: self.modifiedAt, fieldNumber: 4)
+    }
+    if !self.mime.isEmpty {
+      try visitor.visitSingularStringField(value: self.mime, fieldNumber: 5)
+    }
+    if self.place != .unspecified {
+      try visitor.visitSingularEnumField(value: self.place, fieldNumber: 6)
+    }
+    try { if let v = self._path {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 7)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Seam_V1_FileEntry, rhs: Seam_V1_FileEntry) -> Bool {
+    if lhs.name != rhs.name {return false}
+    if lhs.folder != rhs.folder {return false}
+    if lhs.size != rhs.size {return false}
+    if lhs.modifiedAt != rhs.modifiedAt {return false}
+    if lhs.mime != rhs.mime {return false}
+    if lhs.place != rhs.place {return false}
+    if lhs._path != rhs._path {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Seam_V1_FolderRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".FolderRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}request_id\0\u{1}path\0\u{1}sort\0\u{3}listing_id\0\u{1}offset\0\u{3}ask_again\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularBytesField(value: &self.requestID) }()
+      case 2: try { try decoder.decodeSingularMessageField(value: &self._path) }()
+      case 3: try { try decoder.decodeSingularEnumField(value: &self.sort) }()
+      case 4: try { try decoder.decodeSingularBytesField(value: &self.listingID) }()
+      case 5: try { try decoder.decodeSingularUInt32Field(value: &self.offset) }()
+      case 6: try { try decoder.decodeSingularBoolField(value: &self.askAgain) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if !self.requestID.isEmpty {
+      try visitor.visitSingularBytesField(value: self.requestID, fieldNumber: 1)
+    }
+    try { if let v = self._path {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+    } }()
+    if self.sort != .unspecified {
+      try visitor.visitSingularEnumField(value: self.sort, fieldNumber: 3)
+    }
+    if !self.listingID.isEmpty {
+      try visitor.visitSingularBytesField(value: self.listingID, fieldNumber: 4)
+    }
+    if self.offset != 0 {
+      try visitor.visitSingularUInt32Field(value: self.offset, fieldNumber: 5)
+    }
+    if self.askAgain != false {
+      try visitor.visitSingularBoolField(value: self.askAgain, fieldNumber: 6)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Seam_V1_FolderRequest, rhs: Seam_V1_FolderRequest) -> Bool {
+    if lhs.requestID != rhs.requestID {return false}
+    if lhs._path != rhs._path {return false}
+    if lhs.sort != rhs.sort {return false}
+    if lhs.listingID != rhs.listingID {return false}
+    if lhs.offset != rhs.offset {return false}
+    if lhs.askAgain != rhs.askAgain {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Seam_V1_FolderPage: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".FolderPage"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}request_id\0\u{3}listing_id\0\u{1}offset\0\u{1}total\0\u{1}entries\0\u{1}error\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularBytesField(value: &self.requestID) }()
+      case 2: try { try decoder.decodeSingularBytesField(value: &self.listingID) }()
+      case 3: try { try decoder.decodeSingularUInt32Field(value: &self.offset) }()
+      case 4: try { try decoder.decodeSingularUInt32Field(value: &self.total) }()
+      case 5: try { try decoder.decodeRepeatedMessageField(value: &self.entries) }()
+      case 6: try { try decoder.decodeSingularEnumField(value: &self.error) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.requestID.isEmpty {
+      try visitor.visitSingularBytesField(value: self.requestID, fieldNumber: 1)
+    }
+    if !self.listingID.isEmpty {
+      try visitor.visitSingularBytesField(value: self.listingID, fieldNumber: 2)
+    }
+    if self.offset != 0 {
+      try visitor.visitSingularUInt32Field(value: self.offset, fieldNumber: 3)
+    }
+    if self.total != 0 {
+      try visitor.visitSingularUInt32Field(value: self.total, fieldNumber: 4)
+    }
+    if !self.entries.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.entries, fieldNumber: 5)
+    }
+    if self.error != .unspecified {
+      try visitor.visitSingularEnumField(value: self.error, fieldNumber: 6)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Seam_V1_FolderPage, rhs: Seam_V1_FolderPage) -> Bool {
+    if lhs.requestID != rhs.requestID {return false}
+    if lhs.listingID != rhs.listingID {return false}
+    if lhs.offset != rhs.offset {return false}
+    if lhs.total != rhs.total {return false}
+    if lhs.entries != rhs.entries {return false}
+    if lhs.error != rhs.error {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Seam_V1_ThumbnailRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ThumbnailRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}request_id\0\u{1}paths\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularBytesField(value: &self.requestID) }()
+      case 2: try { try decoder.decodeRepeatedMessageField(value: &self.paths) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.requestID.isEmpty {
+      try visitor.visitSingularBytesField(value: self.requestID, fieldNumber: 1)
+    }
+    if !self.paths.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.paths, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Seam_V1_ThumbnailRequest, rhs: Seam_V1_ThumbnailRequest) -> Bool {
+    if lhs.requestID != rhs.requestID {return false}
+    if lhs.paths != rhs.paths {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Seam_V1_ThumbnailPage: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ThumbnailPage"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}request_id\0\u{1}thumbnails\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularBytesField(value: &self.requestID) }()
+      case 2: try { try decoder.decodeRepeatedBytesField(value: &self.thumbnails) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.requestID.isEmpty {
+      try visitor.visitSingularBytesField(value: self.requestID, fieldNumber: 1)
+    }
+    if !self.thumbnails.isEmpty {
+      try visitor.visitRepeatedBytesField(value: self.thumbnails, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Seam_V1_ThumbnailPage, rhs: Seam_V1_ThumbnailPage) -> Bool {
+    if lhs.requestID != rhs.requestID {return false}
+    if lhs.thumbnails != rhs.thumbnails {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Seam_V1_FileRead: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".FileRead"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}request_id\0\u{1}path\0\u{1}offset\0\u{1}version\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularBytesField(value: &self.requestID) }()
+      case 2: try { try decoder.decodeSingularMessageField(value: &self._path) }()
+      case 3: try { try decoder.decodeSingularUInt64Field(value: &self.offset) }()
+      case 4: try { try decoder.decodeSingularBytesField(value: &self.version) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if !self.requestID.isEmpty {
+      try visitor.visitSingularBytesField(value: self.requestID, fieldNumber: 1)
+    }
+    try { if let v = self._path {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+    } }()
+    if self.offset != 0 {
+      try visitor.visitSingularUInt64Field(value: self.offset, fieldNumber: 3)
+    }
+    if !self.version.isEmpty {
+      try visitor.visitSingularBytesField(value: self.version, fieldNumber: 4)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Seam_V1_FileRead, rhs: Seam_V1_FileRead) -> Bool {
+    if lhs.requestID != rhs.requestID {return false}
+    if lhs._path != rhs._path {return false}
+    if lhs.offset != rhs.offset {return false}
+    if lhs.version != rhs.version {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Seam_V1_FileStart: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".FileStart"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}request_id\0\u{3}transfer_id\0\u{1}key\0\u{1}size\0\u{1}version\0\u{1}error\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularBytesField(value: &self.requestID) }()
+      case 2: try { try decoder.decodeSingularBytesField(value: &self.transferID) }()
+      case 3: try { try decoder.decodeSingularBytesField(value: &self.key) }()
+      case 4: try { try decoder.decodeSingularUInt64Field(value: &self.size) }()
+      case 5: try { try decoder.decodeSingularBytesField(value: &self.version) }()
+      case 6: try { try decoder.decodeSingularEnumField(value: &self.error) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.requestID.isEmpty {
+      try visitor.visitSingularBytesField(value: self.requestID, fieldNumber: 1)
+    }
+    if !self.transferID.isEmpty {
+      try visitor.visitSingularBytesField(value: self.transferID, fieldNumber: 2)
+    }
+    if !self.key.isEmpty {
+      try visitor.visitSingularBytesField(value: self.key, fieldNumber: 3)
+    }
+    if self.size != 0 {
+      try visitor.visitSingularUInt64Field(value: self.size, fieldNumber: 4)
+    }
+    if !self.version.isEmpty {
+      try visitor.visitSingularBytesField(value: self.version, fieldNumber: 5)
+    }
+    if self.error != .unspecified {
+      try visitor.visitSingularEnumField(value: self.error, fieldNumber: 6)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Seam_V1_FileStart, rhs: Seam_V1_FileStart) -> Bool {
+    if lhs.requestID != rhs.requestID {return false}
+    if lhs.transferID != rhs.transferID {return false}
+    if lhs.key != rhs.key {return false}
+    if lhs.size != rhs.size {return false}
+    if lhs.version != rhs.version {return false}
+    if lhs.error != rhs.error {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Seam_V1_FileChunk: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".FileChunk"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}transfer_id\0\u{1}index\0\u{1}last\0\u{1}data\0\u{1}error\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularBytesField(value: &self.transferID) }()
+      case 2: try { try decoder.decodeSingularUInt32Field(value: &self.index) }()
+      case 3: try { try decoder.decodeSingularBoolField(value: &self.last) }()
+      case 4: try { try decoder.decodeSingularBytesField(value: &self.data) }()
+      case 5: try { try decoder.decodeSingularEnumField(value: &self.error) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.transferID.isEmpty {
+      try visitor.visitSingularBytesField(value: self.transferID, fieldNumber: 1)
+    }
+    if self.index != 0 {
+      try visitor.visitSingularUInt32Field(value: self.index, fieldNumber: 2)
+    }
+    if self.last != false {
+      try visitor.visitSingularBoolField(value: self.last, fieldNumber: 3)
+    }
+    if !self.data.isEmpty {
+      try visitor.visitSingularBytesField(value: self.data, fieldNumber: 4)
+    }
+    if self.error != .unspecified {
+      try visitor.visitSingularEnumField(value: self.error, fieldNumber: 5)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Seam_V1_FileChunk, rhs: Seam_V1_FileChunk) -> Bool {
+    if lhs.transferID != rhs.transferID {return false}
+    if lhs.index != rhs.index {return false}
+    if lhs.last != rhs.last {return false}
+    if lhs.data != rhs.data {return false}
+    if lhs.error != rhs.error {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Seam_V1_FileWindow: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".FileWindow"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}transfer_id\0\u{1}through\0\u{1}cancel\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularBytesField(value: &self.transferID) }()
+      case 2: try { try decoder.decodeSingularUInt32Field(value: &self.through) }()
+      case 3: try { try decoder.decodeSingularBoolField(value: &self.cancel) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.transferID.isEmpty {
+      try visitor.visitSingularBytesField(value: self.transferID, fieldNumber: 1)
+    }
+    if self.through != 0 {
+      try visitor.visitSingularUInt32Field(value: self.through, fieldNumber: 2)
+    }
+    if self.cancel != false {
+      try visitor.visitSingularBoolField(value: self.cancel, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Seam_V1_FileWindow, rhs: Seam_V1_FileWindow) -> Bool {
+    if lhs.transferID != rhs.transferID {return false}
+    if lhs.through != rhs.through {return false}
+    if lhs.cancel != rhs.cancel {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

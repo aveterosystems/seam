@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! File transfer encryption. A [`FileSealer`] makes a random 256-bit key and 16-byte file id
-//! (both sent inside a Signal message with the file offer) and seals the file in chunks with
+//! (both sent inside a Signal message, a FileStart or FileOffer) and seals the file in chunks with
 //! AES-256-GCM; a [`FileReceiver`] opens them on the other side.
 //!
 //! The types make misuse impossible rather than merely documented:
-//! - the key never leaves the sealer except to go into the offer, so it can't be reused;
+//! - the key never leaves the sealer except to go into that message, so it can't be reused;
 //! - chunks are sealed strictly in order and exactly one is marked last, so the nonce (the chunk
 //!   index) is never reused under a key;
 //! - the receiver insists on the same order and on seeing the last chunk, so a file can't be
@@ -20,10 +20,13 @@ use rand::RngCore;
 
 use crate::{Error, Result, padding};
 
-/// Sealed chunk plaintext size (the largest padding bucket).
-pub const CHUNK_SIZE: usize = 1024 * 1024;
+/// Sealed chunk plaintext size, a padding bucket. Not the largest one: a text waits behind the
+/// chunks already on their way, so they're kept small.
+pub const CHUNK_SIZE: usize = 256 * 1024;
 /// File bytes per chunk: the padding's 4-byte length prefix comes out of the chunk.
 pub const CHUNK_DATA: usize = CHUNK_SIZE - 4;
+/// The most a sealed chunk can weigh: the chunk and AES-GCM's 16-byte tag.
+const MAX_SEALED: usize = CHUNK_SIZE + 16;
 
 pub type FileKey = [u8; 32];
 pub type FileId = [u8; 16];
@@ -49,7 +52,7 @@ impl FileSealer {
         }
     }
 
-    /// For the FileOffer only.
+    /// For the FileStart or FileOffer only.
     pub fn key(&self) -> &FileKey {
         &self.key
     }
@@ -105,6 +108,10 @@ impl FileReceiver {
         if self.done {
             return Err(Error::BadChunk);
         }
+        // The padding would let a last chunk be four times the size the window counts on
+        if sealed.len() > MAX_SEALED {
+            return Err(Error::Malformed("chunk size"));
+        }
         let plain = open(&self.key, &self.id, self.next, last, sealed)?;
         let data = padding::unpad(&plain)?;
         if !last && data.len() != CHUNK_DATA {
@@ -132,7 +139,7 @@ fn nonce(index: u32) -> [u8; 12] {
 }
 
 fn aad(file_id: &FileId, index: u32, last: bool) -> Vec<u8> {
-    let mut a = b"seam-file-v2".to_vec();
+    let mut a = b"seam-file-v3".to_vec();
     a.extend_from_slice(file_id);
     a.extend_from_slice(&index.to_be_bytes());
     a.push(last as u8);
@@ -224,6 +231,24 @@ mod tests {
 
         let other = FileReceiver::new(*s.key(), [9u8; 16]).open_next(&c0, false);
         assert!(other.is_err(), "swapped into another file");
+    }
+
+    /// The window counts chunks, so a chunk has to have a most it can weigh, the last one too.
+    #[test]
+    fn a_chunk_bigger_than_a_chunk_is_refused_even_if_its_the_last() {
+        let (s, mut r) = pair();
+        let big = padding::pad(&vec![1u8; CHUNK_DATA + 1]).unwrap();
+        let sealed = seal(s.key(), s.id(), 0, true, &big).unwrap();
+        assert!(matches!(
+            r.open_next(&sealed, true),
+            Err(Error::Malformed("chunk size"))
+        ));
+        assert!(r.finish().is_err());
+        // The largest one there is still opens
+        let (mut s, mut r) = pair();
+        let sealed = s.seal_next(&vec![1u8; CHUNK_DATA], true).unwrap();
+        assert_eq!(sealed.len(), MAX_SEALED);
+        assert_eq!(r.open_next(&sealed, true).unwrap().len(), CHUNK_DATA);
     }
 
     #[test]

@@ -100,6 +100,15 @@ public nonisolated struct Seam_V1_ClientFrame: Sendable {
     set {frame = .closePairing(newValue)}
   }
 
+  /// Direct connection only (never sent to a relay): part of a file the computer asked for.
+  public var fileChunk: Seam_V1_FileChunk {
+    get {
+      if case .fileChunk(let v)? = frame {return v}
+      return Seam_V1_FileChunk()
+    }
+    set {frame = .fileChunk(newValue)}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public nonisolated enum OneOf_Frame: Equatable, Sendable {
@@ -113,6 +122,8 @@ public nonisolated struct Seam_V1_ClientFrame: Sendable {
     case openPairing(Seam_V1_OpenPairing)
     case removeMember(Seam_V1_RemoveMember)
     case closePairing(Seam_V1_ClosePairing)
+    /// Direct connection only (never sent to a relay): part of a file the computer asked for.
+    case fileChunk(Seam_V1_FileChunk)
 
   }
 
@@ -184,6 +195,15 @@ public nonisolated struct Seam_V1_ServerFrame: Sendable {
     set {frame = .delivered(newValue)}
   }
 
+  /// Direct connection only: how much of a file the phone may send.
+  public var fileWindow: Seam_V1_FileWindow {
+    get {
+      if case .fileWindow(let v)? = frame {return v}
+      return Seam_V1_FileWindow()
+    }
+    set {frame = .fileWindow(newValue)}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public nonisolated enum OneOf_Frame: Equatable, Sendable {
@@ -196,6 +216,8 @@ public nonisolated struct Seam_V1_ServerFrame: Sendable {
     /// Direct connection only (never sent by a relay): the Mac has handled, and saved, the
     /// phone's envelope with this msg_id. Until then the phone keeps it and resends it.
     case delivered(Seam_V1_Delivered)
+    /// Direct connection only: how much of a file the phone may send.
+    case fileWindow(Seam_V1_FileWindow)
 
   }
 
@@ -386,7 +408,7 @@ fileprivate nonisolated let _protobuf_package = "seam.v1"
 
 nonisolated extension Seam_V1_ClientFrame: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ClientFrame"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}login\0\u{1}send\0\u{1}delivered\0\u{3}put_bundles\0\u{3}get_bundle\0\u{3}open_pairing\0\u{3}remove_member\0\u{3}close_pairing\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}login\0\u{1}send\0\u{1}delivered\0\u{3}put_bundles\0\u{3}get_bundle\0\u{3}open_pairing\0\u{3}remove_member\0\u{3}close_pairing\0\u{3}file_chunk\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -498,6 +520,19 @@ nonisolated extension Seam_V1_ClientFrame: SwiftProtobuf.Message, SwiftProtobuf.
           self.frame = .closePairing(v)
         }
       }()
+      case 9: try {
+        var v: Seam_V1_FileChunk?
+        var hadOneofValue = false
+        if let current = self.frame {
+          hadOneofValue = true
+          if case .fileChunk(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.frame = .fileChunk(v)
+        }
+      }()
       default: break
       }
     }
@@ -541,6 +576,10 @@ nonisolated extension Seam_V1_ClientFrame: SwiftProtobuf.Message, SwiftProtobuf.
       guard case .closePairing(let v)? = self.frame else { preconditionFailure() }
       try visitor.visitSingularMessageField(value: v, fieldNumber: 8)
     }()
+    case .fileChunk?: try {
+      guard case .fileChunk(let v)? = self.frame else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 9)
+    }()
     case nil: break
     }
     try unknownFields.traverse(visitor: &visitor)
@@ -555,7 +594,7 @@ nonisolated extension Seam_V1_ClientFrame: SwiftProtobuf.Message, SwiftProtobuf.
 
 nonisolated extension Seam_V1_ServerFrame: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ServerFrame"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}challenge\0\u{3}login_result\0\u{1}deliver\0\u{1}bundle\0\u{1}error\0\u{3}peer_joined\0\u{1}delivered\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}challenge\0\u{3}login_result\0\u{1}deliver\0\u{1}bundle\0\u{1}error\0\u{3}peer_joined\0\u{1}delivered\0\u{3}file_window\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -654,6 +693,19 @@ nonisolated extension Seam_V1_ServerFrame: SwiftProtobuf.Message, SwiftProtobuf.
           self.frame = .delivered(v)
         }
       }()
+      case 8: try {
+        var v: Seam_V1_FileWindow?
+        var hadOneofValue = false
+        if let current = self.frame {
+          hadOneofValue = true
+          if case .fileWindow(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.frame = .fileWindow(v)
+        }
+      }()
       default: break
       }
     }
@@ -692,6 +744,10 @@ nonisolated extension Seam_V1_ServerFrame: SwiftProtobuf.Message, SwiftProtobuf.
     case .delivered?: try {
       guard case .delivered(let v)? = self.frame else { preconditionFailure() }
       try visitor.visitSingularMessageField(value: v, fieldNumber: 7)
+    }()
+    case .fileWindow?: try {
+      guard case .fileWindow(let v)? = self.frame else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 8)
     }()
     case nil: break
     }

@@ -14,7 +14,7 @@ message FileOffer {
   uint64 size = 3;
   string mime = 4;
   bytes sha256 = 5; // of the whole plaintext file, checked after the last chunk
-  uint32 chunk_size = 6; // 1 MiB
+  uint32 chunk_size = 6; // 256 KiB
   uint32 chunk_count = 7;
   bytes key = 8; // 32-byte AES-256-GCM file key
 }
@@ -35,4 +35,128 @@ message FileChunkRef {
 
 message FileDone {
   bytes transfer_id = 1;
+}
+
+// Looking through the phone's files from the computer. The computer asks, the phone answers;
+// nothing here changes a file. Kept apart from the transfer messages above, which are for sending.
+message FileBrowse {
+  oneof body {
+    FolderRequest folder_request = 1; // computer → phone
+    FolderPage folder_page = 2; // phone → computer
+    ThumbnailRequest thumbnail_request = 3; // computer → phone
+    ThumbnailPage thumbnail_page = 4; // phone → computer
+    FileRead file_read = 5; // computer → phone
+    FileStart file_start = 6; // phone → computer
+  }
+}
+
+// Where a file or folder is. Names in a list, never one string, so no name can hold a separator.
+// Both empty: the top, which lists the places.
+message FilePath {
+  string volume = 1; // the phone's own id for a storage volume
+  repeated string names = 2; // from the volume down; at most 64, each at most 255 bytes
+}
+
+enum FilePlace {
+  FILE_PLACE_UNSPECIFIED = 0;
+  FILE_PLACE_CAMERA = 1;
+  FILE_PLACE_SCREENSHOTS = 2;
+  FILE_PLACE_DOWNLOADS = 3;
+  FILE_PLACE_DOCUMENTS = 4;
+  FILE_PLACE_INTERNAL_STORAGE = 5;
+  FILE_PLACE_CARD = 6; // an SD card or USB drive
+}
+
+message FileEntry {
+  string name = 1;
+  bool folder = 2;
+  uint64 size = 3; // 0 for a folder
+  int64 modified_at = 4; // unix milliseconds; 0: unknown
+  // The phone's guess, at most 255 bytes, for the icon only: what opens a file is decided from the file
+  string mime = 5;
+  FilePlace place = 6; // only at the top
+  FilePath path = 7; // only at the top: where the place is. Elsewhere it's the folder's path plus name
+}
+
+enum FileSort {
+  FILE_SORT_UNSPECIFIED = 0; // newest first
+  FILE_SORT_NEWEST = 1;
+  FILE_SORT_NAME = 2;
+  FILE_SORT_SIZE = 3; // largest first
+}
+
+enum FileError {
+  FILE_ERROR_UNSPECIFIED = 0; // no error
+  FILE_ERROR_NOT_ALLOWED = 1; // nobody has said yes on the phone yet
+  FILE_ERROR_TURNED_OFF = 2; // switched off on the phone
+  FILE_ERROR_NO_PERMISSION = 3; // yes in Seam, but Android's own permission is missing
+  FILE_ERROR_NOT_FOUND = 4;
+  FILE_ERROR_CHANGED = 5; // no longer the file it was when the read began
+  FILE_ERROR_CANT_READ = 6;
+  FILE_ERROR_BUSY = 7;
+}
+
+message FolderRequest {
+  bytes request_id = 1; // 16 random bytes, repeated in the answer
+  FilePath path = 2; // absent: the top
+  FileSort sort = 3;
+  bytes listing_id = 4; // for a later page: the listing the first page came from. Empty: a new one
+  uint32 offset = 5; // the first entry wanted
+  bool ask_again = 6; // ask on the phone again, after an earlier ask went unanswered
+}
+
+message FolderPage {
+  bytes request_id = 1;
+  bytes listing_id = 2; // not the one asked for: that one is gone, and this is a new first page
+  uint32 offset = 3; // of the first entry here
+  uint32 total = 4; // entries in the whole folder
+  repeated FileEntry entries = 5; // at most 200
+  FileError error = 6; // set: there's nothing else here
+}
+
+message ThumbnailRequest {
+  bytes request_id = 1;
+  repeated FilePath paths = 2; // at most 12
+}
+
+message ThumbnailPage {
+  bytes request_id = 1;
+  // One for each path asked, in the same order: a JPEG at most 320 px and 16,000 bytes, or empty
+  repeated bytes thumbnails = 2;
+}
+
+// Asks for a file's bytes from `offset` to its end. Also how a read that stopped goes on.
+message FileRead {
+  bytes request_id = 1;
+  FilePath path = 2;
+  uint64 offset = 3;
+  bytes version = 4; // going on: the FileStart's. Empty the first time
+}
+
+// The answer to a FileRead. Every read gets a new key and id, a resumed one too, so no chunk is
+// ever sealed twice under one key.
+message FileStart {
+  bytes request_id = 1;
+  bytes transfer_id = 2; // 16 random bytes; also the file id bound into every chunk
+  bytes key = 3; // 32-byte AES-256-GCM file key
+  uint64 size = 4; // of the whole file, whatever the offset
+  bytes version = 5; // changes when the file does; means nothing to the computer
+  FileError error = 6; // set: there's nothing else here
+}
+
+// A piece of a file, phone to computer, in a ClientFrame on the direct link: never in an Envelope,
+// so never saved in an outbox. Sent only as far as the last FileWindow lets it.
+message FileChunk {
+  bytes transfer_id = 1;
+  uint32 index = 2; // from 0 in every transfer
+  bool last = 3;
+  bytes data = 4; // sealed with the FileStart's key (see seam-core file.rs)
+  FileError error = 5; // set, with no data: the phone can't go on, and this ends the transfer
+}
+
+// How far the phone may send, computer to phone, in a ServerFrame on the direct link.
+message FileWindow {
+  bytes transfer_id = 1;
+  uint32 through = 2; // the highest index it may send
+  bool cancel = 3; // stop: the computer wants no more of it
 }

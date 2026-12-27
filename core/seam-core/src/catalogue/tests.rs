@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 use super::*;
 use crate::proto::v1::{
-    Clipboard, Control, Hello, MessageRead, MessageRequest, MessageSend, MessageSync, Notification,
-    NotificationAction, NotificationSettings, NotificationSettingsChange, PicturePiece,
-    PictureRequest, Status, StatusRequest, Unpair,
+    Clipboard, Control, FileBrowse, Hello, MessageRead, MessageRequest, MessageSend, MessageSync,
+    Notification, NotificationAction, NotificationSettings, NotificationSettingsChange,
+    PicturePiece, PictureRequest, Status, StatusRequest, Unpair,
 };
 
 fn of(body: Body) -> Rules {
@@ -160,6 +160,28 @@ fn a_pause_asked_by_the_computer_is_stale_in_a_minute_and_refused_after() {
     assert_eq!(r.ttl_s, 60);
     assert!(r.deadline);
     assert!(!r.paused);
+}
+
+/// A click on the computer can't act long after, and one Files message never replaces another:
+/// they share a payload case, which is all Android's outbox compares.
+#[test]
+fn a_files_question_is_refused_late_and_never_replaces_another() {
+    use file_browse::Body::{
+        FileRead, FileStart, FolderPage, FolderRequest, ThumbnailPage, ThumbnailRequest,
+    };
+    for (body, question) in [
+        (Some(FolderRequest(Default::default())), true),
+        (Some(ThumbnailRequest(Default::default())), true),
+        (Some(FileRead(Default::default())), true),
+        (Some(FolderPage(Default::default())), false),
+        (Some(ThumbnailPage(Default::default())), false),
+        (Some(FileStart(Default::default())), false),
+        (None, false), // a newer app's
+    ] {
+        let r = of(Body::FileBrowse(FileBrowse { body }));
+        assert_eq!((r.ttl_s, r.deadline), (60, question));
+        assert!(r.paused && !r.latest_only && !r.lazy);
+    }
 }
 
 #[test]

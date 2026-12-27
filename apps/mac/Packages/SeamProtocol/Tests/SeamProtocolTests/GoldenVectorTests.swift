@@ -3,13 +3,13 @@ import Foundation
 import SeamProtocol
 import Testing
 
-/// The same golden vector the Kotlin and server tests decode (protocol/testdata/README.md).
+/// The same golden vectors the Kotlin and server tests decode (protocol/testdata/README.md).
 struct GoldenVectorTests {
     /// Walks up from this file to the repo root (the folder holding protocol/testdata).
-    private func goldenVector() throws -> Data {
+    private func goldenVector(_ name: String = "inner_clipboard") throws -> Data {
         var dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         while dir.path != "/" {
-            let file = dir.appendingPathComponent("protocol/testdata/inner_clipboard.bin")
+            let file = dir.appendingPathComponent("protocol/testdata/\(name).bin")
             if FileManager.default.fileExists(atPath: file.path) { return try Data(contentsOf: file) }
             dir.deleteLastPathComponent()
         }
@@ -31,6 +31,38 @@ struct GoldenVectorTests {
     @Test func reEncodesToTheSameBytes() throws {
         let vector = try goldenVector()
         let msg = try Seam_V1_Inner(serializedBytes: vector)
+        #expect(try msg.serializedData() == vector)
+    }
+
+    @Test func decodesAFolderPage() throws {
+        let vector = try goldenVector("inner_folder_page")
+        let msg = try Seam_V1_Inner(serializedBytes: vector)
+        guard case .fileBrowse(let browse)? = msg.payload.body, case .folderPage(let page)? = browse.body else {
+            Issue.record("expected a folder page")
+            return
+        }
+        #expect(page.requestID == Data(0x10..<0x20))
+        #expect(page.offset == 200)
+        #expect(page.total == 202)
+        #expect(page.entries.map(\.name) == ["Café", "VID_1.mp4"])
+        #expect(page.entries.map(\.folder) == [true, false])
+        #expect(page.entries[1].size == 5_000_000_000)
+        #expect(page.entries[1].modifiedAt == 1_798_329_500_000)
+        #expect(page.entries[1].mime == "video/mp4")
+        #expect(try msg.serializedData() == vector)
+    }
+
+    @Test func decodesAFileChunk() throws {
+        let vector = try goldenVector("client_frame_file_chunk")
+        let msg = try Seam_V1_ClientFrame(serializedBytes: vector)
+        guard case .fileChunk(let chunk)? = msg.frame else {
+            Issue.record("expected a file chunk")
+            return
+        }
+        #expect(chunk.transferID == Data(0..<16))
+        #expect(chunk.index == 300)
+        #expect(chunk.last)
+        #expect(chunk.data == Data([0xDE, 0xAD, 0xBE, 0xEF]))
         #expect(try msg.serializedData() == vector)
     }
 
