@@ -36,6 +36,7 @@ message Payload {
     FileAnswer file_answer = 21;
     FileChunkRef file_chunk = 22;
     FileDone file_done = 23;
+    FileBrowse file_browse = 24;
     Notification notification = 30; // 30–39: notifications
     NotificationAction notification_action = 31;
     NotificationSettings notification_settings = 32;

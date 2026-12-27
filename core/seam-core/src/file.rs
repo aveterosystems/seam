@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! File transfer encryption. A [`FileSealer`] makes a random 256-bit key and 16-byte file id
-//! (both sent inside a Signal message with the file offer) and seals the file in chunks with
+//! (both sent inside a Signal message, a FileStart or FileOffer) and seals the file in chunks with
 //! AES-256-GCM; a [`FileReceiver`] opens them on the other side.
 //!
 //! The types make misuse impossible rather than merely documented:
-//! - the key never leaves the sealer except to go into the offer, so it can't be reused;
+//! - the key never leaves the sealer except to go into that message, so it can't be reused;
 //! - chunks are sealed strictly in order and exactly one is marked last, so the nonce (the chunk
 //!   index) is never reused under a key;
 //! - the receiver insists on the same order and on seeing the last chunk, so a file can't be
@@ -20,8 +20,9 @@ use rand::RngCore;
 
 use crate::{Error, Result, padding};
 
-/// Sealed chunk plaintext size (the largest padding bucket).
-pub const CHUNK_SIZE: usize = 1024 * 1024;
+/// Sealed chunk plaintext size, a padding bucket. Not the largest one: a text waits behind the
+/// chunks already on their way, so they're kept small.
+pub const CHUNK_SIZE: usize = 256 * 1024;
 /// File bytes per chunk: the padding's 4-byte length prefix comes out of the chunk.
 pub const CHUNK_DATA: usize = CHUNK_SIZE - 4;
 
@@ -49,7 +50,7 @@ impl FileSealer {
         }
     }
 
-    /// For the FileOffer only.
+    /// For the FileStart or FileOffer only.
     pub fn key(&self) -> &FileKey {
         &self.key
     }
@@ -132,7 +133,7 @@ fn nonce(index: u32) -> [u8; 12] {
 }
 
 fn aad(file_id: &FileId, index: u32, last: bool) -> Vec<u8> {
-    let mut a = b"seam-file-v2".to_vec();
+    let mut a = b"seam-file-v3".to_vec();
     a.extend_from_slice(file_id);
     a.extend_from_slice(&index.to_be_bytes());
     a.push(last as u8);

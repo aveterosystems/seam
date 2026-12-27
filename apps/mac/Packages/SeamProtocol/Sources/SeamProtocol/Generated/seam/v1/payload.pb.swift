@@ -136,6 +136,14 @@ public nonisolated struct Seam_V1_Payload: Sendable {
     set {body = .fileDone(newValue)}
   }
 
+  public var fileBrowse: Seam_V1_FileBrowse {
+    get {
+      if case .fileBrowse(let v)? = body {return v}
+      return Seam_V1_FileBrowse()
+    }
+    set {body = .fileBrowse(newValue)}
+  }
+
   /// 30–39: notifications
   public var notification: Seam_V1_Notification {
     get {
@@ -256,6 +264,7 @@ public nonisolated struct Seam_V1_Payload: Sendable {
     case fileAnswer(Seam_V1_FileAnswer)
     case fileChunk(Seam_V1_FileChunkRef)
     case fileDone(Seam_V1_FileDone)
+    case fileBrowse(Seam_V1_FileBrowse)
     /// 30–39: notifications
     case notification(Seam_V1_Notification)
     case notificationAction(Seam_V1_NotificationAction)
@@ -390,7 +399,7 @@ nonisolated extension Seam_V1_Inner: SwiftProtobuf.Message, SwiftProtobuf._Messa
 
 nonisolated extension Seam_V1_Payload: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Payload"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}control\0\u{2}\u{9}clipboard\0\u{4}\u{a}file_offer\0\u{3}file_answer\0\u{3}file_chunk\0\u{3}file_done\0\u{2}\u{7}notification\0\u{3}notification_action\0\u{3}notification_settings\0\u{3}notification_settings_change\0\u{4}\u{7}message_sync\0\u{3}message_send\0\u{3}message_request\0\u{3}message_read\0\u{3}picture_request\0\u{3}picture_piece\0\u{2}\u{5}status\0\u{3}status_request\0\u{4}\u{9}find_phone\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}control\0\u{2}\u{9}clipboard\0\u{4}\u{a}file_offer\0\u{3}file_answer\0\u{3}file_chunk\0\u{3}file_done\0\u{3}file_browse\0\u{2}\u{6}notification\0\u{3}notification_action\0\u{3}notification_settings\0\u{3}notification_settings_change\0\u{4}\u{7}message_sync\0\u{3}message_send\0\u{3}message_request\0\u{3}message_read\0\u{3}picture_request\0\u{3}picture_piece\0\u{2}\u{5}status\0\u{3}status_request\0\u{4}\u{9}find_phone\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -474,6 +483,19 @@ nonisolated extension Seam_V1_Payload: SwiftProtobuf.Message, SwiftProtobuf._Mes
         if let v = v {
           if hadOneofValue {try decoder.handleConflictingOneOf()}
           self.body = .fileDone(v)
+        }
+      }()
+      case 24: try {
+        var v: Seam_V1_FileBrowse?
+        var hadOneofValue = false
+        if let current = self.body {
+          hadOneofValue = true
+          if case .fileBrowse(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.body = .fileBrowse(v)
         }
       }()
       case 30: try {
@@ -679,6 +701,10 @@ nonisolated extension Seam_V1_Payload: SwiftProtobuf.Message, SwiftProtobuf._Mes
     case .fileDone?: try {
       guard case .fileDone(let v)? = self.body else { preconditionFailure() }
       try visitor.visitSingularMessageField(value: v, fieldNumber: 23)
+    }()
+    case .fileBrowse?: try {
+      guard case .fileBrowse(let v)? = self.body else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 24)
     }()
     case .notification?: try {
       guard case .notification(let v)? = self.body else { preconditionFailure() }

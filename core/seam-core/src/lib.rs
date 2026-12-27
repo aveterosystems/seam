@@ -12,6 +12,7 @@
 //! - [`hello`]: building and applying the Hello, capabilities included.
 //! - [`catalogue`]: each feature's delivery rules, the table both outboxes ask.
 //! - [`features`]: each feature's own rules, one module per feature.
+//! - [`picture`]: a picture's kind and size from its header, checked before anything decodes it.
 //! - [`padding`], [`bundle`], [`file`]: size buckets, prekey bundle bytes, file chunks.
 
 pub mod bundle;
@@ -26,6 +27,7 @@ pub mod lan;
 pub mod links;
 pub mod padding;
 pub mod pairing;
+pub mod picture;
 pub mod proto;
 pub mod relay;
 pub mod state;

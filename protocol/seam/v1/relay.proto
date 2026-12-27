@@ -4,6 +4,7 @@ syntax = "proto3";
 package seam.v1;
 
 import "seam/v1/envelope.proto";
+import "seam/v1/files.proto";
 
 option java_multiple_files = true;
 option java_package = "com.avetero.seam.protocol.v1";
@@ -26,6 +27,8 @@ message ClientFrame {
     OpenPairing open_pairing = 6;
     RemoveMember remove_member = 7;
     ClosePairing close_pairing = 8;
+    // Direct connection only (never sent to a relay): part of a file the computer asked for.
+    FileChunk file_chunk = 9;
   }
 }
 
@@ -40,6 +43,8 @@ message ServerFrame {
     // Direct connection only (never sent by a relay): the Mac has handled, and saved, the
     // phone's envelope with this msg_id. Until then the phone keeps it and resends it.
     Delivered delivered = 7;
+    // Direct connection only: how much of a file the phone may send.
+    FileWindow file_window = 8;
   }
 }
 

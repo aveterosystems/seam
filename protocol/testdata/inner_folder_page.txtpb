@@ -1,0 +1,24 @@
+# Golden vector: encoded with `protoc --encode` (see testdata/README), decoded by every platform's tests.
+msg_id: "\x00\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0a\x0b\x0c\x0d\x0e\x0f"
+sent_at: 1798329600000
+payload {
+  file_browse {
+    folder_page {
+      request_id: "\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f"
+      listing_id: "\x20\x21\x22\x23"
+      offset: 200
+      total: 202
+      entries {
+        name: "Café"
+        folder: true
+        modified_at: 1798329000000
+      }
+      entries {
+        name: "VID_1.mp4"
+        size: 5000000000
+        modified_at: 1798329500000
+        mime: "video/mp4"
+      }
+    }
+  }
+}

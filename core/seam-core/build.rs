@@ -10,6 +10,15 @@ fn main() {
     paths.sort();
     println!("cargo:rerun-if-changed={protocol}/seam/v1");
     println!("cargo:rerun-if-changed=proto/state.proto");
-    prost_build::compile_protos(&paths, &[protocol]).expect("protocol .proto files compile");
+    prost_build::Config::new()
+        // They hold names, keys and pictures: proto.rs prints them without
+        .skip_debug([
+            ".seam.v1.FilePath",
+            ".seam.v1.FileEntry",
+            ".seam.v1.FileStart",
+            ".seam.v1.ThumbnailPage",
+        ])
+        .compile_protos(&paths, &[protocol])
+        .expect("protocol .proto files compile");
     prost_build::compile_protos(&["proto/state.proto"], &["proto"]).expect("state.proto compiles");
 }

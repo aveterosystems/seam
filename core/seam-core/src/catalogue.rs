@@ -6,7 +6,7 @@
 #[cfg(test)]
 mod tests;
 
-use crate::proto::v1::{Payload, control, notification_action, payload::Body};
+use crate::proto::v1::{Payload, control, file_browse, notification_action, payload::Body};
 
 /// How a payload is delivered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -122,6 +122,21 @@ pub fn rules(payload: &Payload) -> Rules {
         Body::PicturePiece(_) => Rules {
             ttl_s: crate::features::messages::pictures::REQUEST_WAIT_S,
             deadline: true,
+            ..DEFAULT
+        },
+        // Asked by a click, and answered while someone waits. A question is refused late, so
+        // the phone never acts on a click from long ago. Never `latest_only`: Android's outbox
+        // matches that on the payload case alone, so one Files message would replace another
+        Body::FileBrowse(f) => Rules {
+            ttl_s: crate::features::files::REQUEST_WAIT_S,
+            deadline: matches!(
+                f.body,
+                Some(
+                    file_browse::Body::FolderRequest(_)
+                        | file_browse::Body::ThumbnailRequest(_)
+                        | file_browse::Body::FileRead(_)
+                )
+            ),
             ..DEFAULT
         },
         _ => DEFAULT,
