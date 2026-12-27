@@ -50,12 +50,19 @@ class PausedClipboardTest {
 
     @After fun stop() = AutoClipboard.stop(context)
 
-    /** A copy made just now, stamped with the wall time as Android stamps it (setTimestamp is hidden). */
     private fun copy(text: String) {
-        val clipboard = context.getSystemService(ClipboardManager::class.java)
-        clipboard.setPrimaryClip(ClipData.newPlainText("", text))
-        // Stamped as stored: Robolectric's own stamp is its clock's, not the wall time Android uses
-        ClipDescription::class.java.getDeclaredMethod("setTimestamp", Long::class.javaPrimitiveType).invoke(clipboard.primaryClip!!.description, System.currentTimeMillis())
+        context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("", text))
+        madeJustNow()
+    }
+
+    /**
+     * Stamps the copy with the wall time, as Android does (setTimestamp is hidden; Robolectric's own stamp is its
+     * clock's). Again right before Seam reads it: only a fresh copy is sent, and a busy computer can take longer than
+     * that to get there the first time.
+     */
+    private fun madeJustNow() {
+        val clip = context.getSystemService(ClipboardManager::class.java).primaryClip!!
+        ClipDescription::class.java.getDeclaredMethod("setTimestamp", Long::class.javaPrimitiveType).invoke(clip.description, System.currentTimeMillis())
         CountingClipboard.reads = 0 // only Seam's reads count
     }
 
@@ -65,6 +72,8 @@ class PausedClipboardTest {
         AutoClipboard.start(context, feature)
         AutoClipboard.copySeen(context)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200))
+        assertEquals("nothing is read before Seam has focus", 0, CountingClipboard.reads)
+        madeJustNow()
         AutoClipboard.deliver(context)
     }
 
