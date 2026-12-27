@@ -52,9 +52,11 @@ impl Cache {
             lock(&self.left).clear();
             return;
         }
-        // Each by itself: one that can't go doesn't keep the others, or what comes after
-        let there = fs::read_dir(&self.folder).into_iter().flatten().flatten();
-        *lock(&self.left) = there.map(|e| e.path()).collect();
+        // Each by itself: one that can't go doesn't keep the others, or what comes after. All of it
+        // if it can't be listed, and then nothing comes after until it's gone (see `create`)
+        let there: io::Result<Vec<_>> =
+            fs::read_dir(&self.folder).and_then(|d| d.map(|e| e.map(|e| e.path())).collect());
+        *lock(&self.left) = there.unwrap_or_else(|_| vec![self.folder.clone()]);
         self.sweep();
     }
 
@@ -72,6 +74,10 @@ impl Cache {
     }
 
     pub fn create(&self, name: &str) -> io::Result<Part> {
+        self.sweep();
+        if lock(&self.left).contains(&self.folder) {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
         private_folder(&self.folder)?;
         let folder = self.folder.join(random_name());
         private_folder(&folder)?;

@@ -258,9 +258,14 @@ impl Transfers {
         }
     }
 
-    pub fn start(&mut self, s: &FileStart, host: &mut dyn Host) {
+    /// Which file this answers for, if it's still being asked for.
+    pub fn asked(&self, s: &FileStart) -> Option<usize> {
         let asked = |t: &Transfer| matches!(&t.asking, Some(a) if a.request == s.request_id);
-        let Some(i) = self.list.iter().position(asked) else {
+        self.list.iter().position(asked)
+    }
+
+    pub fn start(&mut self, s: &FileStart, host: &mut dyn Host) {
+        let Some(i) = self.asked(s) else {
             return;
         };
         let t = &mut self.list[i];
@@ -311,14 +316,10 @@ impl Transfers {
     }
 
     /// Which file this is part of: only of the read that's running, on the link it was asked on.
-    fn reading(&self, c: &FileChunk, path: Path) -> Option<usize> {
+    pub fn reading(&self, c: &FileChunk, path: Path) -> Option<usize> {
         let ours =
             |t: &Transfer| matches!(&t.read, Some(r) if r.id == c.transfer_id && r.path == path);
         self.list.iter().position(ours)
-    }
-
-    pub fn reads(&self, c: &FileChunk, path: Path) -> bool {
-        self.reading(c, path).is_some()
     }
 
     pub fn chunk(&mut self, c: FileChunk, path: Path, host: &mut dyn Host) {

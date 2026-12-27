@@ -106,7 +106,7 @@ message FolderRequest {
 }
 
 message FolderPage {
-  bytes request_id = 1;
+  bytes request_id = 1; // none: not an answer; with TURNED_OFF, Files was just switched off on the phone
   bytes listing_id = 2; // not the one asked for: that one is gone, and this is a new first page
   uint32 offset = 3; // of the first entry here
   uint32 total = 4; // entries in the whole folder

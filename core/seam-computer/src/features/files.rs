@@ -300,8 +300,10 @@ impl Files {
                 self.thumbnails.ask(&mut self.asks, host);
             }
             file_browse::Body::FileStart(s) => {
+                // Only to a read that's still wanted: an old no is about a switch that may be on again
+                let off = s.error() == FileError::TurnedOff && self.transfers.asked(s).is_some();
                 self.transfers.start(s, host);
-                if s.error() == FileError::TurnedOff {
+                if off {
                     self.turned_off();
                 }
             }
@@ -311,6 +313,10 @@ impl Files {
     }
 
     fn page(&mut self, page: &FolderPage) {
+        // Not an answer: it was switched off on the phone just now
+        if page.request_id.is_empty() && page.error() == FileError::TurnedOff {
+            return self.turned_off();
+        }
         let f = &mut self.folder;
         // Only the answer to the question that's out, and only once
         if f.ask.as_ref().is_none_or(|a| a.request != page.request_id) {
@@ -363,7 +369,7 @@ impl Files {
     /// Part of a file, on the link it came on.
     pub fn chunk(&mut self, c: FileChunk, path: seam_core::links::Path, host: &mut dyn Host) {
         // Only from the read that's running: a late one is about a switch that may be on again
-        let off = c.error() == FileError::TurnedOff && self.transfers.reads(&c, path);
+        let off = c.error() == FileError::TurnedOff && self.transfers.reading(&c, path).is_some();
         self.transfers.chunk(c, path, host);
         if off {
             self.turned_off();

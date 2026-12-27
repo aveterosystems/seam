@@ -85,6 +85,26 @@ fn turned_off_in_the_answer_to_a_file_clears_everything() {
     assert_nothing_held(&r, "a start");
 }
 
+/// The phone says it as soon as the switch goes off, asked for something or not.
+#[test]
+fn switched_off_on_the_phone_with_nothing_asked_clears_everything() {
+    let mut r = everything_held();
+    let mut said = FolderPage {
+        listing_id: vec![1],
+        ..Default::default()
+    };
+    // Only that is taken unasked
+    for error in [FileError::Unspecified, FileError::NotAllowed] {
+        said.error = error.into();
+        r.receive(file_browse::Body::FolderPage(said.clone()));
+        assert_eq!(r.files.view().transfers.len(), 3);
+        assert_eq!(r.files.view().state, FolderState::Ready);
+    }
+    said.error = FileError::TurnedOff.into();
+    r.receive(file_browse::Body::FolderPage(said));
+    assert_nothing_held(&r, "the switch");
+}
+
 #[test]
 fn a_hello_without_files_clears_everything() {
     let mut r = everything_held();
@@ -151,6 +171,37 @@ fn an_old_turned_off_after_the_read_ended_changes_nothing() {
     r.hand(c, path);
     assert_eq!(r.files.view().state, FolderState::Ready);
     assert_eq!(r.files.view().transfers.len(), 2);
+}
+
+/// A no to a file nobody waits for any more doesn't end what was asked for since.
+#[test]
+fn an_old_no_to_a_cancelled_file_changes_nothing() {
+    let mut r = everything_held();
+    r.host.path = Path::Tor;
+    r.files.settle(&mut r.host);
+    let Some(file_browse::Body::FileRead(old)) = r.asked().pop() else {
+        panic!("expected a read")
+    };
+    let id = r.last().id;
+    r.command(Command::Done(id));
+    r.command(Command::Show {
+        path: file(&["Download"]),
+        sort: FileSort::Newest,
+    });
+    r.receive(file_browse::Body::FileStart(FileStart {
+        request_id: old.request_id,
+        error: FileError::TurnedOff.into(),
+        ..Default::default()
+    }));
+    assert_eq!(r.files.view().transfers.len(), 2);
+    let Some(file_browse::Body::FolderRequest(q)) = r.asked().pop() else {
+        panic!("expected a folder request")
+    };
+    r.receive(file_browse::Body::FolderPage(FolderPage {
+        request_id: q.request_id,
+        ..Default::default()
+    }));
+    assert_eq!(r.files.view().state, FolderState::Ready);
 }
 
 /// Closing the viewer or the screen lets go of what's here even if the phone took Files back
@@ -238,4 +289,31 @@ fn a_file_that_cant_be_deleted_is_deleted_once_it_can() {
         assert!(matches!(r.stage(next), Stage::File(_)));
         assert_eq!(r.on_disk(), 1);
     }
+}
+
+/// Nor when the whole folder can't even be listed; and nothing new goes in until it's gone.
+#[cfg(unix)]
+#[test]
+fn a_folder_that_cant_be_listed_is_deleted_once_it_can() {
+    use std::os::unix::fs::PermissionsExt;
+    let mut r = Rig::new(b"anything".to_vec());
+    r.fetch("a.zip", Purpose::Save);
+    r.all();
+    let root = r.dir.path().join("files");
+    let allow = |mode| fs::set_permissions(&root, fs::Permissions::from_mode(mode)).unwrap();
+    allow(0o000);
+    if fs::read_dir(&root).is_ok() {
+        return; // root, whom no folder refuses
+    }
+    r.files.reset();
+    let id = r.fetch("b.zip", Purpose::Save);
+    r.all();
+    assert_eq!(r.stage(id), Stage::Failed(Fault::Disk));
+    allow(0o700);
+    assert_eq!(r.on_disk(), 1, "still there");
+    r.files.settle(&mut r.host);
+    assert_eq!(r.on_disk(), 0);
+    r.command(Command::Retry(id));
+    r.all();
+    assert!(matches!(r.stage(id), Stage::File(_)));
 }
