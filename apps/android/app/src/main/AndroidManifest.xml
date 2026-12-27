@@ -70,6 +70,15 @@
         <!-- Allow and Not now on Messages' one-time ask: only Seam's own notification sends them -->
         <receiver android:name=".MessagesAsk" android:exported="false" />
 
+        <!-- Allow on Files' one-time ask: only Seam's own notification opens it -->
+        <activity
+            android:name=".FilesAsk"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <service
             android:name=".ConnectionService"
             android:exported="false"

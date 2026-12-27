@@ -1,0 +1,247 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+package com.avetero.seam.feature.files
+
+import com.avetero.seam.crypto.FileReceiver
+import com.avetero.seam.crypto.chunkDataSize
+import com.avetero.seam.protocol.v1.FileBrowse
+import com.avetero.seam.protocol.v1.FileChunk
+import com.avetero.seam.protocol.v1.FileError
+import com.avetero.seam.protocol.v1.FilePath
+import com.avetero.seam.protocol.v1.FileRead
+import com.avetero.seam.protocol.v1.FileStart
+import com.avetero.seam.protocol.v1.FileWindow
+import com.avetero.seam.protocol.v1.FolderRequest
+import com.avetero.seam.protocol.v1.Payload
+import com.avetero.seam.protocol.v1.ThumbnailRequest
+import com.avetero.seam.session.FileLink
+import com.avetero.seam.session.SessionApi
+import com.google.protobuf.ByteString
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import kotlin.random.Random
+
+/** The phone's answers and the files it sends, opened with the core's own receiver as a computer does. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class FilesFeatureTest {
+    @get:Rule val tmp = TemporaryFolder()
+    private lateinit var root: File
+    private var permitted = true
+    private var asks = 0
+
+    private class FakeSession : SessionApi {
+        var paused = false
+        val sent = mutableListOf<FileBrowse>()
+        override fun send(payload: Payload) { sent += payload.fileBrowse }
+        override fun pausedNow() = paused
+    }
+    private class FakeLink(var open: Boolean = true) : FileLink {
+        val chunks = mutableListOf<FileChunk>()
+        override suspend fun send(chunk: FileChunk): Boolean = open.also { if (it) chunks += chunk }
+    }
+    private val session = FakeSession()
+
+    @Before fun setUp() { root = tmp.newFolder("sd") }
+
+    private fun TestScope.feature(switch: FilesSwitch = FilesSwitch.On) = FilesFeature(
+        session, PhoneStorage({ listOf(Volume("primary", "Internal storage", root)) }) { "" },
+        FilesConsent(switch, save = { _, _ -> }), { permitted }, StandardTestDispatcher(testScheduler),
+    ).also { f -> f.onAsk = { asks++ } }
+
+    private fun at(vararg names: String) = PhoneStorage.filePath("primary", names.toList())
+    private fun id(n: Int) = ByteString.copyFrom(ByteArray(16) { n.toByte() })
+    private fun TestScope.ask(f: FilesFeature, build: FileBrowse.Builder.() -> Unit): FileBrowse {
+        f.receive(Payload.newBuilder().setFileBrowse(FileBrowse.newBuilder().apply(build)).build(), "mac")
+        runCurrent()
+        return session.sent.last()
+    }
+    private fun TestScope.folder(f: FilesFeature, path: FilePath, listing: ByteString = ByteString.EMPTY, offset: Int = 0) =
+        ask(f) { setFolderRequest(FolderRequest.newBuilder().setRequestId(id(1)).setPath(path).setListingId(listing).setOffset(offset)) }.folderPage
+    private fun TestScope.read(f: FilesFeature, name: String, offset: Long = 0, version: ByteString = ByteString.EMPTY): FileStart =
+        ask(f) { setFileRead(FileRead.newBuilder().setRequestId(id(2)).setPath(at(name)).setOffset(offset).setVersion(version)) }.fileStart
+    private fun TestScope.window(f: FilesFeature, s: FileStart, on: FileLink, through: Int = 1_000, cancel: Boolean = false) {
+        f.receiveWindow(FileWindow.newBuilder().setTransferId(s.transferId).setThrough(through).setCancel(cancel).build(), on)
+        runCurrent()
+    }
+    private fun opened(s: FileStart, chunks: List<FileChunk>): ByteArray {
+        val r = FileReceiver(s.key.toByteArray(), s.transferId.toByteArray())
+        return chunks.mapIndexed { i, c -> assertEquals(i, c.index); r.openNext(c.data.toByteArray(), c.last) }
+            .fold(ByteArray(0), ByteArray::plus).also { r.finish() }
+    }
+    private fun file(name: String, size: Int) = Random(size).nextBytes(size).also { File(root, name).writeBytes(it) }
+
+    @Test fun nothingIsReadUntilThePhoneSaysYes() = runTest {
+        file("a", 10)
+        val f = feature(FilesSwitch.NotAsked)
+        assertEquals(FileError.FILE_ERROR_NOT_ALLOWED, folder(f, at()).error)
+        assertEquals(0, folder(f, at()).entriesCount)
+        val s = read(f, "a")
+        assertEquals(FileError.FILE_ERROR_NOT_ALLOWED, s.error)
+        assertTrue(s.key.isEmpty && s.size == 0L)
+        val t = ask(f) { setThumbnailRequest(ThumbnailRequest.newBuilder().setRequestId(id(3)).addPaths(at("a"))) }.thumbnailPage
+        assertEquals(0, t.thumbnailsCount)
+        assertEquals("asked once", 1, asks)
+    }
+
+    @Test fun androidsOwnPermissionIsNeededToo() = runTest {
+        permitted = false
+        assertEquals(FileError.FILE_ERROR_NO_PERMISSION, folder(feature(), at()).error)
+        assertEquals(FileError.FILE_ERROR_TURNED_OFF, folder(feature(FilesSwitch.Off), at()).error)
+    }
+
+    @Test fun aPausedPhoneAnswersNothing() = runTest {
+        session.paused = true
+        feature().receive(Payload.newBuilder().setFileBrowse(FileBrowse.newBuilder().setFolderRequest(FolderRequest.newBuilder())).build(), "mac")
+        runCurrent()
+        assertTrue(session.sent.isEmpty())
+    }
+
+    @Test fun aBigFolderIsPagedAndAFileAddedMeanwhileShiftsNothing() = runTest {
+        repeat(700) { File(root, "photo-with-a-longish-name-%04d.jpg".format(it)).createNewFile() }
+        val f = feature()
+        val first = folder(f, at())
+        assertEquals(700, first.total)
+        assertTrue(first.entriesCount in 1..699)
+        File(root, "0-new.jpg").createNewFile()
+        val names = first.entriesList.map { it.name }.toMutableList()
+        while (names.size < 700) {
+            val page = folder(f, at(), first.listingId, names.size)
+            assertEquals(names.size, page.offset)
+            assertTrue(page.entriesCount > 0)
+            names += page.entriesList.map { it.name }
+        }
+        assertEquals(700, names.toSet().size)
+        val again = folder(f, at(), id(9), 300)
+        assertEquals("a listing let go starts over", 0 to 701, again.offset to again.total)
+    }
+
+    @Test fun aFileArrivesWholeAndOnlyAsFarAsTheWindow() = runTest {
+        val data = file("a", 700_000)
+        val f = feature()
+        val s = read(f, "a")
+        val link = FakeLink()
+        assertEquals(700_000L, s.size)
+        assertTrue("nothing before the computer's word", link.chunks.isEmpty())
+        window(f, s, link, through = 0)
+        assertEquals(1, link.chunks.size)
+        window(f, s, link, through = 1)
+        assertEquals(2, link.chunks.size)
+        window(f, s, link)
+        assertArrayEquals(data, opened(s, link.chunks))
+    }
+
+    @Test fun anEmptyFileAndOneThatEndsOnAChunkAreWhole() = runTest {
+        for (size in listOf(0, chunkDataSize().toInt(), 2 * chunkDataSize().toInt())) {
+            val data = file("f$size", size)
+            val f = feature()
+            val s = read(f, "f$size")
+            val link = FakeLink().also { window(f, s, it) }
+            assertArrayEquals(data, opened(s, link.chunks))
+        }
+    }
+
+    @Test fun goingOnFromTheMiddleUsesANewKey() = runTest {
+        val data = file("a", 600_000)
+        val f = feature()
+        val one = read(f, "a")
+        val two = read(f, "a", offset = 262_144, version = one.version)
+        assertNotEquals(one.key, two.key)
+        assertNotEquals(one.transferId, two.transferId)
+        val link = FakeLink().also { window(f, two, it) }
+        assertArrayEquals(data.copyOfRange(262_144, data.size), opened(two, link.chunks))
+        val old = FakeLink().also { window(f, one, it) }
+        assertTrue("the read before it is over", old.chunks.isEmpty())
+    }
+
+    @Test fun aFileThatChangedIsNeverPassedOffAsTheSame() = runTest {
+        file("a", 600_000)
+        val f = feature()
+        val s = read(f, "a")
+        val link = FakeLink().also { window(f, s, it, through = 1) }
+        File(root, "a").setLastModified(5_000)
+        window(f, s, link)
+        assertEquals(FileError.FILE_ERROR_CHANGED, link.chunks.last().error)
+        assertTrue(link.chunks.none { it.last })
+        assertEquals("nor gone on with", FileError.FILE_ERROR_CHANGED, read(f, "a", 262_144, s.version).error)
+        assertEquals(FileError.FILE_ERROR_CHANGED, read(f, "a", 600_001).error)
+        assertEquals(FileError.FILE_ERROR_CHANGED, read(f, "a", -1).error)
+    }
+
+    @Test fun aFileCutShortEndsWithChanged() = runTest {
+        file("a", 600_000)
+        val f = feature()
+        val s = read(f, "a")
+        val link = FakeLink().also { window(f, s, it, through = 0) }
+        File(root, "a").writeBytes(ByteArray(10))
+        window(f, s, link)
+        assertEquals(FileError.FILE_ERROR_CHANGED, link.chunks.last().error)
+    }
+
+    @Test fun cancelForgettingAndAClosedLinkEachStopIt() = runTest {
+        file("a", 900_000)
+        val stops = listOf<TestScope.(FilesFeature, FileStart, FakeLink) -> Unit>(
+            { f, s, l -> window(f, s, l, cancel = true) },
+            { f, _, _ -> f.reset() },
+            { _, _, l -> l.open = false },
+        )
+        for (stop in stops) {
+            val f = feature()
+            val s = read(f, "a")
+            val link = FakeLink().also { window(f, s, it, through = 0) }
+            stop(f, s, link)
+            runCurrent()
+            window(f, s, link)
+            assertEquals(1, link.chunks.size)
+        }
+    }
+
+    @Test fun turningOffStopsItAndSaysSo() = runTest {
+        file("a", 900_000)
+        val f = feature()
+        val s = read(f, "a")
+        val link = FakeLink().also { window(f, s, it, through = 0) }
+        f.setOn(false)
+        runCurrent()
+        window(f, s, link)
+        assertEquals(listOf(FileError.FILE_ERROR_UNSPECIFIED, FileError.FILE_ERROR_TURNED_OFF), link.chunks.map { it.error })
+        assertTrue(link.chunks.last().data.isEmpty)
+    }
+
+    @Test fun aChangePartwayIsNoticedAtTheNextChunk() = runTest {
+        file("a", 2_000_000)
+        val f = feature()
+        val s = read(f, "a")
+        val link = FakeLink().also { window(f, s, it, through = 0) }
+        File(root, "a").appendBytes(ByteArray(5))
+        window(f, s, link, through = 1)
+        assertEquals(listOf(FileError.FILE_ERROR_UNSPECIFIED, FileError.FILE_ERROR_CHANGED), link.chunks.map { it.error })
+    }
+
+    @Test fun aWindowFromAnotherLinkMovesNothing() = runTest {
+        file("a", 900_000)
+        val f = feature()
+        val s = read(f, "a")
+        val link = FakeLink().also { window(f, s, it, through = 0) }
+        val other = FakeLink().also { window(f, s, it) }
+        assertEquals(1 to 0, link.chunks.size to other.chunks.size)
+    }
+
+    @Test fun aFolderIsNotAFileNorTheOtherWayRound() = runTest {
+        file("a", 1)
+        File(root, "d").mkdir()
+        val f = feature()
+        assertEquals(FileError.FILE_ERROR_NOT_FOUND, read(f, "d").error)
+        assertEquals(FileError.FILE_ERROR_NOT_FOUND, folder(f, at("a")).error)
+    }
+}

@@ -11,6 +11,7 @@ import com.avetero.seam.protocol.v1.ClientFrame
 import com.avetero.seam.protocol.v1.Control
 import com.avetero.seam.protocol.v1.Delivered
 import com.avetero.seam.protocol.v1.Envelope
+import com.avetero.seam.protocol.v1.FileChunk
 import com.avetero.seam.protocol.v1.Hello
 import com.avetero.seam.protocol.v1.Payload
 import com.avetero.seam.protocol.v1.ServerFrame
@@ -23,6 +24,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 sealed interface SessionState {
     data object Unpaired : SessionState
@@ -60,6 +62,8 @@ class Session(
     /** Direct-link envelopes the Mac hasn't acked yet, kept across process deaths. */
     private val pendingStore: PendingStore = MemoryPendingStore(),
     private val appVersion: String = "",
+    /** What this build can do beyond the core's own list, for the Hello. */
+    capabilities: List<String> = emptyList(),
 ) : SessionApi {
     private val _state = MutableStateFlow<SessionState>(SessionState.Unpaired)
     val state: StateFlow<SessionState> = _state
@@ -86,7 +90,7 @@ class Session(
     private var storageBlocked = false
     private val device: SeamDevice = openDevice()
 
-    private val switches = Switches(device, settingsStore, appVersion).apply { load() }
+    private val switches = Switches(device, settingsStore, appVersion, capabilities).apply { load() }
 
     @PublishedApi internal val features = mutableListOf<Feature>()
     private val outbox = Outbox(pendingStore, now)
@@ -142,6 +146,8 @@ class Session(
     private var lastReconnect = Long.MIN_VALUE / 2
     /** Paths that authenticated and haven't gone down since: only their drop can lose an unacked envelope. */
     private val upPaths = mutableSetOf<Path>()
+    /** The way for a file's data over each of [upPaths]: a new one every time the path comes up. */
+    private val fileLinks = mutableMapOf<Path, FileLink>()
     /** Each envelope sent and not yet acked, timing the link it went on (see [watchAck]). */
     private val ackWatch = mutableMapOf<ByteString, Job>()
 
@@ -463,6 +469,7 @@ class Session(
         val request = pairing.request()
         if (request == null) {
             upPaths += path
+            fileLinks[path] = LinkForFiles(path)
             return becameConnected()
         }
         if (pairingVia != null) return path.stop() // lost the race: one pairing channel is enough
@@ -484,7 +491,20 @@ class Session(
                 ackWatch.remove(frame.delivered.msgId)?.cancel()
                 if (paused()) reconsider(connect = false) // the last thing the Mac had to confirm
             }
+            // Progress on a file the Mac is getting is activity, so the connection stays while it moves
+            ServerFrame.FrameCase.FILE_WINDOW -> fileLinks[path]?.takeIf { !pairing.active && !paused() }?.let { link ->
+                wake.touch()
+                features.forEach { runCatching { it.receiveWindow(frame.fileWindow, link) } }
+            }
             else -> Unit
+        }
+    }
+
+    /** Called from a feature's own thread; the link itself is only ever touched on the session's. */
+    private inner class LinkForFiles(private val path: Path) : FileLink {
+        override suspend fun send(chunk: FileChunk): Boolean = withContext(scope.coroutineContext.minusKey(Job)) {
+            path in upPaths && fileLinks[path] === this@LinkForFiles && !paused() &&
+                path.send(ClientFrame.newBuilder().setFileChunk(chunk).build())
         }
     }
 
@@ -498,6 +518,8 @@ class Session(
             return ack(env, via)
         }
         val payload = runCatching { Payload.parseFrom(opened.payload) }.getOrNull()
+        // Someone is looking at this phone's files: the next folder shouldn't mean unlocking it again
+        if (payload?.hasFileBrowse() == true && via === direct) wake.touch(Wakefulness.REPLY_WINDOW_MS)
         // A PairAccept switches Macs in memory first, so the one save below holds either the old
         // pairing or the new one, never both (SR-2-63)
         val accepted = payload != null && pairing.accept(opened.peerId, payload)

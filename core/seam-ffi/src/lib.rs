@@ -15,6 +15,7 @@ mod clipboard;
 #[cfg(feature = "computer")]
 mod computer;
 mod diagnostics;
+mod files;
 mod hello;
 mod looks;
 mod messages;
@@ -28,6 +29,7 @@ pub use catalogue::*;
 pub use clipboard::*;
 #[cfg(feature = "computer")]
 pub use computer::*;
+pub use files::*;
 pub use hello::*;
 pub use looks::*;
 pub use messages::*;

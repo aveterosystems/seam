@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+package com.avetero.seam.feature.files
+
+import android.webkit.MimeTypeMap
+import com.avetero.seam.crypto.isFilePath
+import com.avetero.seam.protocol.v1.FileEntry
+import com.avetero.seam.protocol.v1.FilePath
+import com.avetero.seam.protocol.v1.FilePlace
+import com.avetero.seam.protocol.v1.FileSort
+import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.attribute.BasicFileAttributes
+
+/** One storage volume: the phone's own ([PRIMARY]) or a card. */
+data class Volume(val id: String, val name: String, val dir: File)
+
+/**
+ * What the computer may look at. It's asked by volume and names, never by a path of the computer's
+ * making, and every request is resolved and checked again here: the computer's word that it's
+ * fine is never enough.
+ */
+internal class PhoneStorage(private val volumes: () -> List<Volume>, private val mime: (name: String) -> String = ::mimeOf) {
+    /** The file or folder at [path], if it's one the computer may see. Null for the top. */
+    fun resolve(path: FilePath): File? {
+        if (path.namesCount == 0 && path.volume.isEmpty()) return null
+        if (!isFilePath(path.toByteArray())) return null
+        val volume = volumes().firstOrNull { it.id == path.volume } ?: return null
+        if (hidden(path.namesList)) return null
+        return try {
+            val root = volume.dir.canonicalFile
+            val real = path.namesList.fold(root) { at, name -> File(at, name) }.canonicalFile
+            // Where it really leads, links followed: still below the volume, and still not a hidden place
+            val below = real.relativeToOrNull(root)?.invariantSeparatorsPath ?: return null
+            val names = if (below.isEmpty()) emptyList() else below.split('/')
+            real.takeIf { ".." !in names && !hidden(names) && (it.isDirectory || it.isFile) }
+        } catch (_: IOException) {
+            null
+        }
+    }
+
+    /** The places, then the volumes: only those this phone has. */
+    fun top(): List<FileEntry> {
+        val all = volumes()
+        val places = PLACES.mapNotNull { (place, name, paths) ->
+            paths.map { filePath(PRIMARY, it) }.firstOrNull { resolve(it)?.isDirectory == true }?.let { entry(name, place, it) }
+        }
+        val storage = all.map {
+            entry(it.name, if (it.id == PRIMARY) FilePlace.FILE_PLACE_INTERNAL_STORAGE else FilePlace.FILE_PLACE_CARD, filePath(it.id, emptyList()))
+        }
+        return places + storage
+    }
+
+    /** Everything in [folder] the computer may see, or null if it can't be read. */
+    fun list(path: FilePath, folder: File, sort: FileSort): List<FileEntry>? {
+        val found = try {
+            Files.newDirectoryStream(folder.toPath()).use { stream -> stream.mapNotNull { read(it.toFile(), path.namesList) } }
+        } catch (_: IOException) {
+            return null
+        } catch (_: java.nio.file.DirectoryIteratorException) {
+            return null
+        }
+        val by = when (sort) {
+            FileSort.FILE_SORT_NAME -> compareBy(String.CASE_INSENSITIVE_ORDER, FileEntry::getName)
+            FileSort.FILE_SORT_SIZE -> compareByDescending(FileEntry::getSize).thenBy(FileEntry::getName)
+            else -> compareByDescending(FileEntry::getModifiedAt).thenBy(FileEntry::getName)
+        }
+        return found.sortedWith(compareByDescending(FileEntry::getFolder).then(by))
+    }
+
+    private fun read(f: File, under: List<String>): FileEntry? {
+        if (hidden(under + f.name)) return null
+        val a = try {
+            Files.readAttributes(f.toPath(), BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+        } catch (_: IOException) {
+            return null // gone since, or unreadable
+        }
+        if (!a.isDirectory && !a.isRegularFile) return null
+        return FileEntry.newBuilder().setName(f.name).setFolder(a.isDirectory).setModifiedAt(a.lastModifiedTime().toMillis()).apply {
+            if (!a.isDirectory) setSize(a.size()).setMime(mime(f.name))
+        }.build()
+    }
+
+    private fun entry(name: String, place: FilePlace, path: FilePath) =
+        FileEntry.newBuilder().setName(name).setFolder(true).setPlace(place).setPath(path).build()
+
+    companion object {
+        const val PRIMARY = "primary"
+
+        /** Each place, by the folders phones keep it in: the first there is. */
+        private val PLACES = listOf(
+            Triple(FilePlace.FILE_PLACE_CAMERA, "Camera", listOf(listOf("DCIM", "Camera"))),
+            Triple(FilePlace.FILE_PLACE_SCREENSHOTS, "Screenshots", listOf(listOf("DCIM", "Screenshots"), listOf("Pictures", "Screenshots"))),
+            Triple(FilePlace.FILE_PLACE_DOWNLOADS, "Downloads", listOf(listOf("Download"))),
+            Triple(FilePlace.FILE_PLACE_DOCUMENTS, "Documents", listOf(listOf("Documents"))),
+        )
+
+        fun filePath(volume: String, names: List<String>): FilePath = FilePath.newBuilder().setVolume(volume).addAllNames(names).build()
+
+        /** Names that start with a dot, and other apps' private folders. Android's storage ignores case, so this does too. */
+        fun hidden(names: List<String>): Boolean = names.any { it.startsWith(".") } ||
+            (names.size >= 2 && names[0].equals("Android", ignoreCase = true) && (names[1].equals("data", true) || names[1].equals("obb", true)))
+
+        fun mimeOf(name: String): String =
+            MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase()).orEmpty()
+    }
+}
