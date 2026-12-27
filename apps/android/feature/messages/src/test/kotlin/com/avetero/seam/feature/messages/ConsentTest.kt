@@ -6,6 +6,7 @@ import com.avetero.seam.protocol.v1.MessageRequest
 import com.avetero.seam.protocol.v1.MessageSend
 import com.avetero.seam.protocol.v1.Payload
 import com.avetero.seam.protocol.v1.PictureRequest
+import com.avetero.seam.session.AskPacing
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -82,32 +83,23 @@ class ConsentTest {
         lets(askAll)
         assertFalse("still held: asking again allows nothing", lets(again))
         assertEquals("the first ask again shows at once, even right after the first ask", 2, asks)
-        clock += Consent.REASK_MS - 1
+        clock += AskPacing.FIRST_MS - 1
         assertFalse(lets(again))
         assertEquals("not again so soon", 2, asks)
         clock += 1
         lets(again)
         assertEquals(3, asks)
-        clock += Consent.REASK_MS
+        clock += AskPacing.FIRST_MS
         lets(again)
         assertEquals("each one after waits twice as long", 3, asks)
-        clock += Consent.REASK_MS
+        clock += AskPacing.FIRST_MS
         lets(again)
         assertEquals(listOf("ask-1", "ask-1", "ask-1", "ask-1"), posted)
         assertEquals("the same ask, not a new one", listOf(false to "ask-1"), saved)
         consent.allow("ask-1")
-        clock += Consent.REASK_MAX_MS
+        clock += AskPacing.MAX_MS
         assertTrue(lets(again))
         assertEquals("allowed: nothing to ask", 4, asks)
-    }
-
-    @Test fun askingAgainBacksOffToTenMinutesAtMost() {
-        assertEquals(0L, Consent.reaskGap(0))
-        assertEquals(Consent.REASK_MS, Consent.reaskGap(1))
-        assertEquals(Consent.REASK_MS * 2, Consent.reaskGap(2))
-        assertEquals(Consent.REASK_MS * 16, Consent.reaskGap(5))
-        assertEquals(Consent.REASK_MAX_MS, Consent.reaskGap(6))
-        assertEquals(Consent.REASK_MAX_MS, Consent.reaskGap(Int.MAX_VALUE))
     }
 
     @Test fun onlyAHeldAskHearsThatItWaitsAndNothingWhilePaused() {

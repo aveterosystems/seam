@@ -4,8 +4,10 @@ package com.avetero.seam.feature.files
 import com.avetero.seam.protocol.v1.FilePlace
 import com.avetero.seam.protocol.v1.FileSort
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -74,6 +76,16 @@ class PhoneStorageTest {
         assertNull(storage.resolve(at("Android", "data", "com.other", "token")))
         // Android's storage takes either case for the same folder
         assertEquals(true, PhoneStorage.hidden(listOf("ANDROID", "Data", "com.other")))
+    }
+
+    @Test fun charactersNobodyCanSeeDontLeadToAHiddenPlace() {
+        for (c in listOf("\u200B", "\u200D", "\u00AD", "\u2060", "\uFEFF", "\uFE0F", "\u034F", "\u115F", "\uDB40\uDC01")) {
+            assertTrue(PhoneStorage.hidden(listOf("Android", "da${c}ta", "com.other")))
+            assertTrue(PhoneStorage.hidden(listOf("${c}ANDROID", "obb$c")))
+            assertTrue(PhoneStorage.hidden(listOf("DCIM", "$c.thumbnails")))
+        }
+        assertFalse("an ordinary name in another script", PhoneStorage.hidden(listOf("Download", "资料", "été.pdf", "📷 trip", "资料.pdf", "📷.jpg")))
+        assertFalse(PhoneStorage.hidden(listOf("Android", "media")))
     }
 
     @Test fun foldersComeFirstThenTheSortAskedFor() {

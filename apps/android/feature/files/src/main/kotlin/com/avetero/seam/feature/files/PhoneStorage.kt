@@ -98,9 +98,24 @@ internal class PhoneStorage(private val volumes: () -> List<Volume>, private val
 
         fun filePath(volume: String, names: List<String>): FilePath = FilePath.newBuilder().setVolume(volume).addAllNames(names).build()
 
-        /** Names that start with a dot, and other apps' private folders. Android's storage ignores case, so this does too. */
-        fun hidden(names: List<String>): Boolean = names.any { it.startsWith(".") } ||
-            (names.size >= 2 && names[0].equals("Android", ignoreCase = true) && (names[1].equals("data", true) || names[1].equals("obb", true)))
+        /**
+         * Names that start with a dot, and other apps' private folders. Android's storage ignores case, and
+         * characters nobody can see ("Android/da\u200Bta" opens the real one), so this does too.
+         */
+        fun hidden(names: List<String>): Boolean = names.any(::startsWithDot) ||
+            (names.size >= 2 && isCalled(names[0], "Android") && (isCalled(names[1], "data") || isCalled(names[1], "obb")))
+
+        /** Every letter that isn't plain ASCII is left out, which hides a little more than it has to rather than less. */
+        private fun isCalled(name: String, plain: String) = name.filter { it.code < 128 }.equals(plain, ignoreCase = true)
+
+        private fun startsWithDot(name: String) =
+            name.codePoints().filter { !unseen(it) }.findFirst().orElse(0) == '.'.code
+
+        private fun unseen(c: Int) = c >= 128 && (Character.getType(c).toByte() in UNSEEN || c in FILLERS)
+
+        private val UNSEEN = listOf(Character.FORMAT, Character.NON_SPACING_MARK, Character.UNASSIGNED)
+        /** Hangul's blank letters. */
+        private val FILLERS = listOf(0x115F, 0x1160, 0x3164, 0xFFA0)
 
         fun mimeOf(name: String): String =
             MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase()).orEmpty()

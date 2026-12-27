@@ -38,7 +38,6 @@ class FilesConsentTest {
         clock += 59_000
         c.look(again = true)
         assertEquals("a minute this time", 3, raised.size)
-        assertEquals(600_000L, FilesConsent.gap(1000))
     }
 
     @Test fun allowOnlyAnswersItsOwnAsk() {
