@@ -72,6 +72,9 @@ struct PrivacyPane: View {
                 LabeledContent { Text(controller.clipboardSync ? "On" : "Off").foregroundStyle(.secondary) } label: {
                     RowLabel("Copies", "What you copy, except copies a password manager or app marks private")
                 }
+                LabeledContent { Text(controller.files.available ? "When you ask" : "Off").foregroundStyle(.secondary) } label: {
+                    RowLabel("Files", "Only the folders you look in and the files you open or save")
+                }
                 LabeledContent { Text("Always").foregroundStyle(.secondary) } label: {
                     RowLabel("Phone status", "Battery, network, free storage and Do Not Disturb")
                 }

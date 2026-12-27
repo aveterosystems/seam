@@ -3,7 +3,7 @@ import AppKit
 import SeamCore
 
 /// A section of Settings, in the left menu's order.
-public enum SettingsSection: String, CaseIterable, Sendable { case general, phone, messages, notifications, clipboard, privacy }
+public enum SettingsSection: String, CaseIterable, Sendable { case general, phone, messages, notifications, clipboard, files, privacy }
 
 extension MainTab {
     /// Where the toolbar's button goes from this tab.
@@ -12,6 +12,7 @@ extension MainTab {
         case .messages: .messages
         case .notifications: .notifications
         case .clipboard: .clipboard
+        case .files: .files
         }
     }
 }

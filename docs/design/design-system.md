@@ -169,6 +169,11 @@ Each meaning has one row, and every app uses that row's icon. A new meaning gets
 | Copy | `doc.on.doc` | Material `content_copy` | `edit-copy-symbolic` |
 | Share (the system's share menu) | `square.and.arrow.up` | Material `share` | `send-to-symbolic` |
 | Add (an app to a list, such as Messages' chat apps) | `plus` | add (stroke set, `ic_add`) | `list-add-symbolic` |
+| Files, and a folder | `folder` | folder (stroke set, `ic_folder`) | `folder-symbolic` |
+| Files' places: Camera, Screenshots, Downloads, Documents, an SD card (internal storage has Storage's icon) | `camera`, `camera.viewfinder`, `arrow.down.circle`, `doc.text`, `sdcard` | None: the phone doesn't show them | `camera-photo-symbolic`, `applets-screenshooter-symbolic`, `folder-download-symbolic`, `folder-documents-symbolic`, `media-flash-symbolic` |
+| Kinds of file: video, audio, document, archive, app, any other (a picture has Picture's icon) | `film`, `waveform`, `doc.text`, `doc.zipper`, `app.badge`, `doc` | None: the phone doesn't show them | `video-x-generic-symbolic`, `audio-x-generic-symbolic`, `x-office-document-symbolic`, `package-x-generic-symbolic`, `application-x-executable-symbolic`, `text-x-generic-symbolic` |
+| Files as a grid, as a list | `square.grid.2x2`, `list.bullet` | None | `view-grid-symbolic`, `view-list-symbolic` |
+| Kept shut: a yes is still needed on the phone, or nothing there can be changed | `lock` | lock (stroke set, `ic_lock`) | `system-lock-screen-symbolic` |
 
 ## Floating surfaces
 

@@ -26,6 +26,35 @@ enum DemoPictures {
         PicturePrep.prepare(jpeg(draw(.hills, 1600, 1200), quality: 0.9))
     }
 
+    /// Photos for the Files demo, no two beside each other alike.
+    static func photo(_ i: Int) -> Data {
+        let scenes: [Scene] = [.dusk, .beach, .hills, .meadow, .beach, .dusk, .meadow]
+        return i % 5 == 3 ? jpeg(draw(scenes[i % 7], 900, 1200), quality: 0.8) : jpeg(draw(scenes[i % 7], 1200, 900), quality: 0.8)
+    }
+
+    /// A phone's screen: a bar, then blocks of a chat, a list or cards.
+    static func screen(_ i: Int) -> Data {
+        let w = 540, h = 1170
+        let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        let dark = i % 3 == 2
+        let tint = NSColor(hue: CGFloat(i * 37 % 100) / 100, saturation: 0.55, brightness: 0.75, alpha: 1).cgColor
+        ctx.setFillColor(NSColor(white: dark ? 0.12 : 0.96, alpha: 1).cgColor)
+        ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+        func block(_ x: Int, _ y: Int, _ width: Int, _ height: Int, _ color: CGColor) {
+            ctx.setFillColor(color)
+            ctx.addPath(CGPath(roundedRect: CGRect(x: x, y: h - y - height, width: width, height: height), cornerWidth: 28, cornerHeight: 28, transform: nil))
+            ctx.fillPath()
+        }
+        block(40, 70, 260, 56, tint)
+        let paper = NSColor(white: dark ? 0.22 : 1, alpha: 1).cgColor
+        for row in 0..<7 {
+            let y = 180 + row * 136
+            if i % 2 == 0 { block(row % 3 == 1 ? 190 : 40, y, 310, 104, row % 3 == 1 ? tint : paper) } else { block(40, y, 460, 112, paper); block(60, y + 26, 60, 60, tint) }
+        }
+        return jpeg(ctx.makeImage()!, quality: 0.8)
+    }
+
     private static func draw(_ scene: Scene, _ w: Int, _ h: Int) -> CGImage {
         let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!

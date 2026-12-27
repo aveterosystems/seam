@@ -6,7 +6,7 @@ import SeamSession
 import SwiftUI
 
 /// Seam's one window (boards M04, M05 and M06, with what's built). With a phone paired it's a tab:
-/// the toolbar has the phone on the leading side, the tabs in the middle (⌘1–⌘3) and the tab's action
+/// the toolbar has the phone on the leading side, the tabs in the middle (⌘1–⌘4) and the tab's action
 /// on the trailing side; a slim bar under it says when Seam is paused or the phone is offline.
 /// Settings (M03) and pairing (M02) take the tab's place, and its toolbar items go with it: only the
 /// Settings button is always there. Opens from the popover or the Window menu; Seam shows in the Dock
@@ -42,7 +42,7 @@ struct MainWindow: View {
             // Always something in the middle: it's what holds the Settings button at the trailing end
             ToolbarItem(placement: .principal) { middle }.glass(page.tab != nil)
             if let tab = page.tab {
-                ToolbarItem(placement: .primaryAction) { action(tab) }
+                if tab != .files { ToolbarItem(placement: .primaryAction) { action(tab) } } // its files have their own
             }
             ToolbarItem(placement: .primaryAction) { SettingsButton(controller: controller) }.glass(page.section == nil)
         }
@@ -90,12 +90,13 @@ struct MainWindow: View {
     private func tabPage(_ tab: MainTab) -> some View {
         // Above the tab, not over it: a split view doesn't keep out of a safe-area inset
         VStack(spacing: 0) {
-            StateBar(controller: controller)
+            StateBar(controller: controller, files: tab == .files)
             Group {
                 switch tab {
                 case .messages: MessagesPane(controller: controller, composing: Bindable(controller.main).composing)
                 case .notifications: NotificationsPane(controller: controller)
                 case .clipboard: ClipboardPane(controller: controller)
+                case .files: FilesPane(controller: controller)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -157,7 +158,7 @@ struct MainWindow: View {
         .pickerStyle(.segmented)
         .labelsHidden()
         .fixedSize()
-        .help("Messages ⌘1, Notifications ⌘2, Clipboard ⌘3")
+        .help("Messages ⌘1, Notifications ⌘2, Clipboard ⌘3, Files ⌘4")
     }
 
     /// Each tab's one action, in the same place: New Message, Clear All or Clear History.
@@ -180,6 +181,7 @@ struct MainWindow: View {
             Button { controller.clipboard.clearClips() } label: { Label("Clear history", systemImage: "trash") }
                 .disabled(controller.clipboard.clips.isEmpty)
                 .help("Clears the list here. Copies waiting to send still send.")
+        case .files: EmptyView()
         }
     }
 
@@ -247,13 +249,14 @@ extension SeamController {
 /// Paused is the calm paused blue, never a warning; offline is a neutral fact.
 private struct StateBar: View {
     let controller: SeamController
+    let files: Bool
     @Environment(\.accessibilityReduceMotion) private var reduce
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { tl in
             let look = controller.phone == nil ? nil
                 : WindowLooks.stateBar(name: controller.phoneTitle, link: controller.link, pausedUntil: controller.pauseEnd,
-                                       lastSeen: controller.lastSeen, now: tl.date)
+                                       lastSeen: controller.lastSeen, files: files, now: tl.date)
             VStack(spacing: 0) {
                 if let look {
                     HStack(spacing: 8) {

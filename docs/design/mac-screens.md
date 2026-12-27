@@ -2,7 +2,7 @@
 
 Boards M01–M08 on the [canvas](https://claude.ai/artifact/L2EffY2kHu6PjJy6Nkoigd), page **Mac app**. Each board has a **dark** tweak. Tokens and components are in [design-system.md](design-system.md).
 
-The Mac app is a menu bar app (`LSUIElement`), so it has no Dock icon until its window opens. It has one window: Messages, Notifications and Clipboard as tabs (see M04), with Settings (⌘,, M03) and pairing (M02) taking the tabs' place in it. What it shows is decided in one place (`WindowPage` in SeamSession, with tests). It opens from the popover, the Window menu (⌘0) or ⌘1–⌘3.
+The Mac app is a menu bar app (`LSUIElement`), so it has no Dock icon until its window opens. It has one window: Messages, Notifications, Clipboard and Files as tabs (see M04), with Settings (⌘,, M03) and pairing (M02) taking the tabs' place in it. What it shows is decided in one place (`WindowPage` in SeamSession, with tests). It opens from the popover, the Window menu (⌘0) or ⌘1–⌘4.
 
 ## M01 Menu bar popover (`MacMenuBar.dc.html`)
 
@@ -57,7 +57,7 @@ The Mac app is a menu bar app (`LSUIElement`), so it has no Dock icon until its 
 
 **Purpose:** everything that can be changed, laid out as System Settings is.
 
-**Built** (`apps/mac/Seam/UI/Settings*.swift`): a page of the main window (⌘,): the sections in a sidebar on the left, the chosen one on the right under its title, each a grouped `Form` with the system's toggles, pop-up menus and buttons. While it shows, the tabs, the phone chip and the tab's action are gone from the toolbar, so no name is there twice. **One button goes in and out,** always at the toolbar's trailing end: sliders (`slider.horizontal.3`) outside, a cross on teal inside. It opens the section for the tab you're on and goes back to that tab. Escape (which first clears the app filter), ⌘, and ⌘1–⌘3 leave too; closing the window does as well. Rows are a title with a smaller secondary line under it (`RowLabel`); facts with no control (end-to-end encryption, Tor, passwords) show their state where a control would be.
+**Built** (`apps/mac/Seam/UI/Settings*.swift`): a page of the main window (⌘,): the sections in a sidebar on the left, the chosen one on the right under its title, each a grouped `Form` with the system's toggles, pop-up menus and buttons. While it shows, the tabs, the phone chip and the tab's action are gone from the toolbar, so no name is there twice. **One button goes in and out,** always at the toolbar's trailing end: sliders (`slider.horizontal.3`) outside, a cross on teal inside. It opens the section for the tab you're on and goes back to that tab. Escape (which first clears the app filter), ⌘, and ⌘1–⌘4 leave too; closing the window does as well. Rows are a title with a smaller secondary line under it (`RowLabel`); facts with no control (end-to-end encryption, Tor, passwords) show their state where a control would be.
 
 - **General:** Open at login (`SMAppService.mainApp`, with Login Items if macOS wants approval). Updates: Check automatically for updates, How often, Nightly builds (asks first). About: the icon, the licence with a link to the source, the version and Check now, which shows "Checking", "✓ Seam is up to date" or the new version in place, and Diagnostics ("What Seam did lately, to paste into a bug report. Nothing is sent.") with Copy, which turns to "✓ Copied" for 2 s. Quit is in the menu bar icon's right-click (or Control-click) menu and ⌘Q.
 - **The phone, by name:** a header like a device's in System Settings (the phone disc, the status line, the path or why it's away, the stitch; its name is the section's title, and battery, network, free storage and Do Not Disturb; offline, the battery says "as of 14:02"). Connections: Same Wi‑Fi and Away (through Tor) (the last one on locks, and the footnote says why), and "Connection stuck?" with Reconnect. Pairing: the Verification code, blurred until Show; "Paired 14 September 2026"; Unpair, which asks first.
@@ -111,6 +111,16 @@ When Messages isn't available, its tab stays and says why (no phone, an older ph
 **Done when:** a notification appears here and in Notification Centre within 2 s, and dismissing syncs within 1 s on the same Wi‑Fi.
 
 ## M06 Files & clipboard (`MacFiles.dc.html`)
+
+**Built: the Files tab** ([mockups](https://claude.ai/artifact/QawGqvKey77m66S5yrCrHo), `apps/mac/Seam/UI/MainWindowFiles.swift`, `Files*.swift`; its words in `FilesLooks` in SeamSession, with tests). The phone's folders, to look through, open and save from; nothing on the phone changes.
+
+- **Places** on the left (200 pt), "Look and save only. Nothing on your phone changes." under them. On the right a 44 pt header (the folder, its count, Newest/Name/Size, grid or list) and the folder. Camera and Screenshots open as a grid, the rest as a list, and each keeps what you choose.
+- **Open** (double-click, Return or Space): pictures and text in Seam's own viewer, from memory; PDFs, documents and videos in Quick Look, from a copy that goes when it closes. **Save** asks where first, then gets the file. Progress and Cancel are on the file itself; a bar under the folder says only what its rows can't.
+- **Large files through Tor** ask first: Get it, Wait for Same Wi‑Fi or Cancel.
+- **Keyboard:** arrows move, Return or Space opens, ⌘↓ opens, ⌘↑ goes up, ⌘S saves a copy.
+- **States:** needs Allow (Ask on phone, then Ask again), needs Android's permission, off on the phone, the phone's Seam too old or from Google Play, loading, no answer, empty, a folder that's gone, offline, paused. `SEAM_DEMO_FILES=<state>` shows each (`DemoFiles.swift`).
+
+**Still to come: sending files.** The rest of this section is its plan.
 
 **Purpose:** transfers and clipboard history in one place.
 

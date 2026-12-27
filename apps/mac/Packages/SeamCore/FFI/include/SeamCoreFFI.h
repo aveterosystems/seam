@@ -843,6 +843,16 @@ RustBuffer uniffi_seam_ffi_fn_method_computer_diagnostics(uint64_t ptr, RustBuff
 void uniffi_seam_ffi_fn_method_computer_feature(uint64_t ptr, RustBuffer command, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_METHOD_COMPUTER_FILE
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_METHOD_COMPUTER_FILE
+RustBuffer uniffi_seam_ffi_fn_method_computer_file(uint64_t ptr, uint64_t id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_METHOD_COMPUTER_FOLDER_ENTRIES
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_METHOD_COMPUTER_FOLDER_ENTRIES
+RustBuffer uniffi_seam_ffi_fn_method_computer_folder_entries(uint64_t ptr, uint64_t version, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_METHOD_COMPUTER_ICONS
 #define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_METHOD_COMPUTER_ICONS
 RustBuffer uniffi_seam_ffi_fn_method_computer_icons(uint64_t ptr, RustCallStatus *_Nonnull out_status
@@ -881,6 +891,11 @@ void uniffi_seam_ffi_fn_method_computer_set_wifi(uint64_t ptr, int8_t on, RustCa
 #ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_METHOD_COMPUTER_START_PAIRING
 #define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_METHOD_COMPUTER_START_PAIRING
 void uniffi_seam_ffi_fn_method_computer_start_pairing(uint64_t ptr, RustBuffer name, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_METHOD_COMPUTER_THUMBNAIL
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_METHOD_COMPUTER_THUMBNAIL
+RustBuffer uniffi_seam_ffi_fn_method_computer_thumbnail(uint64_t ptr, RustBuffer path, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_METHOD_COMPUTER_UNPAIR
@@ -1334,6 +1349,11 @@ uint32_t uniffi_seam_ffi_fn_func_max_thumbnails(RustCallStatus *_Nonnull out_sta
 #define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_FUNC_THUMBNAIL_SIDE
 uint32_t uniffi_seam_ffi_fn_func_thumbnail_side(RustCallStatus *_Nonnull out_status
     
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_FUNC_FILE_NAME_HERE
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_FUNC_FILE_NAME_HERE
+RustBuffer uniffi_seam_ffi_fn_func_file_name_here(RustBuffer name, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_FN_FUNC_AGO_WORDS
@@ -1836,6 +1856,12 @@ uint16_t uniffi_seam_ffi_checksum_func_thumbnail_side(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_FUNC_FILE_NAME_HERE
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_FUNC_FILE_NAME_HERE
+uint16_t uniffi_seam_ffi_checksum_func_file_name_here(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_FUNC_AGO_WORDS
 #define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_FUNC_AGO_WORDS
 uint16_t uniffi_seam_ffi_checksum_func_ago_words(void
@@ -2304,6 +2330,18 @@ uint16_t uniffi_seam_ffi_checksum_method_computer_feature(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_METHOD_COMPUTER_FILE
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_METHOD_COMPUTER_FILE
+uint16_t uniffi_seam_ffi_checksum_method_computer_file(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_METHOD_COMPUTER_FOLDER_ENTRIES
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_METHOD_COMPUTER_FOLDER_ENTRIES
+uint16_t uniffi_seam_ffi_checksum_method_computer_folder_entries(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_METHOD_COMPUTER_ICONS
 #define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_METHOD_COMPUTER_ICONS
 uint16_t uniffi_seam_ffi_checksum_method_computer_icons(void
@@ -2349,6 +2387,12 @@ uint16_t uniffi_seam_ffi_checksum_method_computer_set_wifi(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_METHOD_COMPUTER_START_PAIRING
 #define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_METHOD_COMPUTER_START_PAIRING
 uint16_t uniffi_seam_ffi_checksum_method_computer_start_pairing(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_METHOD_COMPUTER_THUMBNAIL
+#define UNIFFI_FFIDEF_UNIFFI_SEAM_FFI_CHECKSUM_METHOD_COMPUTER_THUMBNAIL
+uint16_t uniffi_seam_ffi_checksum_method_computer_thumbnail(void
     
 );
 #endif

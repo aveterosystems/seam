@@ -21,7 +21,7 @@ final class WindowUITests: XCTestCase {
     /// The main window, frontmost with the keyboard: keys must never reach another app.
     private func openWindow() -> XCUIElement {
         app.launch()
-        let window = app.windows.matching(NSPredicate(format: "title IN {'Messages', 'Notifications', 'Clipboard', 'Pair your phone'}")).firstMatch
+        let window = app.windows.matching(NSPredicate(format: "title IN {'Messages', 'Notifications', 'Clipboard', 'Files', 'Pair your phone'}")).firstMatch
         XCTAssertTrue(window.waitForExistence(timeout: 10), "the main window opened")
         window.click()
         XCTAssertTrue(app.state == .runningForeground, "Seam Debug is frontmost")
@@ -58,6 +58,8 @@ final class WindowUITests: XCTestCase {
         XCTAssertTrue(titled("Notifications").waitForExistence(timeout: 2), "⌘2")
         app.typeKey("3", modifierFlags: .command)
         XCTAssertTrue(titled("Clipboard").waitForExistence(timeout: 2), "⌘3")
+        app.typeKey("4", modifierFlags: .command)
+        XCTAssertTrue(titled("Files").waitForExistence(timeout: 2), "⌘4")
         app.typeKey("1", modifierFlags: .command)
         XCTAssertTrue(titled("Messages").waitForExistence(timeout: 2), "⌘1")
         snap("back on Messages")

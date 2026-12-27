@@ -33,7 +33,7 @@ private func page(opened: Bool = true, problem: Bool = false, paired: Bool = tru
 }
 
 @Test func eachTabOpensItsOwnSettings() {
-    #expect(MainTab.allCases.map(\.settings) == [.messages, .notifications, .clipboard])
+    #expect(MainTab.allCases.map(\.settings) == [.messages, .notifications, .clipboard, .files])
 }
 
 @Test func pairedShowsForAMomentAndAPairBeingSentIsNeverHidden() {
