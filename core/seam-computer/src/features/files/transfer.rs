@@ -205,6 +205,8 @@ pub(super) struct Transfer {
     /// When anything last moved, and whether a look at that is planned.
     pub moved: i64,
     pub watched: bool,
+    /// When data last came. Asking again isn't that, so it doesn't keep part of a file longer.
+    pub grew: i64,
 }
 
 impl Transfer {

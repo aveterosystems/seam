@@ -117,6 +117,7 @@ impl Transfers {
             tries: 0,
             moved: host.now_ms(),
             watched: false,
+            grew: host.now_ms(),
         });
         self.changed = true;
         self.settle(host);
@@ -365,6 +366,7 @@ impl Transfers {
         read.next += 1;
         let now = host.now_ms();
         t.moved = now;
+        t.grew = now;
         t.tries = 0;
         if let Err(fault) = t.write(&data, &self.cache) {
             return self.fail(i, fault, host);
@@ -440,12 +442,12 @@ impl Transfers {
         self.waits(id, host); // another may have gone first
     }
 
-    /// Part of a file that isn't coming in now has its hour, from when it last moved.
+    /// Part of a file that isn't coming in now has its hour, from when any of it last came.
     fn waits(&self, id: u64, host: &mut dyn Host) {
         let Some(i) = self.at(id) else { return };
         let t = &self.list[i];
         if !t.busy() && t.partial() {
-            let still = (host.now_ms() - t.moved).max(0) as u64;
+            let still = (host.now_ms() - t.grew).max(0) as u64;
             let left = (KEEP.as_millis() as u64).saturating_sub(still);
             host.after(Duration::from_millis(left), Due::FileIdle(id));
         }
@@ -456,8 +458,8 @@ impl Transfers {
     pub fn idle(&mut self, id: u64, host: &mut dyn Host) {
         let Some(i) = self.at(id) else { return };
         let t = &mut self.list[i];
-        let still = (host.now_ms() - t.moved).max(0) as u128;
-        // One that moved since has another look planned
+        let still = (host.now_ms() - t.grew).max(0) as u128;
+        // One that got more since has another look planned
         if t.busy() || !t.partial() || still < KEEP.as_millis() {
             return;
         }

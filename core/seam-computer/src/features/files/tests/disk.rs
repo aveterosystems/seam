@@ -26,6 +26,29 @@ fn part_of_a_file_goes_after_an_hour_without_the_rest() {
     assert_eq!(r.reads.last().unwrap().offset, 0);
 }
 
+/// The phone comes back again and again, and never sends any more of it.
+#[test]
+fn asking_for_the_rest_in_vain_doesnt_keep_a_part_longer() {
+    let mut r = Rig::new(vec![5; 6 * CHUNK]);
+    r.fetch("a.zip", Purpose::Save);
+    r.cross(2, 5);
+    let step = Duration::from_secs(600);
+    for _ in 0..6 {
+        assert_eq!(r.on_disk(), 1);
+        r.host.reach = Reach::Away;
+        r.files.settle(&mut r.host);
+        r.time_passes(step - STALL);
+        r.host.reach = Reach::Connected;
+        r.files.settle(&mut r.host);
+        assert_eq!(r.last().stage, Stage::Coming, "asked for again");
+        r.host.reach = Reach::Away;
+        r.files.settle(&mut r.host);
+        r.time_passes(STALL);
+    }
+    r.time_passes(Duration::ZERO); // what came due along the way
+    assert_eq!(r.on_disk(), 0);
+}
+
 /// It stopped with the phone there, and another file went first: nothing looks at it until its turn.
 #[test]
 fn part_of_a_file_behind_another_has_its_hour_too() {
