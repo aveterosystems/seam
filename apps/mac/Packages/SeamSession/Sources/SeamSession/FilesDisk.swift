@@ -37,6 +37,13 @@ public enum FilesDisk {
         }
     }
 
+    /// As Seam quits: the copies made for Quick Look go now. The core has no time to, and would only
+    /// find them at the next start. `folder` is Seam's own; the name inside is the core's.
+    public static func clear(in folder: URL) {
+        // A link there is removed, never followed
+        try? FileManager.default.removeItem(at: folder.appendingPathComponent("Files.noindex"))
+    }
+
     /// Readies the temporary copy for Quick Look: marked as downloaded, and its folder kept out of
     /// Time Machine. False: don't open it.
     public static func prepareForQuickLook(_ url: URL) -> Bool {

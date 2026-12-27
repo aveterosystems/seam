@@ -36,6 +36,11 @@ private func page(opened: Bool = true, problem: Bool = false, paired: Bool = tru
     #expect(MainTab.allCases.map(\.settings) == [.messages, .notifications, .clipboard, .files])
 }
 
+@Test func aNightlyHasFilesAndAReleaseDoesnt() {
+    #expect(FilesLooks.inBuild(version: "0.6.1-nightly.202612280200", debug: false))
+    #expect(!FilesLooks.inBuild(version: "0.6.1", debug: false))
+}
+
 @Test func pairedShowsForAMomentAndAPairBeingSentIsNeverHidden() {
     #expect(page(pairing: .paired(name: "Pixel 9")) == .pairing)
     #expect(page(paired: false, pairing: .confirming(request), settings: .general) == .pairing, "Settings can't cover it")

@@ -85,6 +85,17 @@ public enum FilesLooks {
     /// Said by a phone app that can never show files (the one from Google Play).
     static let unavailable = "files.unavailable.v1"
 
+    /// Files is only in nightly and debug builds until it's in a release.
+    public static func inBuild(version: String, debug: Bool = debugBuild) -> Bool { debug || version.contains("-nightly.") }
+
+    public static var debugBuild: Bool {
+        #if DEBUG
+        true
+        #else
+        false
+        #endif
+    }
+
     public static func page(available: Bool, capabilities: [String], step: FolderStep, rows: Int, connected: Bool, paused: Bool,
                             asked: Bool, phone: String) -> FilesPage {
         let resting = FilesNote(symbol: "iphone", title: "Unlock \(phone) to see its files",

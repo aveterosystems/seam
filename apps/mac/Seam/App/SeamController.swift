@@ -105,6 +105,12 @@ final class SeamController {
         watchSystem()
     }
 
+    /// Seam quits: nothing opened from the phone stays on this Mac.
+    func quit() {
+        guard computer != nil, let folder = try? Self.dataFolder() else { return }
+        FilesDisk.clear(in: folder)
+    }
+
     /// Only after the user agreed: a new identity, the old files kept aside.
     func reset(whenOpen: @escaping (SeamController) -> Void = { _ in }) {
         self.whenOpen = whenOpen

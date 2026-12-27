@@ -30,7 +30,7 @@ private struct TabCommands: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        ForEach(MainTab.allCases, id: \.self) { tab in
+        ForEach(MainTab.shown(version: Bundle.main.shortVersion), id: \.self) { tab in
             Button(tab.title) { controller.open(.tab(tab), openWindow) }
                 .keyboardShortcut(KeyEquivalent(tab.key))
         }

@@ -212,6 +212,26 @@ private func transfer(_ path: Seam_V1_FilePath, _ step: FileStep, id: UInt64 = 1
         #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path).sorted() == ["a.command", "from"], "nothing left beside it")
     }
 
+    @Test func quittingLeavesNothingOpenedOnTheDisk() throws {
+        let files = FileManager.default
+        let opened = dir.appendingPathComponent("Files.noindex/a1b2", isDirectory: true)
+        try files.createDirectory(at: opened, withIntermediateDirectories: true)
+        try Data("pdf".utf8).write(to: opened.appendingPathComponent("a.pdf"))
+        try files.setAttributes([.posixPermissions: 0o400], ofItemAtPath: opened.appendingPathComponent("a.pdf").path)
+        try Data("keys".utf8).write(to: dir.appendingPathComponent("state.bin"))
+        FilesDisk.clear(in: dir)
+        #expect(try files.contentsOfDirectory(atPath: dir.path) == ["state.bin"])
+        FilesDisk.clear(in: dir) // nothing there: fine
+        // A link in its place goes; what it leads to isn't Seam's
+        let other = dir.appendingPathComponent("other", isDirectory: true)
+        try files.createDirectory(at: other, withIntermediateDirectories: true)
+        try Data("mine".utf8).write(to: other.appendingPathComponent("mine.txt"))
+        try files.createSymbolicLink(at: dir.appendingPathComponent("Files.noindex"), withDestinationURL: other)
+        FilesDisk.clear(in: dir)
+        #expect(try files.contentsOfDirectory(atPath: dir.path).sorted() == ["other", "state.bin"])
+        #expect(try files.contentsOfDirectory(atPath: other.path) == ["mine.txt"])
+    }
+
     @Test func aCopyThatCannotBeWrittenLeavesTheOldFile() throws {
         let to = dir.appendingPathComponent("a.pdf")
         try Data("old".utf8).write(to: to)

@@ -7,6 +7,9 @@ import SeamProtocol
 public enum MainTab: String, CaseIterable, Sendable {
     case messages, notifications, clipboard, files
 
+    /// The tabs this version of Seam has. Files is only in nightly and debug builds for now.
+    public static func shown(version: String) -> [MainTab] { allCases.filter { $0 != .files || FilesLooks.inBuild(version: version) } }
+
     public var title: String {
         switch self {
         case .messages: "Messages"

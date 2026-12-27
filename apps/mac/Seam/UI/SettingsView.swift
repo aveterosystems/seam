@@ -35,7 +35,7 @@ struct SettingsView: View {
 
     private var sections: some View {
         List(selection: Binding<SettingsSection?>(get: { section }, set: { if let s = $0 { controller.main.settings = s } })) {
-            ForEach(SettingsSection.allCases, id: \.self) { s in
+            ForEach(SettingsSection.allCases.filter { $0 != .files || FilesLooks.inBuild(version: Bundle.main.shortVersion) }, id: \.self) { s in
                 Label { Text(title(s)).lineLimit(1) } icon: { TintedIcon(symbol: s.symbol, color: s.color, size: 20) }
                     .tag(s)
             }

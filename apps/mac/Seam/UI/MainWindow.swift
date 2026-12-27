@@ -149,7 +149,7 @@ struct MainWindow: View {
     /// The system's segmented control, as Calendar and Finder put theirs in the toolbar's centre.
     private func tabs(_ tab: MainTab) -> some View {
         Picker("View", selection: Binding(get: { tab }, set: { controller.main.chosen = $0 })) {
-            ForEach(MainTab.allCases, id: \.self) { t in
+            ForEach(MainTab.shown(version: Bundle.main.shortVersion), id: \.self) { t in
                 Text(t == .messages && unread > 0 ? "\(t.title) (\(unread))" : t.title)
                     .accessibilityLabel(t == .messages && unread > 0 ? "\(t.title), \(unread) unread" : t.title)
                     .tag(t)
@@ -158,7 +158,7 @@ struct MainWindow: View {
         .pickerStyle(.segmented)
         .labelsHidden()
         .fixedSize()
-        .help("Messages ⌘1, Notifications ⌘2, Clipboard ⌘3, Files ⌘4")
+        .help(MainTab.shown(version: Bundle.main.shortVersion).map { "\($0.title) ⌘\($0.key)" }.joined(separator: ", "))
     }
 
     /// Each tab's one action, in the same place: New Message, Clear All or Clear History.
