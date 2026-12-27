@@ -251,7 +251,7 @@ public enum FilesLooks {
     /// Under a file's bar while it comes. `short`: only how far, where a tile has no room for both sizes.
     public static func progress(_ t: FileTransfer, connected: Bool, short: Bool = false) -> String {
         switch t.step {
-        case .waitingForWifi: "Waits for Wi‑Fi"
+        case .waitingForWifi: short ? "Waiting" : "Waits for Wi‑Fi"
         case .waiting where !connected: "Paused"
         case .waiting: "Waiting"
         default: t.got == 0 ? "Starting" : short ? "\(Int(fraction(t) * 100))%" : "\(size(t.got)) of \(size(t.size))"

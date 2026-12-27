@@ -21,7 +21,8 @@ struct FileViewer: View {
     /// The same for every file, so the sheet never jumps; less in a small window, which it would hang out of.
     @State private var room: CGSize = {
         let window = NSApp.seamWindow?.contentLayoutRect.size ?? CGSize(width: 1000, height: 640)
-        return CGSize(width: min(760, window.width - 48), height: min(520, window.height - 80))
+        // 68: the footer (49) and a gap under it
+        return CGSize(width: min(760, window.width - 48), height: min(520, window.height - 68))
     }()
 
     /// A picture's longest side here: a small file can unpack to gigabytes.

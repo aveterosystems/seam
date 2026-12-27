@@ -100,6 +100,8 @@ private func title(_ step: FolderStep, available: Bool = true, capabilities: [St
         #expect(FilesLooks.progress(t, connected: true, short: true) == "42%")
         t.got = 0
         #expect(FilesLooks.progress(t, connected: true, short: true) == "Starting")
+        t.step = .waitingForWifi
+        #expect(FilesLooks.progress(t, connected: true, short: true) == "Waiting", "the whole of it spills out of a tile")
     }
 
     @Test func theBarSaysWhatTheRowsCannot() {
