@@ -49,6 +49,9 @@ struct NotificationsPane: View {
                                 Text(group.appName)
                                 Text("\(group.items.count)").foregroundStyle(.secondary).fontWeight(.regular).monospacedDigit()
                             }
+                            .readableWidth()
+                            // Drawn across the window, past the rows' own lines: the header and the space above it are enough
+                            .listRowSeparator(.hidden)
                             .accessibilityElement(children: .combine)
                             .accessibilityAddTraits(.isHeader)
                         }
@@ -58,12 +61,11 @@ struct NotificationsPane: View {
                         : "Notifications you clear here are also cleared on \(lowerName).")
                         .font(.callout).foregroundStyle(.secondary)
                         .padding(.top, 6)
+                        .readableWidth()
                         .listRowSeparator(.hidden)
                         .selectionDisabled()
                 }
                 .listStyle(.inset(alternatesRowBackgrounds: false))
-                .frame(maxWidth: 720) // a readable measure, as Mail's reading pane keeps
-                .frame(maxWidth: .infinity)
                 .onDeleteCommand {
                     groups.flatMap(\.items).filter { selected.contains($0.key) }.forEach { controller.notifications.dismiss($0) }
                     selected = []
@@ -154,6 +156,7 @@ private struct NotificationRow: View {
             }
         }
         .padding(.vertical, 3)
+        .readableWidth()
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .contextMenu {

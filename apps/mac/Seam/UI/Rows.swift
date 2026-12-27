@@ -129,3 +129,15 @@ struct PhoneDisc: View {
             .accessibilityHidden(true)
     }
 }
+
+extension View {
+    /// A row (or section header) of a tab's list: its content keeps a readable measure, centred, as Mail's
+    /// reading pane does. On each row, not the list: macOS draws the toolbar's backing and pinned headers as
+    /// wide as the list's rows, so a narrower or inset list showed them as a slab in the middle of the window.
+    func readableWidth(_ measure: CGFloat = 720) -> some View {
+        frame(maxWidth: measure, alignment: .leading)
+            // The separator ends with the content, not at the window's edge
+            .alignmentGuide(.listRowSeparatorTrailing) { $0[.trailing] }
+            .frame(maxWidth: .infinity)
+    }
+}

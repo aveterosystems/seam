@@ -64,7 +64,8 @@ enum Demo {
         } }
         let popoverState = DemoPopover.state
         let notifications = popoverState == nil ? mirrored : DemoPopover.notifications(popoverState, now: now)
-        let clips = [
+        // SEAM_DEMO_CLIPS=empty: nothing copied yet; =off: and clipboard sync off
+        let clips = env["SEAM_DEMO_CLIPS"] != nil ? [] : [
             Clip(text: "https://github.com/aveterosystems/seam/pull/37", at: now.addingTimeInterval(-2 * minute), fromPhone: true),
             Clip(text: "Meeting moved to 3pm, room 4B", at: now.addingTimeInterval(-40 * minute), fromPhone: true),
         ]
@@ -87,6 +88,7 @@ enum Demo {
             // Connected, then not: the popover says when it was last seen
             controller.showDemo(phone: shown, status: status, look: .offline, waiting: 3, settings: settings, notifications: notifications, clips: clips)
         }
+        if env["SEAM_DEMO_CLIPS"] == "off" { controller.setClipboardSync(false) }
         // SEAM_DEMO_MAIN=clipboard opens the main window on Clipboard; SEAM_DEMO_DETAILS opens the battery details
         if let tab = env["SEAM_DEMO_MAIN"].flatMap(MainTab.init) { controller.requestedMainPane = tab }
         let onTab = messages != nil || env["SEAM_DEMO_MAIN"] != nil || env["SEAM_DEMO_PAIRING"] != nil || env["SEAM_DEMO_UITEST"] != nil
