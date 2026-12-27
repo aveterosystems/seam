@@ -28,8 +28,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.avetero.seam.feature.files.FilesFeature
 import com.avetero.seam.feature.files.FilesSwitch
 
-/** Only the full build has Android's permission for Files; and not in a release until every app has its screen. */
-internal val filesInThisBuild get() = BuildConfig.FLAVOR == "full" && BuildConfig.DEBUG
+/** Only the full build has Android's permission for Files. For now it's in nightly and debug builds, not in a release. */
+internal val filesInThisBuild get() = filesIn(BuildConfig.FLAVOR, BuildConfig.VERSION_NAME, BuildConfig.DEBUG)
+
+internal fun filesIn(flavor: String, version: String, debug: Boolean) = flavor == "full" && (debug || "-nightly." in version)
 
 /** The computer's ask, worded the same on its card and its notification. */
 internal const val filesAskLine = "It can look through this phone's folders and save copies. It can't change or delete anything."
