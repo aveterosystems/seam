@@ -11,8 +11,9 @@ interface SessionApi {
     fun send(payload: Payload)
 
     /**
-     * [send], if [still] holds on the session's own thread. That's where one Mac takes another's place,
-     * so an answer to the one before never reaches the next.
+     * [send], as long as [still] holds: it's asked again each time this would go, also after waiting for a
+     * connection or for a second try. What waits goes with Seam's process. On the session's own thread,
+     * where one Mac takes another's place, so an answer to the one before never reaches the next.
      */
     fun send(payload: Payload, still: () -> Boolean) {
         if (still()) send(payload)

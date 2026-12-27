@@ -71,6 +71,8 @@ class FilesFeature internal constructor(
 
     /** Asked of the user the first time the computer looks, with the ask's id for [allow]. */
     @Volatile var onAsk: ((ask: String) -> Unit)? = null
+    /** The computer that asked was forgotten: its ask goes, before the next computer can bring one up. */
+    @Volatile var onAskOver: (() -> Unit)? = null
     val switch: StateFlow<FilesSwitch> get() = consent.switch
     /** The computer asked to look and waits for the user's yes. */
     val waiting: StateFlow<Boolean> get() = consent.waiting
@@ -227,7 +229,8 @@ class FilesFeature internal constructor(
 
     override fun reset() {
         endYes() // first, so a question of the computer now forgotten can't raise an ask after this
-        consent.reset()
+        consent.reset() // saved before the session saves the next pairing
+        onAskOver?.invoke()
         forgetLooking()
     }
 
@@ -258,8 +261,8 @@ class FilesFeature internal constructor(
             return FilesFeature(
                 session,
                 PhoneStorage({ volumes(app) }),
-                FilesConsent(saved, prefs.getString(ASK, null).orEmpty(), save = { switch, ask ->
-                    prefs.edit().putString(SWITCH, switch.name).putString(ASK, ask).apply()
+                FilesConsent(saved, prefs.getString(ASK, null).orEmpty(), save = { switch, ask, now ->
+                    prefs.edit().putString(SWITCH, switch.name).putString(ASK, ask).run { if (now) commit() else apply() }
                 }),
                 permitted = Environment::isExternalStorageManager,
                 io = Dispatchers.IO,

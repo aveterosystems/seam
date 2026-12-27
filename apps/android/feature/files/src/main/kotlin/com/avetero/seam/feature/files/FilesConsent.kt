@@ -20,7 +20,8 @@ internal class FilesConsent(
     saved: FilesSwitch,
     /** The ask still waiting for its answer, "" when none: Android may stop Seam before the user taps Allow. */
     private var ask: String = "",
-    private val save: (switch: FilesSwitch, ask: String) -> Unit,
+    /** [now]: on disk before it returns, for a yes that ends. A restart must never bring it back, least of all for the next computer. */
+    private val save: (switch: FilesSwitch, ask: String, now: Boolean) -> Unit,
     private val newAsk: () -> String = { UUID.randomUUID().toString() },
     now: () -> Long = System::currentTimeMillis,
 ) {
@@ -46,7 +47,7 @@ internal class FilesConsent(
                 if (ask.isEmpty()) {
                     ask = newAsk()
                     _waiting.value = true
-                    save(FilesSwitch.NotAsked, ask)
+                    save(FilesSwitch.NotAsked, ask, false)
                 }
                 pacing.shown()
                 raise(ask)
@@ -78,6 +79,6 @@ internal class FilesConsent(
         ask = ""
         _waiting.value = false
         _switch.value = s
-        save(s, "")
+        save(s, "", s != FilesSwitch.On)
     }
 }

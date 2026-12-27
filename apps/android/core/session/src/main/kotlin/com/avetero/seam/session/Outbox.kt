@@ -28,10 +28,22 @@ internal class Outbox(private val store: PendingStore, private val now: () -> Lo
     private val resend = ArrayDeque<Envelope>()
 
     /**
-     * When it was queued: a Clipboard or Status older than its TTL is dropped, not sent late (SR-4-04).
-     * Its [rules] come from the core's catalogue once, not on every look at the queue.
+     * For what was sent under a yes that can end: whether it still holds. Asked again before it goes a
+     * second time. Never on disk, since nobody can say after a restart: the Mac asks anew instead.
      */
-    private class Queued(val payload: Payload, val at: Long, val rules: PayloadRules = payloadRules(payload.toByteArray()))
+    private val stills = HashMap<ByteString, () -> Boolean>()
+
+    /**
+     * When it was queued: a Clipboard or Status older than its TTL is dropped, not sent late (SR-4-04).
+     * Its [rules] come from the core's catalogue once, not on every look at the queue. One with a [still]
+     * is dropped as well once that no longer holds.
+     */
+    private class Queued(
+        val payload: Payload,
+        val at: Long,
+        val rules: PayloadRules = payloadRules(payload.toByteArray()),
+        val still: (() -> Boolean)? = null,
+    )
 
     /** Android kills background processes routinely: what the Mac never acked goes again on the next path. */
     fun restore() {
@@ -39,10 +51,10 @@ internal class Outbox(private val store: PendingStore, private val now: () -> Lo
     }
 
     /** Only the latest of a latest-only kind (Status, Clipboard) matters; everything else is capped. */
-    fun add(payload: Payload, rules: PayloadRules = payloadRules(payload.toByteArray())) {
+    fun add(payload: Payload, rules: PayloadRules = payloadRules(payload.toByteArray()), still: (() -> Boolean)? = null) {
         if (rules.latestOnly) queue.removeAll { it.payload.bodyCase == payload.bodyCase }
         if (queue.size >= MAX_OUTBOX) queue.removeFirst()
-        queue.addLast(Queued(payload, now(), rules))
+        queue.addLast(Queued(payload, now(), rules, still))
     }
 
     /** Only the latest Hello matters: it replaces any still queued. Null: just drops the old one. */
@@ -61,25 +73,27 @@ internal class Outbox(private val store: PendingStore, private val now: () -> Lo
     }
 
     /**
-     * The next payload to seal, dropping any past its TTL on the way; null when none is waiting,
+     * The next payload to seal, dropping any that may no longer go on the way; null when none is waiting,
      * or with [helloOnly] when the next isn't a Hello. It stays queued until [removeNext].
      */
     fun next(helloOnly: Boolean = false): Payload? {
         while (true) {
             val q = queue.firstOrNull() ?: return null
             if (helloOnly && !q.payload.isHello()) return null
-            if (!expired(q)) return q.payload
+            if (!over(q)) return q.payload
             queue.removeFirst()
         }
     }
 
-    fun removeNext() {
-        queue.removeFirst()
+    /** It was sealed as [msgId], or couldn't be. */
+    fun removeNext(msgId: ByteString? = null) {
+        val still = queue.removeFirst().still
+        if (msgId != null && still != null) stills[msgId] = still
     }
 
     /** Whether anything waiting is worth a connection of its own. */
     fun wantsConnection(): Boolean =
-        queue.any { !it.rules.lazy && !expired(it) } || resend.any { !expired(it) }
+        queue.any { !it.rules.lazy && !over(it) } || resend.any { !over(it) }
 
     /** Sent over the direct link and not yet confirmed by the Mac. */
     fun awaitingAck(): Boolean = lanUnacked.isNotEmpty()
@@ -95,7 +109,7 @@ internal class Outbox(private val store: PendingStore, private val now: () -> Lo
         if (resend.isEmpty()) return true
         while (resend.isNotEmpty()) {
             val e = resend.first()
-            if (expired(e)) {
+            if (over(e)) {
                 resend.removeFirst()
                 continue
             }
@@ -145,8 +159,15 @@ internal class Outbox(private val store: PendingStore, private val now: () -> Lo
     }
 
     /** What the Mac hasn't acked, oldest first, to the pending file. False if it couldn't be saved. */
-    fun save(): Boolean =
-        runCatching { store.save((resend + lanUnacked.values).distinctBy { it.msgId }) }.isSuccess
+    fun save(): Boolean {
+        val kept = (resend + lanUnacked.values).distinctBy { it.msgId }
+        stills.keys.retainAll(kept.mapTo(HashSet()) { it.msgId })
+        return runCatching { store.save(kept.filter { it.msgId !in stills }) }.isSuccess
+    }
+
+    private fun over(q: Queued) = expired(q) || q.still?.invoke() == false
+
+    private fun over(e: Envelope) = expired(e) || stills[e.msgId]?.invoke() == false
 
     /** Past its TTL: dropped at the next flush, and no reason to keep trying to connect (SR-8-01). */
     private fun expired(q: Queued): Boolean {

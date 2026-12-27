@@ -74,7 +74,7 @@ class FilesFeatureTest {
 
     private fun TestScope.feature(switch: FilesSwitch = FilesSwitch.On, enabled: Boolean = true) = FilesFeature(
         session, PhoneStorage({ looks++; whileLooking(); listOf(Volume("primary", "Internal storage", root)) }) { "" },
-        FilesConsent(switch, save = { _, _ -> }), { permitted }, StandardTestDispatcher(testScheduler), enabled,
+        FilesConsent(switch, save = { _, _, _ -> }), { permitted }, StandardTestDispatcher(testScheduler), enabled,
     ).also { f -> f.onAsk = { asks++ } }
 
     private fun at(vararg names: String) = PhoneStorage.filePath("primary", names.toList())
@@ -327,6 +327,19 @@ class FilesFeatureTest {
         f.receive(aFolder, "next")
         runCurrent()
         assertEquals("which still gets its own", 1, asks)
+    }
+
+    @Test fun aForgottenComputersAskGoesBeforeTheNextOnesComes() = runTest {
+        val f = feature(FilesSwitch.NotAsked)
+        val shown = mutableListOf<String>()
+        f.onAsk = { shown += "ask" }
+        f.onAskOver = { shown += "gone" }
+        f.receive(aFolder, "mac")
+        runCurrent()
+        f.reset()
+        f.receive(aFolder, "next")
+        runCurrent()
+        assertEquals(listOf("ask", "gone", "ask"), shown)
     }
 
     @Test fun questionsThatWaitedUntilAPauseReadNothing() = runTest {

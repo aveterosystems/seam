@@ -79,6 +79,7 @@ class SeamApplication : Application() {
         // The computer asked for conversations before the user allowed it: ask once, by its name
         messages.onAsk = { ask -> MessagesAsk.post(this, computerName(), ask) }
         files.onAsk = { ask -> FilesAsk.post(this, computerName(), ask) }
+        files.onAskOver = { FilesAsk.cancel(this) }
         session.start()
         // Checks only once paired and the user has answered the updates question (SR-17-04)
         updater = Updater(this) { session.paired }.also { it.start() }
@@ -87,9 +88,8 @@ class SeamApplication : Application() {
         CoroutineScope(Dispatchers.Main).launch {
             session.pairingOutcome.collect {
                 if (it != PairingOutcome.NewMac) return@collect
-                // Straight from one computer to another: the old one's asks go, whose Allow does nothing now
+                // Straight from one computer to another: the old one's ask goes, whose Allow does nothing now
                 MessagesAsk.cancel(this@SeamApplication)
-                FilesAsk.cancel(this@SeamApplication)
                 _pairedAt.value = System.currentTimeMillis()
                 ui.edit().putLong(PAIRED_AT, _pairedAt.value!!).apply()
             }
@@ -109,7 +109,6 @@ class SeamApplication : Application() {
                 if (it != SessionState.Unpaired) return@collect
                 session.feature<ClipboardFeature>().clearFromMac()
                 MessagesAsk.cancel(this@SeamApplication) // its Allow was for the computer forgotten
-                FilesAsk.cancel(this@SeamApplication)
                 _pairedAt.value = null
                 ui.edit().remove(PAIRED_AT).apply()
             }

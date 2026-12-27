@@ -66,6 +66,13 @@ class PhoneStorageTest {
         assertEquals("links aren't listed either", listOf("a.txt"), names("ok"))
     }
 
+    @Test fun aLinkedFolderHidesWhatItAlwaysDoes() {
+        put("Android/data/com.other/token"); put("Android/obb/x"); put("Android/media/m.jpg")
+        Files.createSymbolicLink(File(root, "alias").toPath(), File(root, "Android").toPath())
+        assertEquals(listOf("media"), names("Android"))
+        assertEquals(names("Android"), names("alias"))
+    }
+
     @Test fun hiddenFilesAndOtherAppsFoldersAreNeitherListedNorServed() {
         put(".secret"); put("a.txt"); put("Pictures/.thumbs/1.jpg")
         put("Android/data/com.other/token"); put("Android/obb/x"); put("Android/media/m.jpg")

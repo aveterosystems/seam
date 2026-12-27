@@ -14,8 +14,10 @@ class FilesConsentTest {
     private var ids = 0
     private val raised = mutableListOf<String>()
     private val saved = mutableListOf<Pair<FilesSwitch, String>>()
+    /** Of those, the ones on disk before anything else happened. */
+    private val atOnce = mutableListOf<FilesSwitch>()
     private fun consent(saved: FilesSwitch = FilesSwitch.NotAsked, ask: String = "") =
-        FilesConsent(saved, ask, { s, a -> this.saved += s to a }, { "ask${++ids}" }, { clock })
+        FilesConsent(saved, ask, { s, a, now -> this.saved += s to a; if (now) atOnce += s }, { "ask${++ids}" }, { clock })
 
     private fun FilesConsent.look(again: Boolean = false) = refusal(again) { raised += it }
 
@@ -86,6 +88,14 @@ class FilesConsentTest {
         c.reset()
         assertEquals(FileError.FILE_ERROR_NOT_ALLOWED, c.look())
         assertEquals(FilesSwitch.NotAsked to "", saved.first())
+    }
+
+    /** A restart must never find a yes that had ended: the next computer would have it. */
+    @Test fun aYesThatEndsIsOnDiskAtOnce() {
+        consent(FilesSwitch.On).reset()
+        assertEquals(listOf(FilesSwitch.NotAsked), atOnce)
+        consent(FilesSwitch.On).set(false)
+        assertEquals(listOf(FilesSwitch.NotAsked, FilesSwitch.Off), atOnce)
     }
 
     @Test fun allowStillWorksAfterAndroidStoppedSeam() {

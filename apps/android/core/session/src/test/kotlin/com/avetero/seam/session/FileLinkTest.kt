@@ -168,6 +168,48 @@ class FileLinkTest {
         scope!!.cancel()
     }
 
+    private val answer = Payload.newBuilder().setFileBrowse(FileBrowse.getDefaultInstance()).build()
+    private fun answers() = tor.macReceived.count { it.bodyCase == Payload.BodyCase.FILE_BROWSE }
+
+    @Test fun anAnswerQueuedWhileTheMacWasAwayIsntSentOnceTheYesEnds() = runTest {
+        val s = paired()
+        tor.services.remove(onion)
+        tor.drop()
+        runCurrent()
+        var yes = true
+        s.send(answer) { yes }
+        s.send(answer)
+        runCurrent()
+        yes = false
+        tor.services[onion] = mac
+        s.reconnect()
+        advanceUntilIdleFor(10_000)
+        assertTrue(s.state.value is SessionState.Connected)
+        assertEquals("only the one that was sent for good", 1, answers())
+        scope!!.cancel()
+    }
+
+    @Test fun anAnswerTheMacNeverConfirmedIsntSentAgainOnceTheYesEnds() = runTest {
+        val s = paired()
+        advanceUntilIdleFor(1_000)
+        tor.acks = false
+        tor.lose = true
+        var yes = true
+        s.send(answer) { yes }
+        s.send(answer)
+        advanceUntilIdleFor(100)
+        assertTrue("they went, and got lost", tor.lost.size >= 2)
+        yes = false
+        tor.lose = false
+        tor.acks = true
+        tor.drop()
+        s.reconnect()
+        advanceUntilIdleFor(10_000)
+        assertTrue(s.state.value is SessionState.Connected)
+        assertEquals("only the one that was sent for good", 1, answers())
+        scope!!.cancel()
+    }
+
     @Test fun theHelloSaysWhatThisBuildCanDo() = runTest {
         paired()
         advanceUntilIdleFor(1_000)

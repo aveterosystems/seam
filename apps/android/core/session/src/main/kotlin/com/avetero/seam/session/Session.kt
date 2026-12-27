@@ -467,14 +467,16 @@ class Session(
         scope.launch { if (direct?.up == true) wake.touch(Wakefulness.REPLY_WINDOW_MS) }
     }
 
-    override fun send(payload: Payload) = send(payload) { true }
+    override fun send(payload: Payload) = queue(payload, null)
 
-    override fun send(payload: Payload, still: () -> Boolean) {
+    override fun send(payload: Payload, still: () -> Boolean) = queue(payload, still)
+
+    private fun queue(payload: Payload, still: (() -> Boolean)?) {
         scope.launch {
-            if (mac == null || pairing.active || !still()) return@launch
+            if (mac == null || pairing.active || still?.invoke() == false) return@launch
             val rules = payloadRules(payload.toByteArray())
             if (paused() && rules.paused) return@launch // nothing is captured while paused
-            outbox.add(payload, rules)
+            outbox.add(payload, rules, still)
             if (canSend()) flush() else if (!rules.lazy) reconsider() // a copy connects; a battery update waits
         }
     }
@@ -646,7 +648,7 @@ class Session(
                 val bytes = next.toByteArray()
                 val e = device.seal(m.id, bytes, payloadRules(bytes).ttlS)
                 persist() // the ratchet moved: save before anything leaves, or a crash could reuse a key
-                e
+                Envelope.parseFrom(e)
             } catch (e: SeamException) {
                 trace("seal failed, dropped: ${next.bodyCase} $e")
                 outbox.removeNext()
@@ -654,9 +656,9 @@ class Session(
             } catch (_: Exception) {
                 return fail(SAVE_FAILED)
             }
-            outbox.removeNext()
+            outbox.removeNext(env.msgId)
             trace("flush: ${next.bodyCase} ${next.serializedSize} bytes")
-            if (!sendEnvelope(env, hello = next.isHello())) return
+            if (!sendSealed(env, hello = next.isHello())) return
             wake.touchAfter(next)
         }
     }
@@ -697,7 +699,7 @@ class Session(
     }
 
     /** Over Same Wi‑Fi when it's up and allowed at both ends, else Tor; while pairing, only the pairing channel. */
-    private fun sendEnvelope(env: ByteArray, hello: Boolean = false): Boolean = sendSealed(Envelope.parseFrom(env), hello)
+    private fun sendEnvelope(env: ByteArray): Boolean = sendSealed(Envelope.parseFrom(env))
 
     /**
      * A [hello] may use any open path this phone allows, so a change of switches always reaches the

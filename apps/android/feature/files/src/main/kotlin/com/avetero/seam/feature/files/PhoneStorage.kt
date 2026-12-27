@@ -36,12 +36,17 @@ internal class PhoneStorage(private val volumes: () -> List<Volume>, private val
                 File(at, name)
             }.canonicalFile
             // Where it really leads, links followed: still below the volume, and still not a hidden place
-            val below = real.relativeToOrNull(root)?.invariantSeparatorsPath ?: return null
-            val names = if (below.isEmpty()) emptyList() else below.split('/')
-            real.takeIf { ".." !in names && !hidden(names) && (it.isDirectory || it.isFile) }
+            val names = below(root, real) ?: return null
+            real.takeIf { !hidden(names) && (it.isDirectory || it.isFile) }
         } catch (_: IOException) {
             null
         }
+    }
+
+    /** The names from [root] to [real], both with their links followed. Null if it isn't below it. */
+    private fun below(root: File, real: File): List<String>? {
+        val path = real.relativeToOrNull(root)?.invariantSeparatorsPath ?: return null
+        return (if (path.isEmpty()) emptyList() else path.split('/')).takeIf { ".." !in it }
     }
 
     /** The places, then the volumes: only those this phone has. */
@@ -59,8 +64,10 @@ internal class PhoneStorage(private val volumes: () -> List<Volume>, private val
     /** Everything in [folder] the computer may see, or null if it can't be read. */
     fun list(path: FilePath, folder: File, sort: FileSort): List<FileEntry>? {
         val found = try {
+            // By where it really is: asked for through a link, a folder hides what it always does
+            val under = volumes().firstOrNull { it.id == path.volume }?.let { below(it.dir.canonicalFile, folder.canonicalFile) } ?: return null
             Files.newDirectoryStream(folder.toPath()).use { stream ->
-                stream.asSequence().mapNotNull { read(it.toFile(), path.namesList) }.take(MAX_ENTRIES).toList()
+                stream.asSequence().mapNotNull { read(it.toFile(), under) }.take(MAX_ENTRIES).toList()
             }
         } catch (_: IOException) {
             return null
