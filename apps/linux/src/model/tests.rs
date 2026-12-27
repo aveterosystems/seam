@@ -54,6 +54,22 @@ pub(super) fn views(shown: Vec<Notification>, settings: Option<NotificationSetti
             at: None,
         },
         messages: messages::View::default(),
+        files: files_view(),
+    }
+}
+
+/// Files as the core has it before anything is asked for.
+fn files_view() -> seam_computer::features::files::View {
+    use seam_computer::features::files::{FolderState, View};
+    View {
+        available: false,
+        path: Default::default(),
+        sort: seam_core::proto::v1::FileSort::Newest,
+        state: FolderState::Closed,
+        entries: Default::default(),
+        total: 0,
+        thumbnails_version: 0,
+        transfers: vec![],
     }
 }
 

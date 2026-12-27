@@ -16,7 +16,7 @@ use std::time::Duration;
 use prost::Message;
 use seam_core::Device;
 use seam_core::lan::{LanChannel, PAIRING_PEER};
-use seam_core::proto::v1::{ClientFrame, Envelope, ServerFrame, client_frame};
+use seam_core::proto::v1::{ClientFrame, Envelope, FileChunk, ServerFrame, client_frame};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{Notify, mpsc};
@@ -40,6 +40,8 @@ pub enum LanEvent {
     Closed(String),
     Envelope(String, Envelope),
     Delivered(String, Vec<u8>),
+    /// Part of a file this computer asked for.
+    FileChunk(String, FileChunk),
     /// A pairing phone asks for this computer's prekey bundle (pairing channels only).
     BundleRequest(String),
 }

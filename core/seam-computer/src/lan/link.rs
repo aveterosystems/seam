@@ -246,6 +246,9 @@ impl Shared {
                 Some(client_frame::Frame::Delivered(d)) => {
                     (self.on_event)(LanEvent::Delivered(peer.clone(), d.msg_id))
                 }
+                Some(client_frame::Frame::FileChunk(c)) if !pairing => {
+                    (self.on_event)(LanEvent::FileChunk(peer.clone(), c))
+                }
                 // Only a pairing phone needs the bundle, and only this computer's
                 Some(client_frame::Frame::GetBundle(g))
                     if pairing && g.device_key == lock(&self.device).relay_key() =>

@@ -203,6 +203,12 @@ impl Session {
                 self.core.drop_expired();
             }
             Due::PictureOverdue(id, ask) => self.features.messages.picture_overdue(&id, ask),
+            Due::FilesOverdue(asked, ask) => {
+                self.features.files.overdue(asked, ask, &mut self.core)
+            }
+            Due::FileStalled(id) => self.features.files.stalled(id, &mut self.core),
+            Due::FileIdle(id) => self.features.files.idle(id, &mut self.core),
+            Due::FileKept(id) => self.features.files.done(id),
         }
     }
 
@@ -279,9 +285,11 @@ impl Session {
         ok
     }
 
-    /// See [`Core::settle`]: call after anything happens.
+    /// See [`Core::settle`]: call after anything happens. A path may have come or gone, so a file
+    /// on its way goes on, waits, or changes to the better one.
     pub fn settle(&mut self) {
         self.core.settle();
+        self.features.files.settle(&mut self.core);
     }
 
     /// What the user did to a feature, from the app's screens.

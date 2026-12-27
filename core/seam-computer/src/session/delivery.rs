@@ -12,6 +12,12 @@ use super::core::{Core, control, deliver};
 use crate::timers::Due;
 use crate::{Event, Problem};
 
+/// Only in builds made with it, until every app has its Files screen.
+#[cfg(feature = "files")]
+const FILES: &[&str] = &[seam_core::features::files::CAPABILITY];
+#[cfg(not(feature = "files"))]
+const FILES: &[&str] = &[];
+
 impl Core {
     /// Sealed, saved, then sent: never sends what a failed save would forget (SR-2-11). How long
     /// it may wait, and whether it waits out the phone's pause, is the core's catalogue.
@@ -185,6 +191,7 @@ impl Core {
             capabilities: catalogue::CAPABILITIES
                 .iter()
                 .chain([&seam_core::features::messages::ALLOW_CAPABILITY])
+                .chain(FILES)
                 .map(|c| c.to_string())
                 .filter(|c| !self.withheld.contains(c))
                 .collect(),

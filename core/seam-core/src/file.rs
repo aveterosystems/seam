@@ -26,7 +26,7 @@ pub const CHUNK_SIZE: usize = 256 * 1024;
 /// File bytes per chunk: the padding's 4-byte length prefix comes out of the chunk.
 pub const CHUNK_DATA: usize = CHUNK_SIZE - 4;
 /// The most a sealed chunk can weigh: the chunk and AES-GCM's 16-byte tag.
-const MAX_SEALED: usize = CHUNK_SIZE + 16;
+pub const MAX_SEALED: usize = CHUNK_SIZE + 16;
 
 pub type FileKey = [u8; 32];
 pub type FileId = [u8; 16];

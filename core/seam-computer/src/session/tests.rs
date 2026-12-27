@@ -5,6 +5,7 @@
 mod delivery;
 mod failover;
 mod features;
+mod files;
 mod pairing;
 mod pause;
 mod reconnect;

@@ -5,6 +5,7 @@
 
 mod actor;
 mod carriers;
+mod queue;
 
 use std::net::IpAddr;
 use std::path::PathBuf;
@@ -248,6 +249,21 @@ impl Computer {
     /// in memory; `View::pictures` says which are.
     pub fn picture(&self, id: &str) -> Option<crate::features::messages::FullPicture> {
         crate::lock(&self.shared.pictures).get(id).cloned()
+    }
+
+    /// A file's thumbnail, once it has arrived and if it has one; `View::thumbnails_version` says
+    /// when more have.
+    pub fn thumbnail(&self, path: &seam_core::proto::v1::FilePath) -> Option<Arc<Vec<u8>>> {
+        crate::lock(&self.shared.thumbnails)
+            .get(path)
+            .cloned()
+            .flatten()
+    }
+
+    /// What a transfer brought for Seam's own viewer (its stage is `Picture` or `Text`), while
+    /// it's open.
+    pub fn file(&self, id: u64) -> Option<crate::features::files::Contents> {
+        crate::lock(&self.shared.files).get(&id).cloned()
     }
 }
 

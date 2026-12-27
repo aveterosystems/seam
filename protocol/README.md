@@ -71,7 +71,9 @@ Defined here and in `core/seam-core` (`file`, `features/files`); no app uses it 
 
 - **Sealed by the core first.** Each chunk is up to 256 KiB, padded, encrypted with AES-256-GCM and bound to its transfer, its index and whether it's the last. So a file can't be cut short, reordered or mixed with another.
 - **A new key for every read,** including one that goes on after a break, so no chunk is ever sealed twice under one key.
-- **Only as far as the computer allows.** `FileWindow.through` is the highest index the phone may send: about a second's worth, at most 8 chunks on Same Wi‑Fi and 2 through Tor.
+- **Only as far as the computer allows.** `FileWindow.through` is the highest index the phone may send: about a second's worth, at most 8 chunks on Same Wi‑Fi and 2 through Tor. If a phone sends more anyway, at most 32 chunks wait to be handled and the rest are dropped.
+
+The computer lets go of the folder, thumbnails and files it holds as soon as it hears that Files is off on the phone. The phone says so in its `Hello`, with the capability `files.off` next to `files.browse.v1`: at once when the switch goes off, and again on every connection while it stays off, so a computer that was out of reach hears it when the phone is back. An answer it still waits for, or a chunk of the file coming in, that says `FILE_ERROR_TURNED_OFF` does the same. It deletes a file kept for another app after an hour whatever the phone says, and part of a file an hour after the last of it came. One the disk won't delete is tried again until it goes.
 
 ## Which paths may be used
 
