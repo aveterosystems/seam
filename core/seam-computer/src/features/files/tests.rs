@@ -8,11 +8,12 @@ use seam_core::file::{CHUNK_DATA, FileSealer};
 use seam_core::links::Path;
 use seam_core::proto::v1::{FileRead, FileStart, ThumbnailPage};
 
-use super::transfers::STALL;
+use super::transfers::{KEEP, STALL};
 use super::*;
 use crate::features::Reach;
 use crate::features::testing::FakeHost;
 
+mod clearing;
 mod folders;
 mod going_on;
 mod hostile;

@@ -3,6 +3,7 @@
 //! only as far as it's told, so a text never waits long behind a file, and only on the link it was
 //! told on. If that link goes, the file goes on from its last whole chunk on the next one.
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use seam_core::features::files as rules;
@@ -32,10 +33,13 @@ const MAX_KEPT_BYTES: u64 = 2_000_000_000;
 /// Progress is shown this often at most.
 const SHOW_MS: i64 = 200;
 
+/// Ids are never used twice while Seam runs, even by the session after a reset: a timer of the one
+/// before may still be on its way, and names a transfer only by its id.
+static LAST_ID: AtomicU64 = AtomicU64::new(0);
+
 pub struct Transfers {
     cache: Cache,
     list: Vec<Transfer>,
-    next: u64,
     changed: bool,
 }
 
@@ -44,7 +48,6 @@ impl Transfers {
         Self {
             cache,
             list: Vec::new(),
-            next: 0,
             changed: false,
         }
     }
@@ -88,9 +91,8 @@ impl Transfers {
         }
         // One that failed is replaced by this try
         self.list.retain(|t| t.path != path || t.purpose != purpose);
-        self.next += 1;
         self.list.push(Transfer {
-            id: self.next,
+            id: LAST_ID.fetch_add(1, Ordering::Relaxed) + 1,
             name: safe_name(&entry.name),
             path,
             purpose,
@@ -206,6 +208,7 @@ impl Transfers {
     /// Whatever has to change now that something happened: a read whose link went, or that has a
     /// better one, stops; and the next file in line starts.
     pub fn settle(&mut self, host: &mut dyn Host) {
+        self.cache.sweep();
         let path = host.path();
         if let Some(i) = self.list.iter().position(Transfer::busy) {
             let t = &self.list[i];
@@ -307,12 +310,20 @@ impl Transfers {
         }
     }
 
-    pub fn chunk(&mut self, c: FileChunk, path: Path, host: &mut dyn Host) {
-        // Only of the read that's running, on the link it was asked on. Late ones of a read that
-        // ended are normal, and dropped
+    /// Which file this is part of: only of the read that's running, on the link it was asked on.
+    fn reading(&self, c: &FileChunk, path: Path) -> Option<usize> {
         let ours =
             |t: &Transfer| matches!(&t.read, Some(r) if r.id == c.transfer_id && r.path == path);
-        let Some(i) = self.list.iter().position(ours) else {
+        self.list.iter().position(ours)
+    }
+
+    pub fn reads(&self, c: &FileChunk, path: Path) -> bool {
+        self.reading(c, path).is_some()
+    }
+
+    pub fn chunk(&mut self, c: FileChunk, path: Path, host: &mut dyn Host) {
+        // Late ones of a read that ended are normal, and dropped
+        let Some(i) = self.reading(&c, path) else {
             return;
         };
         if c.error != 0 {

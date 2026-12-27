@@ -196,8 +196,10 @@ impl Files {
     }
 
     pub fn command(&mut self, command: Command, host: &mut dyn Host) {
-        self.available = host.phone_supports(rules::CAPABILITY);
-        if !self.available {
+        self.phone_hello(host);
+        // Letting go of something here needs nothing from the phone; the rest does
+        let asks = !matches!(command, Command::Done(_) | Command::Close);
+        if asks && !self.available {
             return;
         }
         match command {
@@ -360,7 +362,12 @@ impl Files {
 
     /// Part of a file, on the link it came on.
     pub fn chunk(&mut self, c: FileChunk, path: seam_core::links::Path, host: &mut dyn Host) {
+        // Only from the read that's running: a late one is about a switch that may be on again
+        let off = c.error() == FileError::TurnedOff && self.transfers.reads(&c, path);
         self.transfers.chunk(c, path, host);
+        if off {
+            self.turned_off();
+        }
     }
 
     /// Whether anything a screen shows changed since the last call: progress is shown a few times
@@ -394,7 +401,11 @@ impl Files {
     }
 
     pub fn phone_hello(&mut self, host: &mut dyn Host) {
+        let had = self.available;
         self.available = host.phone_supports(rules::CAPABILITY);
+        if had && !self.available {
+            self.turned_off();
+        }
     }
 
     /// After anything happens: what waited for the phone goes on.
@@ -402,11 +413,23 @@ impl Files {
         if self.folder.wanted && host.path().is_some() {
             self.ask_folder(0, false, host);
         }
+        if self.available {
+            self.thumbnails.ask(&mut self.asks, host);
+        }
         self.transfers.settle(host);
     }
 
-    /// Files was switched off on the phone: nothing from it stays here.
+    /// Files was switched off on the phone: nothing from it stays here, however it said so.
     fn turned_off(&mut self) {
+        self.end_folder_ask();
+        let f = &mut self.folder;
+        f.entries = Arc::default();
+        f.total = 0;
+        f.listing = Vec::new();
+        f.wanted = false;
+        if f.state != FolderState::Closed {
+            f.state = FolderState::Refused(FileError::TurnedOff);
+        }
         self.thumbnails.clear();
         self.transfers.reset();
     }

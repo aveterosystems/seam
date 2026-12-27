@@ -1,0 +1,199 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+//! Nothing of the phone's files outlives the user's yes to them, however the phone says it's over,
+//! and whatever the disk does.
+
+use super::*;
+
+/// A folder on screen, a thumbnail, one file kept for another app, one in the viewer, and one
+/// on its way.
+fn everything_held() -> Rig {
+    let mut r = Rig::new(jpeg(9 * CHUNK));
+    r.command(Command::Show {
+        path: file(&["DCIM"]),
+        sort: FileSort::Newest,
+    });
+    r.command(Command::Thumbnails(vec![file(&["DCIM", "a.jpg"])]));
+    for q in r.asked() {
+        r.receive(match q {
+            file_browse::Body::FolderRequest(q) => file_browse::Body::FolderPage(FolderPage {
+                request_id: q.request_id,
+                listing_id: vec![1],
+                entries: vec![entry("a.jpg", 5)],
+                total: 1,
+                ..Default::default()
+            }),
+            file_browse::Body::ThumbnailRequest(q) => {
+                file_browse::Body::ThumbnailPage(ThumbnailPage {
+                    request_id: q.request_id,
+                    ..Default::default()
+                })
+            }
+            q => panic!("not asked for: {q:?}"),
+        });
+    }
+    r.fetch("a.jpg", Purpose::Save);
+    r.all();
+    r.fetch("b.jpg", Purpose::Open);
+    r.all();
+    r.fetch("c.jpg", Purpose::Save);
+    r.cross(2, 5);
+    let v = r.files.view();
+    assert_eq!((v.state, v.entries.len()), (FolderState::Ready, 1));
+    assert_eq!(v.transfers.len(), 3);
+    assert_eq!(r.files.all_thumbnails().len(), 1);
+    assert_eq!(r.files.all_contents().len(), 1);
+    assert_eq!(r.on_disk(), 2);
+    r
+}
+
+fn assert_nothing_held(r: &Rig, said: &str) {
+    let v = r.files.view();
+    assert_eq!(
+        v.state,
+        FolderState::Refused(FileError::TurnedOff),
+        "{said}"
+    );
+    assert!(v.entries.is_empty() && v.total == 0, "{said}");
+    assert!(v.transfers.is_empty(), "{said}");
+    assert!(r.files.all_thumbnails().is_empty(), "{said}");
+    assert!(r.files.all_contents().is_empty(), "{said}");
+    assert_eq!(r.on_disk(), 0, "{said}");
+}
+
+#[test]
+fn turned_off_in_a_part_of_a_file_clears_everything() {
+    let mut r = everything_held();
+    let (mut c, path) = r.next_chunk().unwrap();
+    c.error = FileError::TurnedOff.into();
+    r.hand(c, path);
+    assert_nothing_held(&r, "a chunk");
+}
+
+#[test]
+fn turned_off_in_the_answer_to_a_file_clears_everything() {
+    let mut r = everything_held();
+    r.host.path = Path::Tor; // the file on its way is asked for again there
+    r.files.settle(&mut r.host);
+    let Some(file_browse::Body::FileRead(q)) = r.asked().pop() else {
+        panic!("expected a read")
+    };
+    r.receive(file_browse::Body::FileStart(FileStart {
+        request_id: q.request_id,
+        error: FileError::TurnedOff.into(),
+        ..Default::default()
+    }));
+    assert_nothing_held(&r, "a start");
+}
+
+#[test]
+fn a_hello_without_files_clears_everything() {
+    let mut r = everything_held();
+    r.host.phone_can = Some(Vec::new());
+    r.files.phone_hello(&mut r.host);
+    assert_nothing_held(&r, "a Hello");
+    assert!(!r.files.view().available);
+    // Nor is anything asked of a phone that said no
+    r.asked();
+    r.command(Command::Thumbnails(vec![file(&["DCIM", "b.jpg"])]));
+    r.command(Command::AskAgain);
+    assert!(r.asked().is_empty());
+}
+
+#[test]
+fn an_old_turned_off_after_the_read_ended_changes_nothing() {
+    let mut r = everything_held();
+    let (mut c, path) = r.next_chunk().unwrap();
+    let id = r.last().id;
+    r.command(Command::Done(id));
+    c.error = FileError::TurnedOff.into();
+    r.hand(c, path);
+    assert_eq!(r.files.view().state, FolderState::Ready);
+    assert_eq!(r.files.view().transfers.len(), 2);
+}
+
+/// Closing the viewer or the screen lets go of what's here even if the phone took Files back
+/// before its Hello was looked at.
+#[test]
+fn closing_works_without_the_phone() {
+    for c in [Command::Done(0), Command::Close] {
+        let mut r = everything_held();
+        r.host.phone_can = Some(Vec::new());
+        r.command(match c {
+            Command::Done(_) => Command::Done(r.files.all_contents()[0].0),
+            c => c,
+        });
+        let v = r.files.view();
+        assert!(v.transfers.is_empty() && v.entries.is_empty());
+        assert_eq!(r.on_disk(), 0);
+    }
+}
+
+#[test]
+fn closing_the_screen_after_files_went_off_closes_the_folder() {
+    let mut r = everything_held();
+    r.host.phone_can = Some(Vec::new());
+    r.files.phone_hello(&mut r.host);
+    r.command(Command::Close);
+    assert_eq!(r.files.view().state, FolderState::Closed);
+}
+
+/// After a reset the next session counts on, and an old deadline still in the queue is about a
+/// file only the old one had.
+#[test]
+fn a_deadline_from_before_a_reset_leaves_the_next_sessions_files_alone() {
+    let mut r = Rig::new(b"anything".to_vec());
+    let old = r.fetch("a.zip", Purpose::Save);
+    r.all();
+    r.time_passes(Duration::from_secs(1_800));
+    r.files.stop();
+    r.files = Files::new(r.dir.path().join("files"));
+    let new = r.fetch("a.zip", Purpose::Save);
+    assert_ne!(new, old);
+    r.all();
+    r.time_passes(Duration::from_secs(1_900)); // the old one's hour is up
+    assert!(matches!(r.stage(new), Stage::File(_)));
+    assert_eq!(r.on_disk(), 1);
+    r.time_passes(Duration::from_secs(1_800));
+    assert_eq!(r.on_disk(), 0);
+}
+
+/// What the disk won't delete isn't forgotten: it goes as soon as it can.
+#[cfg(unix)]
+#[test]
+fn a_file_that_cant_be_deleted_is_deleted_once_it_can() {
+    use std::os::unix::fs::PermissionsExt;
+    let allow = |p: &std::path::Path, mode| {
+        fs::set_permissions(p, fs::Permissions::from_mode(mode)).unwrap();
+    };
+    type Ends = fn(&mut Rig, u64);
+    let ends: [Ends; 3] = [
+        |r, id| r.command(Command::Done(id)),
+        |r, _| r.time_passes(KEEP),
+        |r, _| r.files.reset(),
+    ];
+    for end in ends {
+        let mut r = Rig::new(b"anything".to_vec());
+        let id = r.fetch("a.zip", Purpose::Save);
+        r.all();
+        let Stage::File(at) = r.stage(id) else {
+            panic!("expected a file")
+        };
+        let folder = at.parent().unwrap();
+        allow(folder, 0o500);
+        if fs::write(folder.join("x"), b"").is_ok() {
+            return; // root, whom no folder refuses
+        }
+        end(&mut r, id);
+        assert!(r.files.view().transfers.is_empty());
+        assert!(at.exists(), "the disk refused");
+        // Others come and go meanwhile
+        let next = r.fetch("b.zip", Purpose::Save);
+        r.all();
+        assert_eq!(r.on_disk(), 2);
+        allow(folder, 0o700);
+        r.files.settle(&mut r.host);
+        assert!(!at.exists());
+        assert!(matches!(r.stage(next), Stage::File(_)));
+        assert_eq!(r.on_disk(), 1);
+    }
+}

@@ -26,6 +26,7 @@ use crate::store::Legacy;
 use crate::tor::{StateSink, StreamSink, TorHosted};
 
 mod diagnostics;
+mod left_files;
 mod pairing_tor;
 
 #[derive(Default)]

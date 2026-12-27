@@ -2,40 +2,65 @@
 //! Files another app has to open, or that are being saved, on disk for as short a time as
 //! possible. They're unencrypted there, because the other app needs the plain file: a folder only
 //! this user can read, each file in a folder of its own with a random name, read-only once whole,
-//! and all of it gone when Seam starts or quits.
+//! and all of it gone when Seam starts or quits. One that can't be deleted is remembered, and
+//! tried again until it can.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+use crate::lock;
 
 /// What's left free on the disk after a file.
 const MARGIN: u64 = 200_000_000;
 
 pub struct Cache {
     folder: PathBuf,
+    left: Left,
 }
+
+/// The folders that should be gone and couldn't be deleted yet.
+type Left = Arc<Mutex<Vec<PathBuf>>>;
 
 /// A file being written. Deleted when dropped, unless it was finished.
 pub struct Part {
     file: Option<File>,
     path: PathBuf,
+    left: Left,
 }
 
 /// A whole file. Deleted, with its folder, when dropped.
 #[derive(Debug)]
 pub struct Kept {
     path: PathBuf,
+    left: Left,
 }
 
 impl Cache {
     pub fn new(folder: PathBuf) -> Self {
-        let c = Self { folder };
+        let c = Self {
+            folder,
+            left: Left::default(),
+        };
         c.clear();
         c
     }
 
     pub fn clear(&self) {
-        let _ = fs::remove_dir_all(&self.folder);
+        if gone(fs::remove_dir_all(&self.folder)) {
+            lock(&self.left).clear();
+            return;
+        }
+        // Each by itself: one that can't go doesn't keep the others, or what comes after
+        let there = fs::read_dir(&self.folder).into_iter().flatten().flatten();
+        *lock(&self.left) = there.map(|e| e.path()).collect();
+        self.sweep();
+    }
+
+    /// Tries again what couldn't be deleted. Nothing to do, nearly always.
+    pub fn sweep(&self) {
+        lock(&self.left).retain(|folder| !gone(fs::remove_dir_all(folder)));
     }
 
     /// True if a file this big fits on the disk with room to spare.
@@ -58,6 +83,7 @@ impl Cache {
         Ok(Part {
             file: Some(options.open(&path)?),
             path,
+            left: self.left.clone(),
         })
     }
 }
@@ -78,13 +104,14 @@ impl Part {
         }
         Ok(Kept {
             path: std::mem::take(&mut self.path),
+            left: self.left.clone(),
         })
     }
 }
 
 impl Drop for Part {
     fn drop(&mut self) {
-        remove(&self.path);
+        remove(&self.path, &self.left);
     }
 }
 
@@ -96,19 +123,21 @@ impl Kept {
 
 impl Drop for Kept {
     fn drop(&mut self) {
-        remove(&self.path);
+        remove(&self.path, &self.left);
     }
 }
 
 /// The file and the folder made for it.
-fn remove(path: &Path) {
-    if path.as_os_str().is_empty() {
-        return; // finished: its Kept has it now
+fn remove(path: &Path, left: &Left) {
+    // None: finished, and its Kept has it now
+    let Some(folder) = path.parent() else { return };
+    if !gone(fs::remove_dir_all(folder)) {
+        lock(left).push(folder.to_owned());
     }
-    let _ = fs::remove_file(path);
-    if let Some(folder) = path.parent() {
-        let _ = fs::remove_dir(folder);
-    }
+}
+
+fn gone(removed: io::Result<()>) -> bool {
+    removed.map_or_else(|e| e.kind() == io::ErrorKind::NotFound, |()| true)
 }
 
 fn random_name() -> String {

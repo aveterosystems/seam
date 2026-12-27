@@ -7,7 +7,8 @@ use prost::Message;
 use seam_core::Device;
 use seam_core::lan::LanChannel;
 use seam_core::proto::v1::{
-    ClientFrame, Delivered, Envelope, GetBundle, Login, ServerFrame, client_frame, server_frame,
+    ClientFrame, Delivered, Envelope, FileChunk, GetBundle, Login, ServerFrame, client_frame,
+    server_frame,
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -182,12 +183,18 @@ async fn a_paired_phone_authenticates_and_frames_flow_both_ways() {
     .await;
     p.send(client_frame::Frame::GetBundle(GetBundle::default()))
         .await; // pairing channels only: ignored
+    let part = FileChunk {
+        index: 3,
+        ..Default::default()
+    };
+    p.send(client_frame::Frame::FileChunk(part.clone())).await;
     assert_eq!(
-        collect(&mut events, 3, FIVE).await,
+        collect(&mut events, 4, FIVE).await,
         [
             LanEvent::Authenticated(pid.clone()),
             LanEvent::Envelope(pid.clone(), e.clone()),
             LanEvent::Delivered(pid.clone(), vec![9]),
+            LanEvent::FileChunk(pid.clone(), part),
         ]
     );
 
@@ -474,6 +481,7 @@ async fn a_pairing_channel_carries_the_exchange() {
 #[tokio::test]
 async fn a_pairing_channel_closes_on_anything_else() {
     for frame in [
+        client_frame::Frame::FileChunk(FileChunk::default()),
         client_frame::Frame::GetBundle(GetBundle {
             device_key: vec![9; 32],
         }),

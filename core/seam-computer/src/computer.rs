@@ -5,6 +5,7 @@
 
 mod actor;
 mod carriers;
+mod queue;
 
 use std::net::IpAddr;
 use std::path::PathBuf;

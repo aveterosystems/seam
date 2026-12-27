@@ -200,3 +200,20 @@ fn thumbnails_come_twelve_at_a_time_and_only_for_whats_on_screen() {
     r.command(Command::Thumbnails(paths(0)[..12].to_vec()));
     assert!(wanted(&mut r).is_none());
 }
+
+#[test]
+fn thumbnails_wanted_while_the_phone_was_away_are_asked_for_when_its_back() {
+    let mut r = Rig::new(Vec::new());
+    r.host.reach = Reach::Away;
+    let paths = vec![file(&["DCIM", "a.jpg"])];
+    r.command(Command::Thumbnails(paths.clone()));
+    assert!(r.asked().is_empty());
+    r.host.reach = Reach::Connected;
+    r.files.settle(&mut r.host);
+    let Some(file_browse::Body::ThumbnailRequest(q)) = r.asked().pop() else {
+        panic!("expected a request")
+    };
+    assert_eq!(q.paths, paths);
+    r.files.settle(&mut r.host);
+    assert!(r.asked().is_empty(), "once");
+}
