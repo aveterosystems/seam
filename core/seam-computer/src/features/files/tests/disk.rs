@@ -26,6 +26,32 @@ fn part_of_a_file_goes_after_an_hour_without_the_rest() {
     assert_eq!(r.reads.last().unwrap().offset, 0);
 }
 
+/// It stopped with the phone there, and another file went first: nothing looks at it until its turn.
+#[test]
+fn part_of_a_file_behind_another_has_its_hour_too() {
+    let mut r = Rig::new(vec![5; 6 * CHUNK]);
+    r.host.path = Path::Tor;
+    r.command(Command::Fetch {
+        path: file(&["film.mp4"]),
+        entry: entry("film.mp4", 340_000_000),
+        purpose: Purpose::Save,
+    });
+    let large = r.last().id;
+    let part = r.fetch("a.zip", Purpose::Save);
+    r.cross(2, 5);
+    r.command(Command::GetAnyway(large));
+    r.time_passes(STALL);
+    assert_eq!(
+        (r.stage(large), r.stage(part)),
+        (Stage::Coming, Stage::Waiting)
+    );
+    r.host.reach = Reach::Away;
+    r.files.settle(&mut r.host);
+    assert_eq!(r.on_disk(), 1);
+    r.time_passes(KEEP - STALL);
+    assert_eq!(r.on_disk(), 0);
+}
+
 #[test]
 fn a_part_that_got_more_meanwhile_keeps_its_hour() {
     let mut r = Rig::new(vec![5; 6 * CHUNK]);

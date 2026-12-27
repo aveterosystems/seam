@@ -427,11 +427,7 @@ impl Transfers {
         t.watched = false;
         let still = (host.now_ms() - t.moved).max(0) as u64;
         if !t.busy() {
-            if t.partial() {
-                let left = (KEEP.as_millis() as u64).saturating_sub(still);
-                host.after(Duration::from_millis(left), Due::FileIdle(id));
-            }
-            return;
+            return self.waits(id, host);
         }
         let left = (STALL.as_millis() as u64).saturating_sub(still);
         if left > 0 {
@@ -441,6 +437,18 @@ impl Transfers {
         }
         self.broke(i, Fault::NoAnswer, host);
         self.settle(host);
+        self.waits(id, host); // another may have gone first
+    }
+
+    /// Part of a file that isn't coming in now has its hour, from when it last moved.
+    fn waits(&self, id: u64, host: &mut dyn Host) {
+        let Some(i) = self.at(id) else { return };
+        let t = &self.list[i];
+        if !t.busy() && t.partial() {
+            let still = (host.now_ms() - t.moved).max(0) as u64;
+            let left = (KEEP.as_millis() as u64).saturating_sub(still);
+            host.after(Duration::from_millis(left), Due::FileIdle(id));
+        }
     }
 
     /// Part of a file waited its hour for the rest: it goes, and comes from the start if the phone
