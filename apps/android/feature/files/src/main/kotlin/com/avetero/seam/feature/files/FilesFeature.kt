@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.Environment
 import android.os.storage.StorageManager
 import com.avetero.seam.crypto.FileListing
+import com.avetero.seam.crypto.filesCapability
 import com.avetero.seam.crypto.maxThumbnails
 import com.avetero.seam.protocol.v1.FileBrowse
 import com.avetero.seam.protocol.v1.FileError
@@ -158,13 +159,18 @@ class FilesFeature internal constructor(
     /** Allow, from the notification for [ask]. True if that allowed it. */
     fun allow(ask: String): Boolean = consent.allow(ask)
 
-    /** The switch in Seam's settings. Off ends a file on its way. */
+    /** The switch in Seam's settings. Off ends a file on its way, and the computer lets go of what it has. */
     fun setOn(on: Boolean) {
+        val was = consent.switch.value
         consent.set(on)
         if (on) return
         val sending = current?.first
         forgetLooking()
         sending?.let { sends.launch { it.end(FileError.FILE_ERROR_TURNED_OFF) } }
+        // On the answers' thread, so it comes after the last of them
+        if (was == FilesSwitch.On && session.macTakes(filesCapability())) answers.launch {
+            answer { setFolderPage(FolderPage.newBuilder().setError(FileError.FILE_ERROR_TURNED_OFF)) }
+        }
     }
 
     /** Android's "All files access" is on for Seam. */

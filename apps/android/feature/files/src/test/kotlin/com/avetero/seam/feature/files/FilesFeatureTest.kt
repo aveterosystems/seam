@@ -47,6 +47,8 @@ class FilesFeatureTest {
         val sent = mutableListOf<FileBrowse>()
         override fun send(payload: Payload) { sent += payload.fileBrowse }
         override fun pausedNow() = paused
+        var takes = true
+        override fun macTakes(capability: String) = takes
     }
     private class FakeLink(var open: Boolean = true) : FileLink {
         val chunks = mutableListOf<FileChunk>()
@@ -238,6 +240,29 @@ class FilesFeatureTest {
         window(f, s, link)
         assertEquals(listOf(FileError.FILE_ERROR_UNSPECIFIED, FileError.FILE_ERROR_TURNED_OFF), link.chunks.map { it.error })
         assertTrue(link.chunks.last().data.isEmpty)
+    }
+
+    @Test fun turningOffTellsTheComputerEvenWhenItAskedForNothing() = runTest {
+        file("a", 10)
+        val f = feature()
+        f.receive(Payload.newBuilder().setFileBrowse(FileBrowse.newBuilder().setFolderRequest(FolderRequest.newBuilder().setRequestId(id(1)).setPath(at()))).build(), "mac")
+        f.setOn(false)
+        runCurrent()
+        val said = session.sent.last().folderPage
+        assertEquals("after the answer still on its way", 2, session.sent.size)
+        assertEquals(FileError.FILE_ERROR_TURNED_OFF, said.error)
+        assertTrue(said.requestId.isEmpty && said.entriesList.isEmpty())
+        f.setOn(false)
+        runCurrent()
+        assertEquals("once", 2, session.sent.size)
+    }
+
+    @Test fun nothingIsSentToAComputerWithoutFilesOrThatNeverHadIt() = runTest {
+        feature(FilesSwitch.NotAsked).setOn(false)
+        session.takes = false
+        feature().setOn(false)
+        runCurrent()
+        assertTrue(session.sent.isEmpty())
     }
 
     @Test fun aChangePartwayIsNoticedAtTheNextChunk() = runTest {
