@@ -246,8 +246,10 @@ impl Cell {
         let Some(item) = self.item.upgrade() else {
             return;
         };
+        // A row that's going away has GTK's "no position", the highest number there is
         let i = item.position();
-        for (class, on) in [("first", i == 0), ("last", i + 1 == count)] {
+        let last = count.checked_sub(1);
+        for (class, on) in [("first", i == 0), ("last", Some(i) == last)] {
             if on {
                 self.widget.add_css_class(class)
             } else {
