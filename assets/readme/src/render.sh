@@ -25,12 +25,14 @@ if [ -z "$app" ]; then
   xcodebuild -quiet -project "$root/apps/mac/Seam.xcodeproj" -scheme Seam -configuration Debug -derivedDataPath "$work/dd" CODE_SIGN_IDENTITY=- build
   app="$work/dd/Build/Products/Debug/Seam.app"
 fi
+# The demo's times count back from now: in a time zone where it's just after 2 pm, they're never the middle of the night
+tz=Etc/GMT$(printf %+d $(($(date -u +%-H) - 14)))
 capture() { # out, window title, screencapture flags, then SEAM_ variables
   out=$1 title=$2 flags=$3; shift 3
   envs=""; for e in "$@"; do envs="$envs --env $e"; done
   rm -f "$work/log"
   # Through LaunchServices so the window is active, as people see it; only Seam's own window is captured
-  open -n -W -a "$app" --env SEAM_DEMO_LOOK=light $envs --stdout "$work/log" &
+  open -n -W -a "$app" --env TZ="$tz" --env SEAM_DEMO_LOOK=light $envs --stdout "$work/log" &
   i=0; until grep -q "SEAM_DEMO_WINDOW .* $title" "$work/log" 2>/dev/null; do i=$((i + 1)); [ $i -lt 60 ] || exit 1; sleep 0.5; done
   sleep 5
   screencapture -x $flags -l "$(grep -m1 "SEAM_DEMO_WINDOW .* $title" "$work/log" | cut -d' ' -f2)" "$out"
@@ -39,6 +41,7 @@ capture() { # out, window title, screencapture flags, then SEAM_ variables
 }
 capture "$work/popover.png" popover -o SEAM_DEMO=online SEAM_DEMO_POPOVER=items SEAM_DEMO_QUIET=1
 capture "$work/messages.png" Messages "" SEAM_DEMO=online SEAM_DEMO_MESSAGES=normal
+capture "$work/files-mac.png" Files "" SEAM_DEMO=online SEAM_DEMO_FILES=browse
 
 shot() { # page, frame, width, height
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --disable-gpu --hide-scrollbars \
@@ -46,7 +49,7 @@ shot() { # page, frame, width, height
     --virtual-time-budget=2000 --screenshot="$work/$1-$2.png" "file://$work/$1.html#$2" 2>/dev/null
 }
 for f in $(seq 1 19); do shot hero "$f" 1000 920; done
-shot pairing 1 840 610
+shot pairing 1 1112 752
 shot banner 1 1280 640
 shot files 1 1040 680
 
@@ -60,6 +63,10 @@ fr = [Image.open(f"{work}/hero-{i}.png").convert("RGBA").resize((1000, 920), Ima
 fr[0].save("../hero-animated.png", save_all=True, append_images=fr[1:], duration=durs, loop=0, optimize=True)
 for name in ("pairing", "banner", "files"):
     Image.open(f"{work}/{name}-1.png").save(f"../{name}.png", optimize=True)
-Image.open(f"{work}/messages.png").save("../messages.png", optimize=True)
+for name in ("messages", "files-mac"):
+    im = Image.open(f"{work}/{name}.png")
+    # An inactive window has grey lights and a smaller shadow
+    assert im.size == (2224, 1504), f"{name}: Seam wasn't in front when it was captured. Run again without touching the Mac"
+    im.save(f"../{name}.png", optimize=True)
 PY
 rm -rf "$work"
