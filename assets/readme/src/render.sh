@@ -7,7 +7,7 @@ cd "$(dirname "$0")"
 src=$PWD
 root=$(cd ../../.. && pwd)
 work=$(cd "$(mktemp -d)" && pwd -P)
-cp ./*.html sym.js "$work/"
+cp ./*.html ./*.png sym.js "$work/"
 cp "$root/apps/mac/Seam/Assets.xcassets/AppIcon.appiconset/icon_128x128.png" "$work/AppIcon.png"
 cp "$root/apps/mac/Seam/Assets.xcassets/AppIcon.appiconset/icon_128x128@2x.png" "$work/icon.png"
 mkdir "$work/sym"
@@ -48,6 +48,7 @@ shot() { # page, frame, width, height
 for f in $(seq 1 19); do shot hero "$f" 1000 920; done
 shot pairing 1 840 610
 shot banner 1 1280 640
+shot files 1 1040 680
 
 python3 - "$work" <<'PY'
 import sys
@@ -57,7 +58,7 @@ durs = [600,100,100,100,300,150,150,150,150,150,150,100,100,100,100,100,300,600,
 # The hero shows at 560 wide, so 1x frames keep it small; the stills stay 2x for sharp text
 fr = [Image.open(f"{work}/hero-{i}.png").convert("RGBA").resize((1000, 920), Image.LANCZOS) for i in range(1, 20)]
 fr[0].save("../hero-animated.png", save_all=True, append_images=fr[1:], duration=durs, loop=0, optimize=True)
-for name in ("pairing", "banner"):
+for name in ("pairing", "banner", "files"):
     Image.open(f"{work}/{name}-1.png").save(f"../{name}.png", optimize=True)
 Image.open(f"{work}/messages.png").save("../messages.png", optimize=True)
 PY

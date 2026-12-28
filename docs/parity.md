@@ -2,7 +2,7 @@
 
 What Seam does today next to the products people compare it with, and what each of Seam's own apps can do. Checked on 27 December 2026 against Seam 0.6.0 and each product's own pages.
 
-**In short:** Seam is ahead on privacy and on working away from home, and level on notifications and texts. It's behind on files, calls, media controls and ringing the phone.
+**In short:** Seam is ahead on privacy and on working away from home, and level on notifications and texts. It's catching up on files, and behind on calls, media controls and ringing the phone.
 
 Change this page in the same pull request as a feature that changes a row. Glossary terms are in [GLOSSARY.md](../GLOSSARY.md).
 
@@ -27,7 +27,7 @@ Each product is judged with an Android phone.
 | Computer to phone | ✅ Text | ✅ [Text and images][b] | ✅ [Text][ku] | 🟡 [Text and images, on some phones][px] |
 | Phone to computer | ✅ Text, by itself after a one-time setup | 🟡 [Text, through Share][b] | 🟡 [With a tap on Android 10 and later, or a setup with adb or root][ku] | 🟡 [Text and images, on some phones][px] |
 | **Files** | | | | |
-| Look through the phone's files | 🔨 | ✅ [¹][b] | ✅ [¹][ku] | ✅ [Windows 11, in File Explorer][pf] |
+| Look through the phone's files | 🟡 In nightly builds | ✅ [¹][b] | ✅ [¹][ku] | ✅ [Windows 11, in File Explorer][pf] |
 | Send files both ways | ❌ | ✅ [¹][b] | ✅ [¹][k] | ✅ [¹][px] |
 | **Calls and media** | | | | |
 | See who's calling | ❌ Only missed calls, as notifications | ✅ [¹][b] | ✅ [¹][ku] | ✅ [¹][pc] |
@@ -70,13 +70,13 @@ The Mac and Linux apps run on the same core, so they can do nearly the same thin
 | Always at hand | ✅ Menu bar, with an inbox you can search | 🟡 Tray icon on KDE Plasma; GNOME has no tray |
 | Updates | ✅ In the app | ✅ Through Software, Discover or `flatpak update` |
 | Trusted by the system's own store or checks | ❌ Not notarized, so **Open Anyway** once | 🟡 Seam's own signed Flatpak repo, not Flathub yet |
-| Files | 🔨 | 🔨 |
+| Files | 🟡 In nightly builds | 🟡 In nightly builds |
 
 On the phone, the build on GitHub (`full`) does everything. The `play` build has no SMS, no automatic clipboard and no Files, and isn't on Google Play.
 
 ## What closes the gaps
 
-1. **Files** ([#125](https://github.com/aveterosystems/seam/issues/125)): being built. The shared core and the phone's side are in. The Linux and Mac screens are next. No release has it yet. It only reads: sending files comes after.
+1. **Files** ([#125](https://github.com/aveterosystems/seam/issues/125)): in nightly builds on the phone, the Mac and Linux. No release has it yet. It only reads: sending files comes after.
 2. **Ring my phone**: planned.
 3. **Windows**: planned, on the same core.
 

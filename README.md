@@ -1,12 +1,12 @@
 <p align="center">
-  <img src="assets/readme/banner.png" alt="Stop reaching for your phone. Seam's Messages window on a Mac, next to Seam on an Android phone, connected and encrypted.">
+  <img src="assets/readme/banner.png" alt="Stop reaching for your phone. Seam on a Mac showing Messages, on Linux showing the phone's photos, and on an Android phone, connected and encrypted.">
 </p>
 
 <h1 align="center">Seam</h1>
 
 <p align="center">
   <strong>Your Android phone, on your Mac or Linux computer.</strong><br>
-  Answer texts, see what matters and paste what you copied, without picking up your phone.<br>
+  Texts, notifications, clipboard and files, without picking up your phone.<br>
   At home or away, and only your two devices can read any of it.
 </p>
 
@@ -26,23 +26,41 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-0B7F6F" alt="Licence: AGPL-3.0"></a>
 </p>
 
-## Keep your mind on your work
+## Your phone keeps interrupting. Your computer doesn't have to.
 
-Every buzz is a choice: ignore it and wonder, or pick up the phone and lose ten minutes. Seam takes the choice away. What matters comes to the screen you're already looking at, you deal with it in seconds, and the phone stays where it is.
+You pick up the phone to read one text, and ten minutes later you're still holding it. Seam brings what you picked it up for to the screen you're already on. You deal with it in seconds and carry on.
 
-| Without Seam | With Seam |
-|---|---|
-| Pick up the phone for every buzz | It's on your computer. Reply or dismiss it there, and it's gone from both. |
-| Type long texts with your thumbs | Use your real keyboard. Texts still come from your own number. |
-| Email yourself a link, or retype a code | Copy on one, paste on the other. |
-| Find out at six that your phone is at 4% | Its charge is on your computer all day. |
-| Everything interrupts you | Only the apps you choose get through. Pause it all for an hour, or until tomorrow. |
+### Answer texts with a real keyboard
+
+Read and send texts from your own number, in a window built for it. Chats from WhatsApp, Signal and Google Messages are there too, ready to reply to. Pictures show in the conversation.
+
+<p align="center">
+  <img src="assets/readme/messages.png" width="680" alt="Seam's Messages on a Mac: conversations on the left, and one open to reply to">
+</p>
+
+### Hear only what matters
+
+Every app starts switched off, so no notification gets through until you choose its app. Reply to a notification or dismiss it on the computer, and it's gone from the phone as well. Need quiet? Pause everything for an hour, or until tomorrow.
+
+### Copy on one, paste on the other
+
+A code, an address, a link: copy it on your phone and paste it on your computer, or the other way round. No more emailing yourself.
 
 <p align="center">
   <img src="assets/readme/hero-animated.png" width="560" alt="The phone's new messages and notifications in the Mac's menu bar, and text copied on the Mac arriving on the phone a moment later">
 </p>
 
-Exactly how each part behaves is in [What Seam does, in detail](docs/features.md).
+### Get to your files without a cable
+
+Look through your phone's photos, downloads and documents, open one, or save a copy. It works across the room or across the country, and nothing on your phone can be changed from the computer.
+
+<p align="center">
+  <img src="assets/readme/files.png" width="680" alt="Seam's Files on Linux, showing the photos in the phone's Camera folder">
+</p>
+
+> **New:** Files is in [nightly builds](#try-whats-coming) while we test it. It isn't in the latest release yet.
+
+You also see your phone's battery and storage on your computer, and your computer's on your phone. [What Seam does, in detail](docs/features.md) covers exactly how each part behaves.
 
 ## Private, and you can check
 
@@ -58,12 +76,13 @@ Your texts and codes are the last things you'd hand to a stranger's server, so S
 | | **Seam** | Bounce Connect | KDE Connect | Phone Link |
 |---|---|---|---|---|
 | **Your computer** | [Mac and Linux today; Windows next](#get-started) | [Mac](https://bounceconnect.app) | [Linux, Windows, Mac](https://kdeconnect.kde.org/download.html) | [Windows](https://www.microsoft.com/en-us/windows/sync-across-your-devices) |
+| **Phone's files on the computer** | [In nightly builds](#try-whats-coming) | [Yes](https://bounceconnect.app) | [Yes](https://userbase.kde.org/KDEConnect) | [In File Explorer](https://support.microsoft.com/en-us/windows/experience/fileexplorer/setting-up-and-using-your-phone-in-file-explorer) |
 | **Works away from home** | ✅ [Through Tor](#private-and-you-can-check) | [Same Wi‑Fi only](https://bounceconnect.app) | [Same network, or through your own VPN](https://userbase.kde.org/KDEConnect) | [Over Wi‑Fi or mobile data](https://www.microsoft.com/en-us/windows/sync-across-your-devices) |
 | **Encryption** | [Signal Protocol, end-to-end, post-quantum](#private-and-you-can-check) | [AES-256](https://bounceconnect.app) | [TLS](https://invent.kde.org/network/kdeconnect-kde/-/blob/master/README.md) | [Not published](https://support.microsoft.com/en-us/windows/apps/phonelink/frequently-asked-questions-about-the-phone-link) |
 | **Account** | [None](#get-started) | [None](https://bounceconnect.app/privacy) | [None](https://userbase.kde.org/KDEConnect) | [Microsoft account](https://support.microsoft.com/en-us/windows/apps/phonelink/frequently-asked-questions-about-the-phone-link) |
 | **Price** | [Free](#faq) | [Paid Android app](https://bounceconnect.app) | [Free](https://kdeconnect.kde.org/) | [Comes with Windows](https://www.microsoft.com/en-us/windows/sync-across-your-devices) |
 
-Seam can't do everything the others can yet: there's no file sending, calls, media controls or ringing your phone. [Where Seam stands](docs/parity.md) has the full list, feature by feature.
+Seam can't do everything the others can yet: there's no sending files to the phone, calls, media controls or ringing your phone. [Where Seam stands](docs/parity.md) has the full list, feature by feature.
 
 <sub>Each value links to the project's own page it comes from, checked December 2026. Something out of date? Please [open an issue](https://github.com/aveterosystems/seam/issues).</sub>
 
@@ -93,6 +112,15 @@ The Mac and Android apps check GitHub once a day for updates, ask before install
 
 Seam is an early release. Expect rough edges, and [tell us about them](https://github.com/aveterosystems/seam/issues). The [changelog](CHANGELOG.md) says what's new.
 
+### Try what's coming
+
+Nightly builds have the newest work, Files included, and are tested less than a release. They install over Seam and keep your pairing.
+
+- **Mac and Android:** turn on **Settings › Updates › Nightly builds**, on both, then check for updates.
+- **Linux:** download the `.flatpak` for your computer from the newest nightly on the [releases page](https://github.com/aveterosystems/seam/releases), and open it.
+
+For Files, put the nightly on your phone and your computer. Then open **Files** on the computer and allow it on the phone.
+
 ### Linux
 
 Seam for Linux comes from its own signed Flatpak repo. In a terminal:
@@ -116,8 +144,8 @@ Seam keeps running when you close its window, so notifications still arrive. Tur
 
 ## What's next
 
-- **Your phone's files on your computer.** Being built now: [#125](https://github.com/aveterosystems/seam/issues/125).
-- **Sending files both ways**, and **ringing a lost phone**, even on silent.
+- **Files in a release**, once it's been well tested: [#125](https://github.com/aveterosystems/seam/issues/125).
+- **Sending files to the phone**, and **ringing a lost one**, even on silent.
 - **Windows**, on the same core as the Mac and Linux apps.
 
 ## FAQ
@@ -132,6 +160,12 @@ Yes. Free and open source, with no subscription, no ads and no in-app purchases.
 <summary><strong>Can you see my messages, clipboard or notifications?</strong></summary>
 
 No. Everything is end-to-end encrypted between your two devices, and Seam runs no servers that carry your data. There are no analytics or tracking either, and [tests keep it that way](SECURITY.md#what-the-tests-prove-and-what-they-dont). Besides Tor, the only outside service Seam talks to is GitHub, for the daily update check, which you can turn off.
+</details>
+
+<details>
+<summary><strong>Can my computer change or delete anything on my phone?</strong></summary>
+
+Not your files. Seam looks at them and saves copies, and nothing more: it has no way to change, move or delete one. Dismissing a notification or answering a text on the computer does the same on the phone, because that's the point.
 </details>
 
 <details>
