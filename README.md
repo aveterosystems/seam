@@ -55,7 +55,8 @@ A code, an address, a link: copy it on your phone and paste it on your computer,
 Look through your phone's photos, downloads and documents, open one, or save a copy. It works across the room or across the country, and nothing on your phone can be changed from the computer.
 
 <p align="center">
-  <img src="assets/readme/files.png" width="680" alt="Seam's Files on Linux, showing the photos in the phone's Camera folder">
+  <img src="assets/readme/files-mac.png" width="49%" alt="Seam's Files on a Mac, showing the photos in the phone's Camera folder">
+  <img src="assets/readme/files.png" width="49%" alt="The same folder in Seam's Files on Linux">
 </p>
 
 > **New:** Files is in [nightly builds](#try-whats-coming) while we test it. It isn't in the latest release yet.
@@ -101,7 +102,7 @@ You need a phone with Android 12 or later, and a Mac or a Linux computer.
 **2. Scan the code** on your computer with Seam on your phone, and check both show the same code.
 
 <p align="center">
-  <img src="assets/readme/pairing.png" width="480" alt="Pairing in Seam's window on the Mac, showing a QR code">
+  <img src="assets/readme/pairing.png" width="600" alt="Pairing in Seam's window on the Mac, showing a QR code">
 </p>
 
 **3. Choose what comes through.** Every app starts off, so no notification leaves your phone until you choose its app. Messages waits for your Allow on the phone.
