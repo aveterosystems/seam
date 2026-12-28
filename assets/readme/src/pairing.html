@@ -1,49 +1,58 @@
 <!doctype html>
-<!-- README: the Mac pairing window while it waits for the phone, as PairingView.swift draws it (pt = px). -->
+<!-- README: the Mac window while it waits for the phone, as PairingView.swift draws it (pt = px). Drawn, as the app keeps
+     its code out of screenshots, and checked against a capture from a build with CodeShield off (WindowPage.swift). -->
 <html><head><meta charset="utf-8"><style>
 * { box-sizing: border-box; margin: 0; padding: 0; }
-html, body { width: 840px; height: 610px; background: transparent; overflow: hidden; }
-body { font: 13px -apple-system, sans-serif; color: rgba(0,0,0,.85); }
+html, body { width: 1112px; height: 752px; background: transparent; overflow: hidden; }
+body { font: 13px/16px system-ui, sans-serif; color: rgba(0,0,0,.85); }
 .sym { display: inline-block; background: currentColor; -webkit-mask: var(--m) center / contain no-repeat; flex: none; }
 .sec { color: rgba(0,0,0,.5); }
-.win { position: absolute; left: 50px; top: 40px; width: 740px; height: 508px; border-radius: 16px; background: #f5f5f5;
-  border: 0.5px solid rgba(0,0,0,.18); box-shadow: 0 28px 70px rgba(0,0,0,.2), 0 6px 18px rgba(0,0,0,.08); }
-.lights { position: absolute; left: 20px; top: 20px; display: flex; gap: 8px; }
-.lights i { width: 12px; height: 12px; border-radius: 50%; border: 0.5px solid rgba(0,0,0,.12); background: #dcdcdc; }
-/* Under the 28 pt title bar: 8 pt top, 48 sides, 40 bottom */
-.body { position: absolute; left: 48px; right: 48px; top: 36px; bottom: 40px; display: flex; gap: 40px; align-items: flex-start; }
-.steps { flex: 1; height: 100%; display: flex; flex-direction: column; gap: 20px; }
+.small { font-size: 10px; line-height: 13px; }
+/* A 1000 x 640 window, with the edges a capture of one has */
+.win { position: absolute; left: 56px; top: 38px; width: 1000px; height: 640px; border-radius: 16px; background: #fff;
+  box-shadow: 0 0 0 .5px rgba(0,0,0,.25), 0 18px 36px rgba(0,0,0,.38); }
+.bar { position: absolute; left: 0; right: 0; top: 0; height: 52.5px; border-bottom: .5px solid #e5e5e5; display: grid; place-items: center; padding-top: 1px; font-weight: 600; }
+.bar i { position: absolute; top: 19px; width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 .5px rgba(0,0,0,.15); }
+.set { position: absolute; right: 7.5px; top: 7.5px; width: 37px; height: 37px; border-radius: 50%; display: grid; place-items: center;
+  background: #fafafa; box-shadow: 0 0 0 .5px rgba(0,0,0,.14), 0 3px 10px rgba(0,0,0,.04); }
+/* PairingView's two columns, centred under the toolbar */
+.body { position: absolute; inset: 52px 0 0; display: flex; gap: 56px; align-items: center; justify-content: center; }
+.steps { width: 380px; display: flex; flex-direction: column; gap: 20px; }
 .step { display: flex; gap: 12px; align-items: baseline; }
-.n { width: 22px; height: 20px; border-radius: 10px; background: rgba(11,127,111,.13); color: #07604F; font-size: 10px; font-weight: 600;
-  display: inline-grid; place-items: center; flex: none; }
-.right { width: 260px; display: flex; flex-direction: column; align-items: center; gap: 16px; }
-.qr { padding: 14px; background: #fff; border-radius: 16px; border: 1px solid rgba(0,0,0,.09); }
+.n { width: 22px; height: 20px; border-radius: 10px; background: rgba(11,127,111,.13); color: #07604F; font-size: 10px; line-height: 20px;
+  font-weight: 600; text-align: center; flex: none; }
+.right { width: 270px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.qr { padding: 14px; background: #fff; border-radius: 16px; box-shadow: 0 0 0 .5px rgba(0,0,0,.09), inset 0 0 0 .5px rgba(0,0,0,.09); }
 .qr img { width: 200px; height: 200px; image-rendering: pixelated; display: block; }
+.dots { width: 120px; height: 2px; margin-bottom: 8px; background: repeating-linear-gradient(90deg, transparent 0 3px, #4d4d4d 3px 5px, transparent 5px 7px); }
 </style></head><body>
 <div class="win">
-  <!-- Closable only: minimise and zoom are greyed out -->
-  <div class="lights"><i style="background:#ff5f57"></i><i></i><i></i></div>
+  <div class="bar">
+    <i style="left:19px;background:linear-gradient(#fd6d63,#f58f86)"></i>
+    <i style="left:42px;background:linear-gradient(#fdbc2e,#fed348)"></i>
+    <i style="left:65px;background:linear-gradient(#55cf2b,#94dd7b)"></i>
+    Seam
+    <div class="set"><b class="sym" data-s="slider.horizontal.3" data-pt="14"></b></div>
+  </div>
   <div class="body">
     <div class="steps">
       <img src="AppIcon.png" width="56" height="56">
-      <div><div style="font-size:24px;font-weight:700">Pair your phone</div>
-        <div class="sec" style="font-size:14px;margin-top:6px">Open Seam on your Android phone and scan this code. That's the whole setup.</div></div>
+      <div><div style="font-size:24px;line-height:29px;font-weight:700">Pair your phone</div>
+        <div class="sec" style="font-size:14px;line-height:17px;margin-top:6px">Open Seam on your Android phone and scan this code. That's the whole setup.</div></div>
       <div style="display:flex;flex-direction:column;gap:14px">
-        <div class="step"><span class="n">1</span><span>Get <b>Seam</b> on your phone from <span style="color:#07604F">GitHub</span></span></div>
+        <div class="step"><span class="n">1</span><span>Get <b>Seam</b> on your phone from <span style="color:#0B7F6F">GitHub</span></span></div>
         <div class="step"><span class="n">2</span><span>Tap <b>Scan code</b> and point the camera here</span></div>
         <div class="step"><span class="n">3</span><span>Check both screens show the same code, then pair</span></div>
       </div>
-      <div class="sec" style="margin-top:auto;font-size:10px;display:flex;gap:6px;align-items:center">
+      <div class="sec small" style="margin-top:14px;display:flex;gap:8px;align-items:center">
         <i class="sym" data-s="lock" data-pt="10"></i>Keys are made on this Mac and never leave it. No account, no password.</div>
     </div>
     <div class="right">
       <div class="qr"><img src="qr.png"></div>
-      <!-- PairingView.swift: the stitch's grey travelling dots over the line, never an amber warning -->
-      <div style="display:flex;flex-direction:column;align-items:center;gap:8px">
-        <div style="width:120px;height:0;border-top:2px dotted rgba(0,0,0,.4);margin-top:2px"></div>
-        <div class="sec" style="font-size:10px;font-variant-numeric:tabular-nums">Waiting for your phone · code expires in 4:32</div>
-      </div>
-      <div class="sec" style="font-size:10px">Keep this open. Pairing can take a few minutes.</div>
+      <!-- The stitch's grey travelling dots over the line, never an amber warning -->
+      <div class="sec small" style="display:flex;flex-direction:column;align-items:center;font-variant-numeric:tabular-nums">
+        <div class="dots"></div>Waiting for your phone · code expires in 4:53</div>
+      <div class="sec small">Keep this open. Pairing can take a few minutes.</div>
     </div>
   </div>
 </div>

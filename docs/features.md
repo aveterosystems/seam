@@ -18,6 +18,19 @@ Pause Seam on the phone, or from your computer for an hour or until tomorrow. Wh
 - Text you copy on your phone goes with one tap of **Send clipboard**, or by itself once you've switched on automatic clipboard.
 - Linux needs a little more on GNOME: see [Install › Linux](../README.md#linux).
 
+## Files
+
+In nightly builds only, for now. The phone and the computer both need one.
+
+- Files on your computer shows the phone's Camera, Screenshots, Downloads and Documents, its internal storage and any SD card, as thumbnails or a list. Sort by newest, name or size.
+- **It only reads.** Nothing on the phone can be changed, moved or deleted from the computer.
+- **You allow it on the phone first**, in Seam and then with Android's own **All files access**. You're asked once. **Show on your computer** in Files on the phone turns it off again.
+- Pictures and plain text up to 50 MB open in Seam's own viewer and aren't written to the computer's disk unless you save them.
+- PDFs, office documents, audio, video, and larger pictures and texts open in Quick Look on the Mac or your usual app on Linux, from a temporary copy that's removed after an hour or when Seam quits.
+- Anything else, such as an app or a script, can only be saved.
+- On the same Wi‑Fi files come straight from the phone. Through Tor they're slower, so Seam asks first when there's more than 25 MB still to come. If the connection drops, a file carries on from where it was.
+- Hidden files aren't shown.
+
 ## Battery and status
 
 Your phone's charge and storage show on your computer. Your computer's battery, storage, CPU and memory show on your phone.
