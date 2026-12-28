@@ -263,7 +263,7 @@ impl Page {
         self.folder.connect(
             move |row| {
                 if let Some(p) = open.upgrade() {
-                    p.act(|b| b.open(&row));
+                    p.open(&row);
                 }
             },
             move |last, missing| {
@@ -294,6 +294,14 @@ impl Page {
         f(&mut self.browse.borrow_mut());
         self.flush();
         self.draw();
+    }
+
+    /// One another app has already is handed over again now: no news of it will come from the core.
+    fn open(self: &Rc<Self>, row: &looks::Row) {
+        self.act(|b| b.open(row));
+        if let Some(c) = self.controller.upgrade() {
+            self.deliver(&c);
+        }
     }
 
     fn send(&self, command: Command) {

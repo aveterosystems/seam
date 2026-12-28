@@ -283,6 +283,12 @@ pub fn set_path_icon(i: &gtk::Image, look: &seam_looks::LinkLook) {
     }
 }
 
+/// Words for a status page's description, which reads markup: a folder's or a phone's name is only
+/// ever text there, never a link or a style.
+pub fn plain(words: &str) -> glib::GString {
+    glib::markup_escape_text(words)
+}
+
 /// An empty page: an icon, what's going on, and the one thing to do about it.
 pub fn status_page() -> (adw::StatusPage, gtk::Button) {
     let button = gtk::Button::builder().halign(gtk::Align::Center).build();
@@ -319,4 +325,16 @@ pub fn app_icon(texture: Option<gtk::gdk::Texture>, size: i32) -> gtk::Box {
     }
     frame.append(&image);
     frame
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_folders_name_is_never_a_link() {
+        let words = "Files saved to <a href=\"https://x.example\">Me & You</a>";
+        let (_, text, _) = gtk::pango::parse_markup(&plain(words), '\0').unwrap();
+        assert_eq!(text, words);
+    }
 }

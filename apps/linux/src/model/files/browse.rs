@@ -208,6 +208,13 @@ impl Browse {
             .find(|t| t.path == *path && super::is_moving(t))
     }
 
+    /// A copy of it is being written where the user chose: another now would be lost.
+    pub fn is_writing(&self, path: &FilePath) -> bool {
+        self.transfers.iter().any(|t| {
+            t.path == *path && t.purpose == Purpose::Save && matches!(t.stage, Stage::File(_))
+        })
+    }
+
     /// A folder is gone into; a file is brought here to look at. One at a time: opening another
     /// stops one that was still coming. A copy another app has is kept for it, and given again.
     pub fn open(&mut self, row: &Row) {

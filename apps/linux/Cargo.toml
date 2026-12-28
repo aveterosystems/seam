@@ -24,7 +24,7 @@ oo7 = { version = "0.7", default-features = false, features = ["tokio", "native_
 prost = "0.14"
 qrcode = { version = "0.14", default-features = false }
 rand = "0.9.4"
-tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros"] }
+tokio = { version = "1", features = ["rt-multi-thread", "signal", "sync", "time", "macros"] }
 zbus = { version = "5", default-features = false, features = ["tokio"] }
 libc = "0.2"
 

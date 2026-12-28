@@ -12,6 +12,7 @@ mod words;
 pub use screen::*;
 pub use words::*;
 
+use seam_core::features::files::open::safe_name;
 use seam_core::proto::v1::{FileEntry, FilePath, FilePlace};
 
 /// Whether this version of Seam shows Files: only nightly and debug builds do for now.
@@ -115,11 +116,16 @@ impl Row {
         matches!(self.kind(), Kind::Picture | Kind::Video)
     }
 
+    /// As it's shown: the one its copy gets, so it never reads as another kind of file than it is.
+    pub fn name(&self) -> String {
+        safe_name(&self.entry.name)
+    }
+
     /// Everything the tile shows and what it doesn't, for its tooltip's reader and Orca.
     pub fn spoken(&self, now: i64) -> String {
         let size = (!self.entry.folder).then(|| size(self.entry.size));
         [
-            self.entry.name.clone(),
+            self.name(),
             self.kind().word().into(),
             date(self.entry.modified_at, now),
             size.unwrap_or_default(),
@@ -195,7 +201,7 @@ pub fn parent(path: &FilePath, places: &[Row]) -> Option<FilePath> {
 pub fn title(path: &FilePath, places: &[Row]) -> String {
     match places.iter().find(|p| p.path == *path) {
         Some(p) => place_name(p.entry.place(), &p.entry.name),
-        None => path.names.last().cloned().unwrap_or("Files".into()),
+        None => path.names.last().map_or("Files".into(), |n| safe_name(n)),
     }
 }
 
@@ -218,6 +224,7 @@ pub fn usual_layout(path: &FilePath, places: &[Row]) -> Layout {
 /// The most of a text that's drawn, and its longest line: laying out more would freeze the window.
 const MAX_SHOWN: usize = 1_000_000;
 const MAX_LINE: usize = 4_000;
+const MAX_LINES: usize = 100_000;
 
 /// A text as the viewer draws it, and whether that's only its start.
 pub fn shown_text(data: &[u8]) -> (String, bool) {
@@ -230,9 +237,13 @@ pub fn shown_text(data: &[u8]) -> (String, bool) {
         &text
     };
     let mut out = String::with_capacity(text.len());
-    let mut line = 0;
+    let (mut line, mut lines) = (0, 0);
     for c in text.chars() {
         if c == '\n' {
+            lines += 1;
+            if lines == MAX_LINES {
+                return (out, true);
+            }
             line = 0;
         } else if line == MAX_LINE {
             out.push('\n');

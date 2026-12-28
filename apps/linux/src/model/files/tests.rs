@@ -278,6 +278,8 @@ fn a_huge_text_is_cut_to_what_can_be_drawn() {
     assert!(cut && !text.contains('\u{FFFD}'));
     assert!(text.lines().all(|l| l.chars().count() <= 4_000));
     assert_eq!(shown_text(b"a\0b").0, "a\u{FFFD}b");
+    let (text, cut) = shown_text(&[b'\n'; 900_000]);
+    assert!(cut && text.len() < 100_000);
 }
 
 // MARK: Browsing
@@ -422,6 +424,39 @@ fn opening_another_file_stops_the_one_still_coming() {
         matches!(&b.out[1], Command::Fetch { path, purpose: Purpose::Open, .. } if *path == two.path)
     );
     assert_eq!(b.transfers.len(), 1, "a copy being saved goes on");
+}
+
+#[test]
+fn a_copy_being_written_isnt_started_again() {
+    let mut b = in_camera();
+    let path = b.rows[0].path.clone();
+    let saving = |stage| {
+        vec![transfer(
+            1,
+            at(&["DCIM", "Camera", "x"]),
+            Purpose::Save,
+            stage,
+        )]
+    };
+    b.transfers = saving(Stage::File("/tmp/a".into()));
+    b.transfers[0].path = path.clone();
+    assert!(b.is_writing(&path) && b.transfer_of(&path).is_none());
+    b.transfers = saving(Stage::Coming);
+    assert!(!b.is_writing(&path));
+}
+
+#[test]
+fn a_name_never_reads_as_another_kind_of_file() {
+    let row = Row {
+        entry: FileEntry {
+            name: "holiday\u{202E}gpj.exe\n".into(),
+            ..Default::default()
+        },
+        path: at(&["Download", "holiday\u{202E}gpj.exe\n"]),
+    };
+    assert_eq!(row.name(), "holidaygpj.exe");
+    assert!(row.spoken(0).starts_with("holidaygpj.exe"));
+    assert_eq!(title(&row.path, &[]), "holidaygpj.exe");
 }
 
 #[test]

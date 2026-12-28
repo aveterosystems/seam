@@ -146,7 +146,10 @@ fn main() -> glib::ExitCode {
             });
         }
         let core = c.clone();
-        app.connect_shutdown(move |_| core.quit());
+        app.connect_shutdown(move |_| {
+            os::files::finish();
+            core.quit();
+        });
         *s.borrow_mut() = Some((c, w));
     });
     let s = state.clone();

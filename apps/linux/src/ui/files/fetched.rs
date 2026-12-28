@@ -21,9 +21,14 @@ impl Page {
         if row.entry.folder || self.browse.borrow().transfer_of(&row.path).is_some() {
             return;
         }
-        let name = seam_core::features::files::open::safe_name(&row.entry.name);
+        if self.browse.borrow().is_writing(&row.path) {
+            if let Some(c) = self.controller.upgrade() {
+                c.toast(&format!("“{}” is still being saved", row.name()));
+            }
+            return;
+        }
         let weak = Rc::downgrade(self);
-        disk::ask_where(&name, self.window().as_ref(), move |to| {
+        disk::ask_where(&row.name(), self.window().as_ref(), move |to| {
             if let Some(p) = weak.upgrade() {
                 p.act(|b| b.save(&row, to));
             }
@@ -144,7 +149,13 @@ impl Page {
         let Some(contents) = c.file(t.id) else {
             return;
         };
-        let v = viewer::Viewer::new(&t, contents, &date);
+        let window = Rc::downgrade(c);
+        let tell = move |words: &str| {
+            if let Some(c) = window.upgrade() {
+                c.toast(words);
+            }
+        };
+        let v = viewer::Viewer::new(&t, contents, &date, Rc::new(tell));
         let weak = Rc::downgrade(self);
         v.dialog.connect_closed(move |_| {
             let Some(p) = weak.upgrade() else { return };

@@ -286,6 +286,7 @@ impl Cell {
         };
         let coming = look.transfer.is_some();
         self.transfer.set(look.transfer.map(|t| t.id));
+        let name = row.name();
         let date = looks::date(row.entry.modified_at, look.now);
         // Photos are told apart by sight, so theirs is the date; anything else needs its name
         if self.is_tile && row.has_thumbnail() && !date.is_empty() {
@@ -293,11 +294,11 @@ impl Cell {
             let day = day.then(|| looks::day(row.entry.modified_at, look.now));
             self.words.set_label(day.as_ref().unwrap_or(&date));
         } else {
-            self.words.set_label(&row.entry.name);
+            self.words.set_label(&name);
         }
-        self.words.set_tooltip_text(Some(&row.entry.name));
+        self.words.set_tooltip_text(Some(&name));
         if self.is_tile {
-            self.widget.set_tooltip_text(Some(&row.entry.name));
+            self.widget.set_tooltip_text(Some(&name));
         }
         let size = (!row.entry.folder).then(|| looks::size(row.entry.size));
         let detail: Vec<String> = size.into_iter().chain(Some(date)).collect();
@@ -314,7 +315,7 @@ impl Cell {
             let away = "Paused, will resume when your phone is back";
             self.progress
                 .set_tooltip_text((!look.connected).then_some(away));
-            let words = format!("Cancel getting {}", row.entry.name);
+            let words = format!("Cancel getting {name}");
             self.cancel
                 .update_property(&[gtk::accessible::Property::Label(&words)]);
         }

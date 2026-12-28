@@ -22,6 +22,8 @@ pub struct Viewer {
     copy: gtk::Button,
     toasts: adw::ToastOverlay,
     contents: Contents,
+    /// Says it in the window, once the viewer is closed.
+    tell: Rc<dyn Fn(&str)>,
     drawn: RefCell<Option<gdk::Texture>>,
 }
 
@@ -34,7 +36,12 @@ fn header_button(icon: &str, words: &str) -> gtk::Button {
 
 impl Viewer {
     /// `date`: when the file was last changed, if its row is still here to say.
-    pub fn new(t: &TransferView, contents: Contents, date: &str) -> Rc<Self> {
+    pub fn new(
+        t: &TransferView,
+        contents: Contents,
+        date: &str,
+        tell: Rc<dyn Fn(&str)>,
+    ) -> Rc<Self> {
         let picture = gtk::Picture::builder()
             .content_fit(gtk::ContentFit::Contain)
             .can_shrink(true)
@@ -111,6 +118,7 @@ impl Viewer {
             copy,
             toasts,
             contents,
+            tell,
             drawn: RefCell::default(),
         });
         let weak = Rc::downgrade(&v);
@@ -185,9 +193,14 @@ impl Viewer {
         let weak = Rc::downgrade(self);
         crate::os::files::ask_where(&self.contents.name, parent.as_ref(), move |to| {
             let Some(v) = weak.upgrade() else { return };
+            let (tell, name) = (v.tell.clone(), v.contents.name.clone());
             crate::os::files::write(&v.contents.data, &to, move |ok| {
-                if let Some(v) = weak.upgrade() {
-                    v.toast(if ok { "Saved" } else { super::NOT_WRITTEN });
+                let here = weak.upgrade().filter(|v| v.dialog.is_mapped());
+                match (here, ok) {
+                    (Some(v), true) => v.toast("Saved"),
+                    (Some(v), false) => v.toast(super::NOT_WRITTEN),
+                    (None, true) => tell(&format!("Saved “{name}”")),
+                    (None, false) => tell(super::NOT_WRITTEN),
                 }
             });
         });

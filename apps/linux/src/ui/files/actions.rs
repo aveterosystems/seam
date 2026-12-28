@@ -26,7 +26,7 @@ impl Page {
         add("again", |p| p.act(|b| b.recheck(true)));
         add("open", |p| {
             if let Some(row) = p.folder.selected() {
-                p.act(|b| b.open(&row));
+                p.open(&row);
             }
         });
         add("save", |p| {
@@ -74,7 +74,7 @@ impl Page {
             match weak.upgrade() {
                 Some(p) if key == gtk::gdk::Key::space && !on_button => {
                     if let Some(row) = p.folder.selected() {
-                        p.act(|b| b.open(&row));
+                        p.open(&row);
                     }
                     glib::Propagation::Stop
                 }

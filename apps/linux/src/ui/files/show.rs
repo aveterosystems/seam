@@ -8,10 +8,12 @@ use std::time::Duration;
 use adw::prelude::*;
 use gtk::glib;
 use seam_computer::features::files::FolderState;
+use seam_core::proto::v1::FileError;
 
 use super::{Page, RECHECK, RECHECKS, SORTS, cell};
 use crate::model::Page as Status;
 use crate::model::files::{self as looks, Layout, Now, Screen};
+use crate::ui::widgets::plain;
 
 impl Page {
     pub(super) fn render(self: &Rc<Self>) {
@@ -31,7 +33,8 @@ impl Page {
                 b.recheck(self.folder.is_at_top());
             }
             self.connected.set(on);
-            if !b.available {
+            // Gone, or switched off on the phone: its pictures aren't kept here
+            if !b.available || b.state == FolderState::Refused(FileError::TurnedOff) {
                 self.folder.forget_pictures();
             }
         }
@@ -112,9 +115,9 @@ impl Page {
             self.flip.set_tooltip_text(Some(words));
             self.flip
                 .update_property(&[gtk::accessible::Property::Label(words)]);
-            self.empty.set_description(Some(&format!(
+            self.empty.set_description(Some(&plain(&format!(
                 "Files saved to {name} on {phone} show up here."
-            )));
+            ))));
             self.folder
                 .set_layout(b.layout(), looks::is_tall(&b.path, &b.places));
             self.folder.set_rows(&b.rows);
@@ -148,7 +151,7 @@ impl Page {
             Screen::Note(n) => {
                 self.note.set_icon_name(Some(n.icon));
                 self.note.set_title(&n.title);
-                self.note.set_description(Some(&n.detail));
+                self.note.set_description(Some(&plain(&n.detail)));
                 self.note_button.set_visible(n.action.is_some());
                 if let Some((words, _)) = n.action {
                     self.note_button.set_label(words);

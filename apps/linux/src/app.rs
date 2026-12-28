@@ -28,6 +28,8 @@ pub enum Msg {
     Snapshot(Box<Snapshot>),
     Event(Event),
     Banner(Banner),
+    /// The desktop or a terminal asked Seam to stop.
+    Quit,
     /// One tap: a copy from the phone to put on the clipboard while Seam has focus.
     WriteClipboard(String),
     BatteryChanged,
@@ -58,6 +60,7 @@ impl std::fmt::Debug for Msg {
             Msg::Event(e) => f.debug_tuple("Event").field(e).finish(),
             Msg::Banner(b) => f.debug_tuple("Banner").field(b).finish(),
             Msg::WriteClipboard(_) => f.write_str("WriteClipboard(..)"),
+            Msg::Quit => f.write_str("Quit"),
             Msg::BatteryChanged => f.write_str("BatteryChanged"),
             Msg::Woke => f.write_str("Woke"),
             Msg::Do(a) => f.debug_tuple("Do").field(a).finish(),
@@ -102,6 +105,20 @@ pub struct Controller {
     toaster: RefCell<Option<Toaster>>,
 }
 
+/// Logging out, shutting down or Ctrl+C in a terminal: Seam quits as it does from its menu, so what
+/// it opened from the phone goes then too.
+async fn asked_to_stop() -> Option<()> {
+    use tokio::signal::unix::{SignalKind, signal};
+    let mut term = signal(SignalKind::terminate()).ok()?;
+    let mut int = signal(SignalKind::interrupt()).ok()?;
+    let mut hup = signal(SignalKind::hangup()).ok()?;
+    tokio::select! {
+        s = term.recv() => s,
+        s = int.recv() => s,
+        s = hup.recv() => s,
+    }
+}
+
 impl Controller {
     pub fn new(app: &adw::Application) -> Rc<Self> {
         let (tx, rx) = async_channel::unbounded::<Msg>();
@@ -130,6 +147,12 @@ impl Controller {
             tx,
             demo: Cell::new(false),
             toaster: RefCell::default(),
+        });
+        let tx = c.tx.clone();
+        c.os.spawn(async move {
+            if asked_to_stop().await.is_some() {
+                let _ = tx.send(Msg::Quit).await;
+            }
         });
         let weak = Rc::downgrade(&c);
         glib::spawn_future_local(async move {
@@ -293,6 +316,7 @@ impl Controller {
                     display.clipboard().set_text(&text);
                 }
             }
+            Msg::Quit => self.app.quit(),
             Msg::BatteryChanged => self.feature(Command::Status(status::Command::BatteryChanged)),
             Msg::Woke => {
                 if let Some(c) = self.computer.borrow().as_ref() {
