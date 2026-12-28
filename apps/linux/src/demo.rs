@@ -7,6 +7,9 @@
 //! msg-empty, msg-unsupported, msg-waiting (the phone idle, texts waiting), msg-notsent,
 //! msg-older (older messages loading); pictures: msg-pic-loading (a whole picture that never
 //! comes), msg-pic-failed (one that can't), msg-pic-toobig (one sent here too big to go).
+//! Files: files-allow, files-finish, files-off, files-noanswer, files-loading, files-old,
+//! files-play, files-fetching (a file that stays at 42%), files-large (through Tor, so it asks
+//! first), files-failed, files-away (the phone goes while a file comes).
 //! Otherwise the door is as this desktop has it
 //! before one opens; SEAM_DEMO_DOOR=refused shows the extension refusing Seam.
 
@@ -23,9 +26,11 @@ use seam_looks::link::{self, LinkInput, Pause};
 
 use crate::model::{Icons, Model};
 
+mod files;
 mod messages;
 mod pictures;
 use crate::os::doors::ClipboardDoor;
+pub use files::{comes as file_comes, command as files, contents as file_contents, thumbnail};
 pub use messages::command as messages;
 pub use messages::{picture, picture_arrives};
 pub use pictures::{Scene, file as picture_file};
@@ -61,15 +66,17 @@ pub fn model(state: &str) -> Model {
             "notifications.v1".into(),
             messages::CAPABILITY.into(),
             seam_core::features::messages::pictures::CAPABILITY.into(),
+            seam_core::features::files::CAPABILITY.into(),
         ],
         messages: messages::view(state, now),
+        files: Some(files::view(state)),
         ..Model::default()
     };
     let mut input = LinkInput::new();
     input.route = Some(link::Path::Lan);
     match state {
-        "tor" => input.route = Some(link::Path::Tor),
-        "offline" | "msg-waiting" | "msg-notsent" => {
+        "files-large" | "tor" => input.route = Some(link::Path::Tor),
+        "offline" | "msg-waiting" | "msg-notsent" | "files-away" => {
             input.route = None;
             m.last_seen = Some(now - if state == "msg-notsent" { 130 } else { 12 } * MIN);
             m.waiting = 3;
@@ -78,6 +85,8 @@ pub fn model(state: &str) -> Model {
                 s.battery_pct = 12;
             }
         }
+        "files-old" => m.phone_capabilities.retain(|c| !c.starts_with("files.")),
+        "files-play" => m.phone_capabilities = vec!["files.unavailable.v1".into()],
         "msg-unsupported" => m.phone_capabilities = vec!["notifications.v1".into()],
         "paused" => {
             input.pause = Some(Pause {

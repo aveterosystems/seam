@@ -10,7 +10,7 @@ use std::rc::Rc;
 use adw::prelude::*;
 
 use crate::app::Controller;
-use crate::ui::{clipboard, messages, notifications, pairing, phone};
+use crate::ui::{clipboard, files, messages, notifications, pairing, phone};
 
 pub struct Window {
     pub window: adw::ApplicationWindow,
@@ -22,7 +22,8 @@ pub struct Window {
     clear: gtk::Button,
     notifications: Rc<notifications::Page>,
     messages: Rc<messages::Page>,
-    /// The standard page with its header, or Messages with its own two panes.
+    files: Rc<files::Page>,
+    /// The standard page with its header, or Messages or Files with their own two panes.
     views: gtk::Stack,
     messages_row: gtk::ListBoxRow,
     /// The user picked a page: Messages arriving later doesn't take it over.
@@ -78,6 +79,12 @@ impl Window {
         let clipboard_row = nav_row("edit-paste-symbolic", "Clipboard", Some(&clip_off));
         clipboard_row.set_widget_name("clipboard");
         nav.append(&clipboard_row);
+        let files_row = nav_row("folder-symbolic", "Files", None);
+        files_row.set_widget_name("files");
+        files_row.set_visible(crate::model::files::in_this_build(env!(
+            "CARGO_PKG_VERSION"
+        )));
+        nav.append(&files_row);
         let card = phone::card(c);
         card.set_margin_start(8);
         card.set_margin_end(8);
@@ -108,6 +115,7 @@ impl Window {
         let notifications = notifications::Page::new(c);
         let clipboard = clipboard::Page::new(c);
         let messages = messages::Page::new(c);
+        let files = files::Page::new(c);
         // Pages switch at once, as GNOME's own sidebar apps do
         let pages = gtk::Stack::new();
         pages.add_named(&notifications.widget, Some("notifications"));
@@ -152,6 +160,7 @@ impl Window {
         let views = gtk::Stack::new();
         views.add_named(&content_view, Some("standard"));
         views.add_named(&messages.widget, Some("messages"));
+        views.add_named(&files.split, Some("files"));
         let content = adw::NavigationPage::builder()
             .title("Notifications")
             .child(&views)
@@ -270,7 +279,7 @@ impl Window {
             );
             b.add_setter(&pairing.row, "spacing", Some(&32.to_value()));
         };
-        // Messages: the list beside the conversation needs room; narrower, one pane at a time
+        // Messages and Files: two panes beside the sidebar need room; narrower, one at a time
         let messages_split = messages.split();
         let roomy = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
             adw::BreakpointConditionLengthType::MaxWidth,
@@ -278,6 +287,7 @@ impl Window {
             adw::LengthUnit::Sp,
         ));
         roomy.add_setter(&messages_split, "collapsed", Some(&true.to_value()));
+        roomy.add_setter(&files.split, "collapsed", Some(&true.to_value()));
         window.add_breakpoint(roomy);
         // Pairing: steps above the code
         let medium = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
@@ -287,6 +297,7 @@ impl Window {
         ));
         pairing_narrow(&medium);
         medium.add_setter(&messages_split, "collapsed", Some(&true.to_value()));
+        medium.add_setter(&files.split, "collapsed", Some(&true.to_value()));
         window.add_breakpoint(medium);
         // Phone width: one column
         let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
@@ -296,7 +307,21 @@ impl Window {
         ));
         narrow.add_setter(&split, "collapsed", Some(&true.to_value()));
         narrow.add_setter(&messages_split, "collapsed", Some(&true.to_value()));
+        narrow.add_setter(&files.split, "collapsed", Some(&true.to_value()));
         pairing_narrow(&narrow);
+        for on in [true, false] {
+            let weak = Rc::downgrade(&files);
+            let turn = move |_: &adw::Breakpoint| {
+                if let Some(f) = weak.upgrade() {
+                    f.set_narrow(on);
+                }
+            };
+            if on {
+                narrow.connect_apply(turn);
+            } else {
+                narrow.connect_unapply(turn);
+            }
+        }
         window.add_breakpoint(narrow);
 
         // Debug screenshots: SEAM_SIZE=360x700 opens the window at that size (phone width and the like)
@@ -317,6 +342,7 @@ impl Window {
             clear,
             notifications,
             messages,
+            files,
             views,
             messages_row: messages_row.clone(),
             chosen: std::cell::Cell::new(false),
@@ -347,13 +373,19 @@ impl Window {
         let weak_w = Rc::downgrade(&w);
         w.window.connect_visible_notify(move |_| {
             if let Some(w) = weak_w.upgrade() {
-                w.messages_active();
+                w.pages_active();
             }
         });
         let weak_w = Rc::downgrade(&w);
         w.window.connect_suspended_notify(move |_| {
             if let Some(w) = weak_w.upgrade() {
-                w.messages_active();
+                w.pages_active();
+            }
+        });
+        let weak_w = Rc::downgrade(&w);
+        w.window.connect_is_active_notify(move |win| {
+            if let Some(w) = weak_w.upgrade().filter(|_| win.is_active()) {
+                w.files.look_again();
             }
         });
         let (weak_w, weak_c) = (Rc::downgrade(&w), Rc::downgrade(c));
@@ -510,10 +542,21 @@ impl Window {
         w
     }
 
-    fn messages_active(&self) {
-        let on = self.views.visible_child_name().as_deref() == Some("messages");
+    fn pages_active(&self) {
+        let page = self.views.visible_child_name();
+        let seen = self.window.is_visible() && !self.window.is_suspended();
         self.messages
-            .set_active(on && self.window.is_visible() && !self.window.is_suspended());
+            .set_active(seen && page.as_deref() == Some("messages"));
+        self.files
+            .set_active(seen && page.as_deref() == Some("files"));
+    }
+
+    /// Opens Files, in it a folder, and does something there (debug screenshots).
+    #[cfg(debug_assertions)]
+    pub fn open_files(&self, folder: &str, then: &str) {
+        self.chosen.set(true);
+        self.show_page("files");
+        self.files.open_demo(folder, then);
     }
 
     /// Opens Messages on a conversation (debug screenshots).
@@ -560,6 +603,7 @@ impl Window {
         };
         self.title.set_subtitle(&subtitle);
         self.messages.set_subtitle(&subtitle);
+        self.files.set_subtitle(&subtitle);
         let clipboard = self.pages.visible_child_name().as_deref() == Some("clipboard");
         // Nothing to clear: no button, rather than a greyed one
         let (what, visible) = if clipboard {
@@ -602,22 +646,23 @@ impl Window {
 
     pub fn show_page(&self, name: &str) {
         let name = match name {
-            "messages" | "clipboard" => name,
+            "messages" | "clipboard" | "files" => name,
             _ => "notifications",
         };
-        if name == "messages" {
-            self.views.set_visible_child_name("messages");
+        if matches!(name, "messages" | "files") {
+            self.views.set_visible_child_name(name);
         } else {
             self.views.set_visible_child_name("standard");
             self.pages.set_visible_child_name(name);
         }
-        self.messages_active();
+        self.pages_active();
         if let Some(c) = self.controller.upgrade() {
             self.update_header(&c);
         }
         let page = match name {
             "messages" => "Messages",
             "clipboard" => "Clipboard",
+            "files" => "Files",
             _ => "Notifications",
         };
         self.content.set_title(page);

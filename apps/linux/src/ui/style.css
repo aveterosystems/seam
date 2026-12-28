@@ -312,3 +312,148 @@ row:focus-within .row-actions,
 .list-note image {
   color: var(--accent-color);
 }
+
+/* Files: a tile's picture, and the ring round the one that's chosen */
+.file-face {
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--window-fg-color) 7%, transparent);
+}
+.file-icon {
+  color: alpha(var(--window-fg-color), 0.55);
+}
+.file-icon.folder {
+  color: var(--seam-teal);
+}
+.file-picture,
+.file-icon {
+  transition: opacity 200ms ease;
+}
+.play-badge {
+  min-width: 16px;
+  min-height: 16px;
+  padding: 10px;
+  border-radius: 9999px;
+  background: rgb(0 0 0 / 55%);
+  color: white;
+}
+.files-list .play-badge {
+  min-width: 10px;
+  min-height: 10px;
+  padding: 4px;
+}
+.files-grid {
+  background: none;
+  padding: 14px 12px;
+}
+.files-grid > child {
+  padding: 6px 7px 8px;
+  border-radius: 12px;
+  background: none;
+  outline: none;
+}
+.files-grid .file-face {
+  border-radius: 12px;
+  transition: box-shadow 150ms ease, filter 150ms ease;
+}
+.files-grid > child:hover .file-face {
+  filter: brightness(1.05);
+}
+.files-grid > child:selected .file-face {
+  box-shadow: 0 0 0 2px var(--window-bg-color), 0 0 0 5px var(--accent-bg-color);
+}
+/* The keyboard's place, before anything is chosen there */
+.files-grid > child:focus-visible:not(:selected) .file-face {
+  box-shadow: 0 0 0 2px var(--window-bg-color), 0 0 0 4px alpha(var(--accent-color), 0.5);
+}
+.files-grid > child:selected {
+  color: inherit;
+}
+.files-grid > child:selected .tile-words {
+  font-weight: 700;
+}
+.tile-words {
+  font-size: 0.9em;
+  margin: 0 2px;
+}
+.tile-progress {
+  padding: 8px;
+  border-radius: 0;
+  background: rgb(0 0 0 / 66%);
+  color: white;
+}
+.tile-progress button {
+  min-width: 26px;
+  min-height: 26px;
+  padding: 0;
+}
+.tile-progress progressbar > trough,
+.tile-progress progressbar > trough > progress {
+  min-width: 0;
+}
+.tile-progress trough {
+  background: rgb(255 255 255 / 28%);
+}
+.tile-progress progress {
+  background: #3DD6BE;
+}
+.tile-save {
+  margin: 8px;
+  background: rgb(0 0 0 / 66%);
+  color: white;
+}
+button.tile-save {
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+  border-radius: 8px;
+}
+label.tile-save {
+  padding: 5px 10px;
+  border-radius: 9999px;
+  font-size: 0.85em;
+  font-weight: 700;
+}
+
+/* Files as a list: libadwaita's boxed list, on a list that only makes the rows near the screen */
+.files-list {
+  background: none;
+  padding: 18px 12px 24px;
+}
+.files-list > row {
+  padding: 0;
+  background: none;
+  border-radius: 0;
+  outline-offset: -4px;
+}
+.file-row {
+  padding: 0 12px;
+  background: var(--card-bg-color);
+  border-bottom: 1px solid var(--card-shade-color);
+  box-shadow: 0 0 0 1px alpha(var(--window-fg-color), 0.05), 0 1px 2px 0 alpha(black, 0.05);
+}
+.file-row.first {
+  border-top-left-radius: 12px;
+  border-top-right-radius: 12px;
+}
+.file-row.last {
+  border-bottom: none;
+  border-bottom-left-radius: 12px;
+  border-bottom-right-radius: 12px;
+}
+.files-list > row:hover > .file-row {
+  background: color-mix(in srgb, var(--window-fg-color) 4%, var(--card-bg-color));
+}
+.files-list > row:selected {
+  color: inherit;
+}
+.files-list > row:selected > .file-row {
+  background: color-mix(in srgb, var(--accent-bg-color) 16%, var(--card-bg-color));
+}
+
+.files-bar {
+  padding: 8px 8px 8px 18px;
+}
+.file-text,
+.file-text > text {
+  background: none;
+}
