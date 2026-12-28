@@ -1,8 +1,10 @@
-# Planning docs and mockups are kept local, not published, except the design docs
+# Planning docs and mockups are kept local, not published, except the design docs and the pages the README links to
 docs/*
 design/
 specs/
 !docs/design/
+!docs/features.md
+!docs/parity.md
 docs/design/prototypes/
 # Throwaway experiments (benchmarks, prototypes) stay local
 spikes/
