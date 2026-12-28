@@ -3,15 +3,24 @@ import Foundation
 import SeamCore
 import SeamProtocol
 
-/// The main window's tabs, in the toolbar's order: ⌘1, ⌘2, ⌘3.
+/// The main window's tabs, in the toolbar's order: ⌘1 to ⌘4.
 public enum MainTab: String, CaseIterable, Sendable {
-    case messages, notifications, clipboard
+    case messages, notifications, clipboard, files
+
+    /// The tabs this version of Seam has. Files is only in nightly and debug builds for now.
+    public static func shown(version: String) -> [MainTab] { allCases.filter { $0 != .files || FilesLooks.inBuild(version: version) } }
+
+    /// The tab saved last time, if this version still has it: a nightly's Files must not open in a release.
+    public static func saved(_ raw: String?, version: String) -> MainTab? {
+        raw.flatMap { MainTab(rawValue: $0) }.flatMap { shown(version: version).contains($0) ? $0 : nil }
+    }
 
     public var title: String {
         switch self {
         case .messages: "Messages"
         case .notifications: "Notifications"
         case .clipboard: "Clipboard"
+        case .files: "Files"
         }
     }
 
@@ -20,10 +29,11 @@ public enum MainTab: String, CaseIterable, Sendable {
         case .messages: "message"
         case .notifications: "bell"
         case .clipboard: "doc.on.clipboard"
+        case .files: "folder"
         }
     }
 
-    /// "1", "2", "3": the View menu's shortcut digit.
+    /// "1" to "4": the View menu's shortcut digit.
     public var key: Character { Character(String((Self.allCases.firstIndex(of: self) ?? 0) + 1)) }
 
     /// Where the window opens when nothing was chosen yet: Messages once the phone speaks it.
@@ -100,7 +110,8 @@ public enum WindowLooks {
     }
 
     /// Paused or offline, what that means for this window, in the menu bar's words; else nothing.
-    public static func stateBar(name: String, link: LinkLook, pausedUntil: Date?, lastSeen: Date?, now: Date = Date()) -> StateBarLook? {
+    /// Files has no replies to wait: its own page says what to do.
+    public static func stateBar(name: String, link: LinkLook, pausedUntil: Date?, lastSeen: Date?, files: Bool = false, now: Date = Date()) -> StateBarLook? {
         if link.connected { return nil }
         if link.kind == .paused {
             let until = until(pausedUntil, now: now)
@@ -108,11 +119,12 @@ public enum WindowLooks {
             return StateBarLook(paused: true, text: "Seam is paused\(until.map { " " + $0 } ?? ""). Nothing is read or sent. Resume on \(name).")
         }
         guard link.kind == .offline else { return nil } // Tor starting, reconnecting: brief, and the chip says so
+        let waits = files ? "" : " Replies wait and send when it's back."
         if let lastSeen, now.timeIntervalSince(lastSeen) < 60 {
-            return StateBarLook(paused: false, text: "\(name) just went offline. Replies wait and send when it's back.")
+            return StateBarLook(paused: false, text: "\(name) just went offline.\(waits)")
         }
         let seen = lastSeen.map { ", last seen " + Looks.ago($0, now: now) } ?? ""
-        return StateBarLook(paused: false, text: "\(name) is offline\(seen). Replies wait and send when it's back.")
+        return StateBarLook(paused: false, text: "\(name) is offline\(seen).\(waits)")
     }
 
     /// The Notifications tab: a chat whose conversation Messages shows lives there, so only the rest,

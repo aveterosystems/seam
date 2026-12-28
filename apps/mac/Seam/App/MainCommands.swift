@@ -2,7 +2,7 @@
 import SeamSession
 import SwiftUI
 
-/// The main window's menus: View switches tabs (⌘1–⌘3, opening the window if it's closed),
+/// The main window's menus: View switches tabs (⌘1–⌘4, opening the window if it's closed),
 /// Conversation starts one and moves between them (⌘N; ⌃Tab ⌃⇧Tab, as Messages has them, and ⌘↓ ⌘↑
 /// outside text fields, from WindowKeys), and Edit › Find searches them (⌘F, on Messages).
 struct MainCommands: Commands {
@@ -12,6 +12,13 @@ struct MainCommands: Commands {
         CommandGroup(before: .toolbar) {
             TabCommands(controller: controller)
             Divider()
+        }
+        CommandGroup(before: .saveItem) {
+            if FilesLooks.inBuild(version: Bundle.main.shortVersion) {
+                Button("Save a copy") { controller.saveCopy(of: controller.files.selectedRow) }
+                    .keyboardShortcut("s")
+                    .disabled(!controller.canSaveCopy)
+            }
         }
         CommandMenu("Conversation") { ConversationCommands(controller: controller) }
         CommandGroup(after: .textEditing) { FindCommand(controller: controller) }
@@ -25,7 +32,7 @@ private struct TabCommands: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        ForEach(MainTab.allCases, id: \.self) { tab in
+        ForEach(MainTab.shown(version: Bundle.main.shortVersion), id: \.self) { tab in
             Button(tab.title) { controller.open(.tab(tab), openWindow) }
                 .keyboardShortcut(KeyEquivalent(tab.key))
         }

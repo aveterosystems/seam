@@ -1083,6 +1083,17 @@ public protocol ComputerProtocol: AnyObject, Sendable {
     func feature(command: FeatureCommand) 
     
     /**
+     * A file for Seam's own viewer, while its transfer is open (`FileStep` Picture or Text).
+     */
+    func file(id: UInt64)  -> OpenFile?
+    
+    /**
+     * The folder on screen: a seam.v1.FolderPage with every entry so far, for the view that said
+     * this `FilesView.entries_version`. None once a newer view is on its way.
+     */
+    func folderEntries(version: UInt64)  -> Data?
+    
+    /**
      * The phone apps' icon PNGs, by app id.
      */
     func icons()  -> [String: Data]
@@ -1109,6 +1120,11 @@ public protocol ComputerProtocol: AnyObject, Sendable {
     func setWifi(on: Bool) 
     
     func startPairing(name: String) 
+    
+    /**
+     * A file's thumbnail (a JPEG) by its seam.v1.FilePath, once it's here and if it has one.
+     */
+    func thumbnail(path: Data)  -> Data?
     
     func unpair() 
     
@@ -1226,6 +1242,33 @@ open func feature(command: FeatureCommand)  {try! rustCall() {
 }
     
     /**
+     * A file for Seam's own viewer, while its transfer is open (`FileStep` Picture or Text).
+     */
+open func file(id: UInt64) -> OpenFile?  {
+    return try!  FfiConverterOptionTypeOpenFile.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_seam_ffi_fn_method_computer_file(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(id),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The folder on screen: a seam.v1.FolderPage with every entry so far, for the view that said
+     * this `FilesView.entries_version`. None once a newer view is on its way.
+     */
+open func folderEntries(version: UInt64) -> Data?  {
+    return try!  FfiConverterOptionData.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_seam_ffi_fn_method_computer_folder_entries(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(version),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * The phone apps' icon PNGs, by app id.
      */
 open func icons() -> [String: Data]  {
@@ -1306,6 +1349,19 @@ open func startPairing(name: String)  {try! rustCall() {
         FfiConverterString.lower(name),uniffiCallStatus
     )
 }
+}
+    
+    /**
+     * A file's thumbnail (a JPEG) by its seam.v1.FilePath, once it's here and if it has one.
+     */
+open func thumbnail(path: Data) -> Data?  {
+    return try!  FfiConverterOptionData.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_seam_ffi_fn_method_computer_thumbnail(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(path),uniffiCallStatus
+    )
+})
 }
     
 open func unpair()  {try! rustCall() {
@@ -6412,14 +6468,16 @@ public struct FeatureViews: Equatable, Hashable {
     public var notifications: NotificationsView
     public var status: StatusView
     public var messages: MessagesView
+    public var files: FilesView
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(clipboard: ClipboardView, notifications: NotificationsView, status: StatusView, messages: MessagesView) {
+    public init(clipboard: ClipboardView, notifications: NotificationsView, status: StatusView, messages: MessagesView, files: FilesView) {
         self.clipboard = clipboard
         self.notifications = notifications
         self.status = status
         self.messages = messages
+        self.files = files
     }
 
     
@@ -6441,7 +6499,8 @@ public struct FfiConverterTypeFeatureViews: FfiConverterRustBuffer {
                 clipboard: FfiConverterTypeClipboardView.read(from: &buf), 
                 notifications: FfiConverterTypeNotificationsView.read(from: &buf), 
                 status: FfiConverterTypeStatusView.read(from: &buf), 
-                messages: FfiConverterTypeMessagesView.read(from: &buf)
+                messages: FfiConverterTypeMessagesView.read(from: &buf), 
+                files: FfiConverterTypeFilesView.read(from: &buf)
         )
     }
 
@@ -6450,6 +6509,7 @@ public struct FfiConverterTypeFeatureViews: FfiConverterRustBuffer {
         FfiConverterTypeNotificationsView.write(value.notifications, into: &buf)
         FfiConverterTypeStatusView.write(value.status, into: &buf)
         FfiConverterTypeMessagesView.write(value.messages, into: &buf)
+        FfiConverterTypeFilesView.write(value.files, into: &buf)
     }
 }
 
@@ -6466,6 +6526,205 @@ public func FfiConverterTypeFeatureViews_lift(_ buf: RustBuffer) throws -> Featu
 #endif
 public func FfiConverterTypeFeatureViews_lower(_ value: FeatureViews) -> RustBuffer {
     return FfiConverterTypeFeatureViews.lower(value)
+}
+
+
+/**
+ * A file on its way, or open. It stays until `FileDone`.
+ */
+public struct FileTransfer: Equatable, Hashable {
+    public var id: UInt64
+    /**
+     * seam.v1.FilePath.
+     */
+    public var path: Data
+    /**
+     * As it will be called on this Mac.
+     */
+    public var name: String
+    public var purpose: FilePurpose
+    public var size: UInt64
+    public var got: UInt64
+    public var step: FileStep
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: UInt64, 
+        /**
+         * seam.v1.FilePath.
+         */path: Data, 
+        /**
+         * As it will be called on this Mac.
+         */name: String, purpose: FilePurpose, size: UInt64, got: UInt64, step: FileStep) {
+        self.id = id
+        self.path = path
+        self.name = name
+        self.purpose = purpose
+        self.size = size
+        self.got = got
+        self.step = step
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FileTransfer: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFileTransfer: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FileTransfer {
+        return
+            try FileTransfer(
+                id: FfiConverterUInt64.read(from: &buf), 
+                path: FfiConverterData.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                purpose: FfiConverterTypeFilePurpose.read(from: &buf), 
+                size: FfiConverterUInt64.read(from: &buf), 
+                got: FfiConverterUInt64.read(from: &buf), 
+                step: FfiConverterTypeFileStep.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FileTransfer, into buf: inout [UInt8]) {
+        FfiConverterUInt64.write(value.id, into: &buf)
+        FfiConverterData.write(value.path, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterTypeFilePurpose.write(value.purpose, into: &buf)
+        FfiConverterUInt64.write(value.size, into: &buf)
+        FfiConverterUInt64.write(value.got, into: &buf)
+        FfiConverterTypeFileStep.write(value.step, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFileTransfer_lift(_ buf: RustBuffer) throws -> FileTransfer {
+    return try FfiConverterTypeFileTransfer.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFileTransfer_lower(_ value: FileTransfer) -> RustBuffer {
+    return FfiConverterTypeFileTransfer.lower(value)
+}
+
+
+public struct FilesView: Equatable, Hashable {
+    /**
+     * The phone can show its files.
+     */
+    public var available: Bool
+    /**
+     * seam.v1.FilePath: the folder on screen. Empty: the places.
+     */
+    public var path: Data
+    public var order: FileOrder
+    public var step: FolderStep
+    /**
+     * Goes up when the entries change: read them with `Computer.folder_entries`. They're not
+     * here because a folder can hold thousands, and a view comes with every bit of a transfer.
+     */
+    public var entriesVersion: UInt64
+    /**
+     * Entries in the whole folder.
+     */
+    public var total: UInt32
+    /**
+     * Goes up when a thumbnail arrives.
+     */
+    public var thumbnailsVersion: UInt64
+    public var transfers: [FileTransfer]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The phone can show its files.
+         */available: Bool, 
+        /**
+         * seam.v1.FilePath: the folder on screen. Empty: the places.
+         */path: Data, order: FileOrder, step: FolderStep, 
+        /**
+         * Goes up when the entries change: read them with `Computer.folder_entries`. They're not
+         * here because a folder can hold thousands, and a view comes with every bit of a transfer.
+         */entriesVersion: UInt64, 
+        /**
+         * Entries in the whole folder.
+         */total: UInt32, 
+        /**
+         * Goes up when a thumbnail arrives.
+         */thumbnailsVersion: UInt64, transfers: [FileTransfer]) {
+        self.available = available
+        self.path = path
+        self.order = order
+        self.step = step
+        self.entriesVersion = entriesVersion
+        self.total = total
+        self.thumbnailsVersion = thumbnailsVersion
+        self.transfers = transfers
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FilesView: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFilesView: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FilesView {
+        return
+            try FilesView(
+                available: FfiConverterBool.read(from: &buf), 
+                path: FfiConverterData.read(from: &buf), 
+                order: FfiConverterTypeFileOrder.read(from: &buf), 
+                step: FfiConverterTypeFolderStep.read(from: &buf), 
+                entriesVersion: FfiConverterUInt64.read(from: &buf), 
+                total: FfiConverterUInt32.read(from: &buf), 
+                thumbnailsVersion: FfiConverterUInt64.read(from: &buf), 
+                transfers: FfiConverterSequenceTypeFileTransfer.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FilesView, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.available, into: &buf)
+        FfiConverterData.write(value.path, into: &buf)
+        FfiConverterTypeFileOrder.write(value.order, into: &buf)
+        FfiConverterTypeFolderStep.write(value.step, into: &buf)
+        FfiConverterUInt64.write(value.entriesVersion, into: &buf)
+        FfiConverterUInt32.write(value.total, into: &buf)
+        FfiConverterUInt64.write(value.thumbnailsVersion, into: &buf)
+        FfiConverterSequenceTypeFileTransfer.write(value.transfers, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFilesView_lift(_ buf: RustBuffer) throws -> FilesView {
+    return try FfiConverterTypeFilesView.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFilesView_lower(_ value: FilesView) -> RustBuffer {
+    return FfiConverterTypeFilesView.lower(value)
 }
 
 
@@ -7358,6 +7617,63 @@ public func FfiConverterTypeNotificationsView_lift(_ buf: RustBuffer) throws -> 
 #endif
 public func FfiConverterTypeNotificationsView_lower(_ value: NotificationsView) -> RustBuffer {
     return FfiConverterTypeNotificationsView.lower(value)
+}
+
+
+/**
+ * A file for Seam's own viewer, in memory only.
+ */
+public struct OpenFile: Equatable, Hashable {
+    public var name: String
+    public var data: Data
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(name: String, data: Data) {
+        self.name = name
+        self.data = data
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension OpenFile: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeOpenFile: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> OpenFile {
+        return
+            try OpenFile(
+                name: FfiConverterString.read(from: &buf), 
+                data: FfiConverterData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: OpenFile, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterData.write(value.data, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOpenFile_lift(_ buf: RustBuffer) throws -> OpenFile {
+    return try FfiConverterTypeOpenFile.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOpenFile_lower(_ value: OpenFile) -> RustBuffer {
+    return FfiConverterTypeOpenFile.lower(value)
 }
 
 
@@ -8659,6 +8975,49 @@ public enum FeatureCommand: Equatable, Hashable {
      * its Allow again.
      */
     case askToAllowMessages
+    /**
+     * Show this folder (a seam.v1.FilePath; empty: the places). Asked again even if it's the one
+     * on screen.
+     */
+    case showFolder(path: Data, order: FileOrder
+    )
+    /**
+     * The list was scrolled near its end: the next page.
+     */
+    case moreFiles
+    /**
+     * Show the phone's Allow for Files again.
+     */
+    case askToAllowFiles
+    /**
+     * The pictures on screen now that have no thumbnail yet, as seam.v1.FilePath.
+     */
+    case wantThumbnails(paths: [Data]
+    )
+    /**
+     * Open or save a file: its seam.v1.FilePath and seam.v1.FileEntry. It joins
+     * `FilesView.transfers`.
+     */
+    case fetchFile(path: Data, entry: Data, purpose: FilePurpose
+    )
+    /**
+     * Yes to a large file through Tor.
+     */
+    case getFileAnyway(id: UInt64
+    )
+    case waitForWifiForFile(id: UInt64
+    )
+    case retryFile(id: UInt64
+    )
+    /**
+     * Stop it, or close what it opened: nothing of it is kept.
+     */
+    case fileDone(id: UInt64
+    )
+    /**
+     * The Files tab closed. Files on their way go on.
+     */
+    case closeFolder
 
 
 
@@ -8726,6 +9085,33 @@ public struct FfiConverterTypeFeatureCommand: FfiConverterRustBuffer {
         case 17: return .refreshMessages
         
         case 18: return .askToAllowMessages
+        
+        case 19: return .showFolder(path: try FfiConverterData.read(from: &buf), order: try FfiConverterTypeFileOrder.read(from: &buf)
+        )
+        
+        case 20: return .moreFiles
+        
+        case 21: return .askToAllowFiles
+        
+        case 22: return .wantThumbnails(paths: try FfiConverterSequenceData.read(from: &buf)
+        )
+        
+        case 23: return .fetchFile(path: try FfiConverterData.read(from: &buf), entry: try FfiConverterData.read(from: &buf), purpose: try FfiConverterTypeFilePurpose.read(from: &buf)
+        )
+        
+        case 24: return .getFileAnyway(id: try FfiConverterUInt64.read(from: &buf)
+        )
+        
+        case 25: return .waitForWifiForFile(id: try FfiConverterUInt64.read(from: &buf)
+        )
+        
+        case 26: return .retryFile(id: try FfiConverterUInt64.read(from: &buf)
+        )
+        
+        case 27: return .fileDone(id: try FfiConverterUInt64.read(from: &buf)
+        )
+        
+        case 28: return .closeFolder
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -8827,6 +9213,56 @@ public struct FfiConverterTypeFeatureCommand: FfiConverterRustBuffer {
         case .askToAllowMessages:
             writeInt(&buf, Int32(18))
         
+        
+        case let .showFolder(path,order):
+            writeInt(&buf, Int32(19))
+            FfiConverterData.write(path, into: &buf)
+            FfiConverterTypeFileOrder.write(order, into: &buf)
+            
+        
+        case .moreFiles:
+            writeInt(&buf, Int32(20))
+        
+        
+        case .askToAllowFiles:
+            writeInt(&buf, Int32(21))
+        
+        
+        case let .wantThumbnails(paths):
+            writeInt(&buf, Int32(22))
+            FfiConverterSequenceData.write(paths, into: &buf)
+            
+        
+        case let .fetchFile(path,entry,purpose):
+            writeInt(&buf, Int32(23))
+            FfiConverterData.write(path, into: &buf)
+            FfiConverterData.write(entry, into: &buf)
+            FfiConverterTypeFilePurpose.write(purpose, into: &buf)
+            
+        
+        case let .getFileAnyway(id):
+            writeInt(&buf, Int32(24))
+            FfiConverterUInt64.write(id, into: &buf)
+            
+        
+        case let .waitForWifiForFile(id):
+            writeInt(&buf, Int32(25))
+            FfiConverterUInt64.write(id, into: &buf)
+            
+        
+        case let .retryFile(id):
+            writeInt(&buf, Int32(26))
+            FfiConverterUInt64.write(id, into: &buf)
+            
+        
+        case let .fileDone(id):
+            writeInt(&buf, Int32(27))
+            FfiConverterUInt64.write(id, into: &buf)
+            
+        
+        case .closeFolder:
+            writeInt(&buf, Int32(28))
+        
         }
     }
 }
@@ -8844,6 +9280,604 @@ public func FfiConverterTypeFeatureCommand_lift(_ buf: RustBuffer) throws -> Fea
 #endif
 public func FfiConverterTypeFeatureCommand_lower(_ value: FeatureCommand) -> RustBuffer {
     return FfiConverterTypeFeatureCommand.lower(value)
+}
+
+
+
+/**
+ * Why a file didn't come.
+ */
+
+public enum FileFault: Equatable, Hashable {
+    
+    case phone(why: FileRefusal
+    )
+    /**
+     * Nothing here opens this kind: it can only be saved.
+     */
+    case onlySave
+    case noSpace
+    /**
+     * Writing it to disk failed.
+     */
+    case disk
+    case noAnswer
+    /**
+     * What came isn't what the phone said it would send.
+     */
+    case damaged
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension FileFault: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFileFault: FfiConverterRustBuffer {
+    typealias SwiftType = FileFault
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FileFault {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .phone(why: try FfiConverterTypeFileRefusal.read(from: &buf)
+        )
+        
+        case 2: return .onlySave
+        
+        case 3: return .noSpace
+        
+        case 4: return .disk
+        
+        case 5: return .noAnswer
+        
+        case 6: return .damaged
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: FileFault, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .phone(why):
+            writeInt(&buf, Int32(1))
+            FfiConverterTypeFileRefusal.write(why, into: &buf)
+            
+        
+        case .onlySave:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .noSpace:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .disk:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .noAnswer:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .damaged:
+            writeInt(&buf, Int32(6))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFileFault_lift(_ buf: RustBuffer) throws -> FileFault {
+    return try FfiConverterTypeFileFault.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFileFault_lower(_ value: FileFault) -> RustBuffer {
+    return FfiConverterTypeFileFault.lower(value)
+}
+
+
+
+/**
+ * How a folder is sorted. The phone sorts it, so a page is always the right one.
+ */
+
+public enum FileOrder: Equatable, Hashable {
+    
+    case newest
+    case name
+    case size
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension FileOrder: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFileOrder: FfiConverterRustBuffer {
+    typealias SwiftType = FileOrder
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FileOrder {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .newest
+        
+        case 2: return .name
+        
+        case 3: return .size
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: FileOrder, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .newest:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .name:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .size:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFileOrder_lift(_ buf: RustBuffer) throws -> FileOrder {
+    return try FfiConverterTypeFileOrder.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFileOrder_lower(_ value: FileOrder) -> RustBuffer {
+    return FfiConverterTypeFileOrder.lower(value)
+}
+
+
+
+
+public enum FilePurpose: Equatable, Hashable {
+    
+    /**
+     * To look at: in Seam's viewer, or in Quick Look.
+     */
+    case `open`
+    /**
+     * A copy, which the app puts where the user chose.
+     */
+    case save
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension FilePurpose: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFilePurpose: FfiConverterRustBuffer {
+    typealias SwiftType = FilePurpose
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FilePurpose {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .`open`
+        
+        case 2: return .save
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: FilePurpose, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .`open`:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .save:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFilePurpose_lift(_ buf: RustBuffer) throws -> FilePurpose {
+    return try FfiConverterTypeFilePurpose.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFilePurpose_lower(_ value: FilePurpose) -> RustBuffer {
+    return FfiConverterTypeFilePurpose.lower(value)
+}
+
+
+
+/**
+ * Why the phone said no.
+ */
+
+public enum FileRefusal: Equatable, Hashable {
+    
+    /**
+     * Nobody has said yes on the phone yet; it's asking.
+     */
+    case notAllowed
+    case turnedOff
+    /**
+     * Yes in Seam, but Android's own permission is missing.
+     */
+    case noPermission
+    case notFound
+    /**
+     * No longer the file it was when reading it began.
+     */
+    case changed
+    case cantRead
+    case busy
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension FileRefusal: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFileRefusal: FfiConverterRustBuffer {
+    typealias SwiftType = FileRefusal
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FileRefusal {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .notAllowed
+        
+        case 2: return .turnedOff
+        
+        case 3: return .noPermission
+        
+        case 4: return .notFound
+        
+        case 5: return .changed
+        
+        case 6: return .cantRead
+        
+        case 7: return .busy
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: FileRefusal, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .notAllowed:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .turnedOff:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .noPermission:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .notFound:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .changed:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .cantRead:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .busy:
+            writeInt(&buf, Int32(7))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFileRefusal_lift(_ buf: RustBuffer) throws -> FileRefusal {
+    return try FfiConverterTypeFileRefusal.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFileRefusal_lower(_ value: FileRefusal) -> RustBuffer {
+    return FfiConverterTypeFileRefusal.lower(value)
+}
+
+
+
+/**
+ * Where a file on its way is. Not `Debug`: a kept file's path ends in its name.
+ */
+
+public enum FileStep: Equatable, Hashable {
+    
+    /**
+     * Its turn hasn't come, or the phone can't be reached now.
+     */
+    case waiting
+    /**
+     * Large, and only Tor is there: Get it, or wait for Same Wi‑Fi.
+     */
+    case askFirst
+    case waitingForWifi
+    case coming
+    /**
+     * Whole, for Seam's own viewer: `Computer.file(id)` has it.
+     */
+    case picture
+    case text
+    /**
+     * Whole, on disk for a while: for Quick Look, or to copy where the user chose.
+     */
+    case kept(path: String
+    )
+    case failed(fault: FileFault
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension FileStep: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFileStep: FfiConverterRustBuffer {
+    typealias SwiftType = FileStep
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FileStep {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .waiting
+        
+        case 2: return .askFirst
+        
+        case 3: return .waitingForWifi
+        
+        case 4: return .coming
+        
+        case 5: return .picture
+        
+        case 6: return .text
+        
+        case 7: return .kept(path: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 8: return .failed(fault: try FfiConverterTypeFileFault.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: FileStep, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .waiting:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .askFirst:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .waitingForWifi:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .coming:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .picture:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .text:
+            writeInt(&buf, Int32(6))
+        
+        
+        case let .kept(path):
+            writeInt(&buf, Int32(7))
+            FfiConverterString.write(path, into: &buf)
+            
+        
+        case let .failed(fault):
+            writeInt(&buf, Int32(8))
+            FfiConverterTypeFileFault.write(fault, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFileStep_lift(_ buf: RustBuffer) throws -> FileStep {
+    return try FfiConverterTypeFileStep.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFileStep_lower(_ value: FileStep) -> RustBuffer {
+    return FfiConverterTypeFileStep.lower(value)
+}
+
+
+
+/**
+ * What the folder on screen is doing.
+ */
+
+public enum FolderStep: Equatable, Hashable {
+    
+    /**
+     * Nothing asked for yet.
+     */
+    case closed
+    case loading
+    case ready
+    case refused(why: FileRefusal
+    )
+    /**
+     * Asked, and nothing came back.
+     */
+    case noAnswer
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension FolderStep: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFolderStep: FfiConverterRustBuffer {
+    typealias SwiftType = FolderStep
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FolderStep {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .closed
+        
+        case 2: return .loading
+        
+        case 3: return .ready
+        
+        case 4: return .refused(why: try FfiConverterTypeFileRefusal.read(from: &buf)
+        )
+        
+        case 5: return .noAnswer
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: FolderStep, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .closed:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .loading:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .ready:
+            writeInt(&buf, Int32(3))
+        
+        
+        case let .refused(why):
+            writeInt(&buf, Int32(4))
+            FfiConverterTypeFileRefusal.write(why, into: &buf)
+            
+        
+        case .noAnswer:
+            writeInt(&buf, Int32(5))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFolderStep_lift(_ buf: RustBuffer) throws -> FolderStep {
+    return try FfiConverterTypeFolderStep.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFolderStep_lower(_ value: FolderStep) -> RustBuffer {
+    return FfiConverterTypeFolderStep.lower(value)
 }
 
 
@@ -11065,6 +12099,30 @@ fileprivate struct FfiConverterOptionTypeFullPicture: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeOpenFile: FfiConverterRustBuffer {
+    typealias SwiftType = OpenFile?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeOpenFile.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeOpenFile.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypePasteboardItem: FfiConverterRustBuffer {
     typealias SwiftType = PasteboardItem?
 
@@ -11445,6 +12503,31 @@ fileprivate struct FfiConverterSequenceTypeClipRecord: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeClipRecord.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeFileTransfer: FfiConverterRustBuffer {
+    typealias SwiftType = [FileTransfer]
+
+    public static func write(_ value: [FileTransfer], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeFileTransfer.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [FileTransfer] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [FileTransfer]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeFileTransfer.read(from: &buf))
         }
         return seq
     }
@@ -11855,6 +12938,18 @@ public func thumbnailSide() -> UInt32  {
 })
 }
 /**
+ * What a file from the phone is called on this Mac, for the save panel: never a name that hides,
+ * leads to another folder, or reads as a different kind of file than it is.
+ */
+public func fileNameHere(name: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_seam_ffi_fn_func_file_name_here(
+        FfiConverterString.lower(name),uniffiCallStatus
+    )
+})
+}
+/**
  * "12 min ago", "today at 14:02"; `just_now` for under a minute ("just now", or "now").
  */
 public func agoWords(atMs: Int64, nowMs: Int64, justNow: String, time: TimeWords) -> String  {
@@ -12245,6 +13340,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_seam_ffi_checksum_func_thumbnail_side() != 53049) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_seam_ffi_checksum_func_file_name_here() != 38256) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_seam_ffi_checksum_func_ago_words() != 35036) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -12479,6 +13577,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_seam_ffi_checksum_method_computer_feature() != 49323) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_seam_ffi_checksum_method_computer_file() != 16896) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_seam_ffi_checksum_method_computer_folder_entries() != 52820) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_seam_ffi_checksum_method_computer_icons() != 19198) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -12501,6 +13605,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_seam_ffi_checksum_method_computer_start_pairing() != 24198) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_seam_ffi_checksum_method_computer_thumbnail() != 24815) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_seam_ffi_checksum_method_computer_unpair() != 20148) {

@@ -9,7 +9,7 @@ import SeamSession
 /// The app's one live object. Seam itself runs in the Rust core's `Computer` (seam-computer:
 /// delivery, the pause, paths, pairing and the features' logic); this supplies the Mac's side of
 /// it, keeps the settings, and turns its snapshots into what the screens show. The screens watch
-/// the features (`clipboard`, `notifications`, `status`, `messages`) directly.
+/// the features (`clipboard`, `notifications`, `status`, `messages`, `files`) directly.
 @MainActor @Observable
 final class SeamController {
     /// The connection switches (Settings › Connection), as the core keeps them. At least one stays on.
@@ -32,6 +32,7 @@ final class SeamController {
     let notifications = NotificationsFeature()
     let status = StatusFeature()
     let messages = MessagesFeature()
+    let files = FilesFeature()
     /// The popover's list and what it asks of the windows.
     let inbox = InboxState()
     /// Clipboard both ways (menu toggle, on by default).
@@ -96,11 +97,18 @@ final class SeamController {
         clipboard.computer = computer
         notifications.computer = computer
         messages.computer = computer
+        files.core = computer
         banners.conversation = { [weak self] n in self?.conversation(for: n) }
         banners.onMarkRead = { [weak self] key in self?.markReadFromBanner(key) }
         banners.start(onAction: { [weak self] action in self?.notifications.act(action) },
                       onOpen: { [weak self] key in self?.openFromBanner(key) })
         watchSystem()
+    }
+
+    /// Seam quits: nothing opened from the phone stays on this Mac.
+    func quit() {
+        guard computer != nil, let folder = try? Self.dataFolder() else { return }
+        FilesDisk.clear(in: folder)
     }
 
     /// Only after the user agreed: a new identity, the old files kept aside.
@@ -163,6 +171,7 @@ final class SeamController {
         notifications.show(s.features?.notifications)
         status.show(s.features?.status)
         messages.show(s.features?.messages, capabilities: session?.phoneCapabilities ?? [], phone: session?.phone?.id)
+        files.show(session?.phone == nil ? nil : s.features?.files)
         phoneCapabilities = session?.phoneCapabilities ?? []
         if !messages.allowPending, inbox.askedToAllow { inbox.askedToAllow = false } // answered, or another phone
         refreshLink()
@@ -404,7 +413,7 @@ final class SeamController {
         demoCode = "482 913"
         opened = true
         paused = input.pausedUntilMs != nil
-        phoneCapabilities = [PauseChoice.capability]
+        phoneCapabilities = [PauseChoice.capability] + DemoFiles.capabilities
         pairedAt = Calendar.current.date(from: DateComponents(year: 2026, month: 9, day: 14))
     }
 

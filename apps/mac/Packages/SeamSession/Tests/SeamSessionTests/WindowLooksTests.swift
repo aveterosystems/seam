@@ -18,8 +18,8 @@ import Testing
     private func until(_ end: Date, _ now: Date) -> String { untilWords(untilMs: end.ms, nowMs: now.ms, time: SystemTime.shared) }
 
     @Test func tabsAreInToolbarOrderWithTheirShortcuts() {
-        #expect(MainTab.allCases.map(\.title) == ["Messages", "Notifications", "Clipboard"])
-        #expect(MainTab.allCases.map(\.key) == ["1", "2", "3"])
+        #expect(MainTab.allCases.map(\.title) == ["Messages", "Notifications", "Clipboard", "Files"])
+        #expect(MainTab.allCases.map(\.key) == ["1", "2", "3", "4"])
     }
 
     @Test func theWindowOpensOnMessagesOnlyWhenThePhoneSpeaksIt() {
@@ -66,6 +66,8 @@ import Testing
         let seen = now.addingTimeInterval(-12 * 60)
         let away = WindowLooks.stateBar(name: "Pixel 9", link: link(lastSeen: seen), pausedUntil: nil, lastSeen: seen, now: now)
         #expect(away == StateBarLook(paused: false, text: "Pixel 9 is offline, last seen 12 min ago. Replies wait and send when it's back."))
+        let files = WindowLooks.stateBar(name: "Pixel 9", link: link(lastSeen: seen), pausedUntil: nil, lastSeen: seen, files: true, now: now)
+        #expect(files?.text == "Pixel 9 is offline, last seen 12 min ago.")
         let gone = WindowLooks.stateBar(name: "Pixel 9", link: link(lastSeen: now), pausedUntil: nil, lastSeen: now, now: now)
         #expect(gone?.text == "Pixel 9 just went offline. Replies wait and send when it's back.")
     }

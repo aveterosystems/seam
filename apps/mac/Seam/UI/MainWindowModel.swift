@@ -4,12 +4,12 @@ import SeamProtocol
 import SeamSession
 import SwiftUI
 
-/// The main window's own state, kept on the controller so the menu bar's commands (⌘1–⌘3, ⌘N,
+/// The main window's own state, kept on the controller so the menu bar's commands (⌘1–⌘4, ⌘N,
 /// ⌘↑ ⌘↓, ⌘F), the popover and the window all change the same thing. The tab survives a relaunch.
 @MainActor @Observable
 final class MainWindowModel {
     /// Nil until the user picks one: then Messages if the phone speaks it, else Notifications.
-    var chosen: MainTab? = UserDefaults.standard.string(forKey: "mainTab").flatMap(MainTab.init) {
+    var chosen: MainTab? = MainTab.saved(UserDefaults.standard.string(forKey: "mainTab"), version: Bundle.main.shortVersion) {
         didSet { UserDefaults.standard.set(chosen?.rawValue, forKey: "mainTab") }
     }
     /// Settings, open at this section, in place of the tab. Nil shows the tab, or pairing with no phone.
@@ -150,7 +150,7 @@ extension SeamController {
     }
 }
 
-/// The window's keys that no menu can have. ⌘↑ and ⌘↓ move between conversations, except in a text
+/// The window's keys that no menu can have. ⌘↑ and ⌘↓ move between conversations (in Files, between folders), except in a text
 /// field, where they keep moving to the start and end of the text: a menu shortcut would take them
 /// from the field first. Escape works wherever the keyboard is, even on nothing.
 @MainActor
@@ -180,6 +180,13 @@ enum WindowKeys {
             }
             guard flags == .command, event.keyCode == 125 || event.keyCode == 126, controller.page.tab != nil,
                   !(window.firstResponder is NSText) else { return event }
+            // In Files they go up a folder and into one, as in Finder
+            if controller.page == .tab(.files) {
+                if event.keyCode == 126 { return controller.files.up() ? nil : event }
+                guard let row = controller.files.selectedRow else { return event }
+                controller.files.open(row)
+                return nil
+            }
             return controller.moveConversation(event.keyCode == 125 ? 1 : -1) ? nil : event
         }
     }

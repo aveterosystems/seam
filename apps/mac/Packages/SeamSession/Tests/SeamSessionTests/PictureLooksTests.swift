@@ -28,6 +28,27 @@ import UniformTypeIdentifiers
         return out as Data
     }
 
+    /// A few hundred bytes that say they're 60,000 pixels square.
+    @Test func aSmallFileNeverUnpacksIntoGigabytes() {
+        #expect(PicturePrep.thumbnail(Self.picture(300, 200), side: 100)?.width == 100)
+        var bomb = [UInt8](Self.picture(16, 16))
+        let side: [UInt8] = [0, 0, 0xEA, 0x60]
+        bomb.replaceSubrange(16..<24, with: side + side)
+        // The header's checksum, so it's the size that stops it and not a broken file
+        var crc = UInt32.max
+        for byte in bomb[12..<29] {
+            crc ^= UInt32(byte)
+            for _ in 0..<8 { crc = crc & 1 == 1 ? (crc >> 1) ^ 0xEDB8_8320 : crc >> 1 }
+        }
+        crc = ~crc
+        bomb.replaceSubrange(29..<33, with: withUnsafeBytes(of: crc.bigEndian) { [UInt8]($0) })
+        let refused = PicturePrep.thumbnail(Data(bomb), side: 100) == nil
+        #expect(refused)
+        #expect(PicturePrep.fits(width: 16_320, height: 12_240, jpeg: true), "a 200 MP photo")
+        #expect(!PicturePrep.fits(width: 16_320, height: 12_240, jpeg: false))
+        #expect(!PicturePrep.fits(width: .max, height: .max, jpeg: true) && !PicturePrep.fits(width: 0, height: 5, jpeg: true))
+    }
+
     @Test func aBigPictureBecomesAJpegWithinTheSendLimitsAspectKept() throws {
         let p = try #require(PicturePrep.prepare(Self.picture(4000, 3000)))
         #expect(p.mime == "image/jpeg")

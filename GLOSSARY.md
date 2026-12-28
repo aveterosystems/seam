@@ -104,6 +104,14 @@ _Avoid_: remote input, realtime feature
 The computer makes the phone ring at full volume, even on silent.
 _Avoid_: ping, locate
 
+**Files**:
+The feature that lets the computer look through the phone's folders, open a file and save a copy. It only ever reads: nothing on the phone can be changed from the computer. It needs a one-time Allow on the phone and Android's own All files access; its switch ("Show on your computer") withdraws the first. The Play build doesn't have it.
+_Avoid_: file manager, file sharing, file transfer (sending a file is a separate feature)
+
+**Place**:
+A folder Files goes to in one click: Camera, Screenshots, Downloads, Documents, internal storage or an SD card. The phone says which ones it has.
+_Avoid_: shortcut, favourite, location
+
 **Picture**:
 An image in a conversation, sent or received as part of a text. Seam's own screens call it a picture everywhere ("Picture from Sam", "Add Picture", "Couldn't Get This Picture"); a chat app's own label for an attachment ("Photo") is shown as the phone gives it.
 _Avoid_: image, MMS, photo (outside a Photo request)

@@ -8,7 +8,7 @@ import SwiftUI
 
 /// Debug builds only: `SEAM_DEMO=online|tor|offline|low|paused` shows made-up phone state in the
 /// popover and Settings (and `SEAM_DEMO_MESSAGES=<state>` the main window's Messages, DemoMessages), so every state can be looked at (and captured)
-/// without a phone. `SEAM_DEMO_PANE` picks the Settings section, `SEAM_DEMO_PAIRING=code|check|sending|paired|expired|failed`
+/// without a phone. `SEAM_DEMO_FILES=<state>` is the same for Files (DemoFiles). `SEAM_DEMO_PANE` picks the Settings section, `SEAM_DEMO_PAIRING=code|check|sending|paired|expired|failed`
 /// shows pairing in that state, and `SEAM_DEMO_LOOK=dark` picks the theme.
 /// The session never starts, so nothing is saved or sent.
 @MainActor
@@ -81,17 +81,23 @@ enum Demo {
             if messages.hasPrefix("paused") { look.pausedUntilMs = now.addingTimeInterval(3600).ms }
             controller.requestedMainPane = .messages
         }
+        // SEAM_DEMO_FILES=<state> (DemoFiles): the main window on Files, in that state
+        let files = env["SEAM_DEMO_FILES"]
+        if files == "paused" { look.pausedUntilMs = now.addingTimeInterval(3600).ms }
+        if files == "large" { look.route = .tor }
+        let filesAway = files == "offline" || files == "away"
         controller.demoPairing = env["SEAM_DEMO_PAIRING"].flatMap(pairing)
         let shown: Phone? = messages == "nophone" || env["SEAM_DEMO_PAIRING"] != nil ? nil : phone
         controller.showDemo(phone: shown, status: status, look: look, waiting: 0, settings: settings, notifications: notifications, clips: clips)
-        if mode == "offline" || mode == "low" || messages == "waiting" {
+        if mode == "offline" || mode == "low" || messages == "waiting" || filesAway {
             // Connected, then not: the popover says when it was last seen
             controller.showDemo(phone: shown, status: status, look: .offline, waiting: 3, settings: settings, notifications: notifications, clips: clips)
         }
+        DemoFiles.show(on: controller)
         if env["SEAM_DEMO_CLIPS"] == "off" { controller.setClipboardSync(false) }
         // SEAM_DEMO_MAIN=clipboard opens the main window on Clipboard; SEAM_DEMO_DETAILS opens the battery details
         if let tab = env["SEAM_DEMO_MAIN"].flatMap(MainTab.init) { controller.requestedMainPane = tab }
-        let onTab = messages != nil || env["SEAM_DEMO_MAIN"] != nil || env["SEAM_DEMO_PAIRING"] != nil || env["SEAM_DEMO_UITEST"] != nil
+        let onTab = messages != nil || files != nil || env["SEAM_DEMO_MAIN"] != nil || env["SEAM_DEMO_PAIRING"] != nil || env["SEAM_DEMO_UITEST"] != nil
         controller.main.settings = env["SEAM_DEMO_PANE"].flatMap(SettingsSection.init) ?? (onTab ? nil : .phone)
 
         // SEAM_DEMO_UITEST: the real menu bar popover only, for the real-input tests (SeamUITests), and

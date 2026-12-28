@@ -35,7 +35,7 @@ struct SettingsView: View {
 
     private var sections: some View {
         List(selection: Binding<SettingsSection?>(get: { section }, set: { if let s = $0 { controller.main.settings = s } })) {
-            ForEach(SettingsSection.allCases, id: \.self) { s in
+            ForEach(SettingsSection.allCases.filter { $0 != .files || FilesLooks.inBuild(version: Bundle.main.shortVersion) }, id: \.self) { s in
                 Label { Text(title(s)).lineLimit(1) } icon: { TintedIcon(symbol: s.symbol, color: s.color, size: 20) }
                     .tag(s)
             }
@@ -55,6 +55,7 @@ struct SettingsView: View {
         case .messages: MessagesSettingsPane(controller: controller)
         case .notifications: NotificationsSettingsPane(controller: controller)
         case .clipboard: ClipboardSettingsPane(controller: controller)
+        case .files: FilesSettingsPane(controller: controller)
         case .privacy: PrivacyPane(controller: controller)
         }
     }
@@ -66,6 +67,7 @@ struct SettingsView: View {
         case .messages: "Messages"
         case .notifications: "Notifications"
         case .clipboard: "Clipboard"
+        case .files: "Files"
         case .privacy: "Privacy"
         }
     }
@@ -79,6 +81,7 @@ extension SettingsSection {
         case .messages: "message"
         case .notifications: "bell"
         case .clipboard: "doc.on.clipboard"
+        case .files: "folder"
         case .privacy: "hand.raised"
         }
     }
@@ -90,6 +93,7 @@ extension SettingsSection {
         case .messages: Color(light: 0x34C759, dark: 0x30D158)
         case .notifications: Color(light: 0xFF3B30, dark: 0xFF453A)
         case .clipboard: Color(light: 0x007AFF, dark: 0x0A84FF)
+        case .files: SeamStyle.teal
         case .privacy: Color(light: 0x007AFF, dark: 0x0A84FF)
         }
     }

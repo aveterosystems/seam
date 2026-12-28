@@ -33,7 +33,21 @@ private func page(opened: Bool = true, problem: Bool = false, paired: Bool = tru
 }
 
 @Test func eachTabOpensItsOwnSettings() {
-    #expect(MainTab.allCases.map(\.settings) == [.messages, .notifications, .clipboard])
+    #expect(MainTab.allCases.map(\.settings) == [.messages, .notifications, .clipboard, .files])
+}
+
+@Test func aNightlyHasFilesAndAReleaseDoesnt() {
+    #expect(FilesLooks.inBuild(version: "0.6.1-nightly.202612280200", debug: false))
+    #expect(!FilesLooks.inBuild(version: "0.6.1", debug: false))
+}
+
+@Test func aSavedTabOpensOnlyWhereThisVersionHasIt() {
+    let nightly = "0.6.1-nightly.202612280200"
+    #expect(MainTab.saved("files", version: nightly) == .files)
+    // This test is a debug build, which always has Files
+    #expect(MainTab.saved("files", version: "0.6.1") == (FilesLooks.debugBuild ? .files : nil))
+    #expect(MainTab.saved("clipboard", version: "0.6.1") == .clipboard)
+    #expect(MainTab.saved("gone", version: nightly) == nil && MainTab.saved(nil, version: nightly) == nil)
 }
 
 @Test func pairedShowsForAMomentAndAPairBeingSentIsNeverHidden() {

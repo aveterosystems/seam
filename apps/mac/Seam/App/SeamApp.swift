@@ -55,6 +55,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
     }
+
+    func applicationWillTerminate(_ notification: Notification) { controller.quit() }
 }
 
 /// Asks before throwing anything away: a reset means a new identity, and pairing again.

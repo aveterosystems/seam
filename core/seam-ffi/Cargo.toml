@@ -19,8 +19,9 @@ required-features = ["bindgen"]
 
 [features]
 bindgen = ["uniffi/cli"]
-# The computer side (seam-computer) for the Mac; the phone's build leaves it out
-computer = ["dep:seam-computer", "dep:async-trait"]
+# The computer side (seam-computer) for the Mac; the phone's build leaves it out. The Mac has the
+# Files tab, so it says so to the phone
+computer = ["dep:seam-computer", "dep:async-trait", "seam-computer/files"]
 
 [dependencies]
 seam-core = { path = "../seam-core" }

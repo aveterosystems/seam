@@ -14,6 +14,7 @@ use seam_computer::session::{Phone, Reconnect, State, Warning};
 use seam_computer::{ClipSent, Event, Problem};
 
 use crate::clipboard::{AppPasteboard, ClipboardView, Pasteboard};
+use crate::folders::{self, Entries, FileOrder, FilePurpose};
 use crate::notifications::{AppNotificationCentre, NotificationCentre, NotificationsView};
 use crate::status::{AppBattery, Battery, StatusView};
 use crate::{PairingRequest, PeerPath, TorState};
@@ -197,6 +198,7 @@ pub struct FeatureViews {
     pub notifications: NotificationsView,
     pub status: StatusView,
     pub messages: crate::messages::MessagesView,
+    pub files: crate::folders::FilesView,
 }
 
 #[derive(uniffi::Record)]
@@ -281,12 +283,50 @@ pub enum FeatureCommand {
     /// The phone waits for Messages to be allowed there (`MessageSource.allow_pending`): show
     /// its Allow again.
     AskToAllowMessages,
+    /// Show this folder (a seam.v1.FilePath; empty: the places). Asked again even if it's the one
+    /// on screen.
+    ShowFolder {
+        path: Vec<u8>,
+        order: FileOrder,
+    },
+    /// The list was scrolled near its end: the next page.
+    MoreFiles,
+    /// Show the phone's Allow for Files again.
+    AskToAllowFiles,
+    /// The pictures on screen now that have no thumbnail yet, as seam.v1.FilePath.
+    WantThumbnails {
+        paths: Vec<Vec<u8>>,
+    },
+    /// Open or save a file: its seam.v1.FilePath and seam.v1.FileEntry. It joins
+    /// `FilesView.transfers`.
+    FetchFile {
+        path: Vec<u8>,
+        entry: Vec<u8>,
+        purpose: FilePurpose,
+    },
+    /// Yes to a large file through Tor.
+    GetFileAnyway {
+        id: u64,
+    },
+    WaitForWifiForFile {
+        id: u64,
+    },
+    RetryFile {
+        id: u64,
+    },
+    /// Stop it, or close what it opened: nothing of it is kept.
+    FileDone {
+        id: u64,
+    },
+    /// The Files tab closed. Files on their way go on.
+    CloseFolder,
 }
 
 /// Seam on this computer. Commands return at once; what they change arrives as a snapshot.
 #[derive(uniffi::Object)]
 pub struct Computer {
     inner: computer::Computer,
+    entries: Arc<Entries>,
 }
 
 #[uniffi::export]
@@ -301,6 +341,7 @@ impl Computer {
         same_wifi: Arc<dyn SameWifi>,
         listener: Arc<dyn ComputerListener>,
     ) -> Arc<Self> {
+        let entries = Arc::new(Entries::default());
         let l = settings.legacy;
         let settings = computer::Settings {
             folder: settings.folder.into(),
@@ -320,10 +361,11 @@ impl Computer {
             notifications: Arc::new(AppNotificationCentre(notifications)),
             battery: Arc::new(AppBattery(battery)),
             same_wifi: Arc::new(AppSameWifi(same_wifi)),
-            listener: Arc::new(AppListener(listener)),
+            listener: Arc::new(AppListener(listener, entries.clone())),
         };
         Arc::new(Self {
             inner: computer::Computer::start(settings, os),
+            entries,
         })
     }
 
@@ -384,11 +426,31 @@ impl Computer {
                 data: p.data.to_vec(),
             })
     }
+    /// The folder on screen: a seam.v1.FolderPage with every entry so far, for the view that said
+    /// this `FilesView.entries_version`. None once a newer view is on its way.
+    pub fn folder_entries(&self, version: u64) -> Option<Vec<u8>> {
+        self.entries.page(version)
+    }
+    /// A file's thumbnail (a JPEG) by its seam.v1.FilePath, once it's here and if it has one.
+    pub fn thumbnail(&self, path: Vec<u8>) -> Option<Vec<u8>> {
+        self.inner
+            .thumbnail(&folders::path(&path)?)
+            .map(|t| t.to_vec())
+    }
+    /// A file for Seam's own viewer, while its transfer is open (`FileStep` Picture or Text).
+    pub fn file(&self, id: u64) -> Option<crate::folders::OpenFile> {
+        self.inner.file(id).map(|c| crate::folders::OpenFile {
+            name: c.name,
+            data: c.data.to_vec(),
+        })
+    }
 }
 
 fn feature_command(c: FeatureCommand) -> Option<seam_computer::features::Command> {
     use prost::Message;
-    use seam_computer::features::{Command as C, clipboard, messages, notifications, status};
+    use seam_computer::features::{
+        Command as C, clipboard, files, messages, notifications, status,
+    };
     use seam_core::proto::v1;
     Some(match c {
         FeatureCommand::SetClipboardSync { on } => C::Clipboard(clipboard::Command::SetSync(on)),
@@ -453,6 +515,32 @@ fn feature_command(c: FeatureCommand) -> Option<seam_computer::features::Command
         FeatureCommand::LoadOlderMessages => C::Messages(messages::Command::LoadOlder),
         FeatureCommand::RefreshMessages => C::Messages(messages::Command::Refresh),
         FeatureCommand::AskToAllowMessages => C::Messages(messages::Command::AskAgain),
+        FeatureCommand::ShowFolder { path, order } => C::Files(files::Command::Show {
+            path: folders::path(&path)?,
+            sort: order.into(),
+        }),
+        FeatureCommand::MoreFiles => C::Files(files::Command::More),
+        FeatureCommand::AskToAllowFiles => C::Files(files::Command::AskAgain),
+        FeatureCommand::WantThumbnails { paths } => C::Files(files::Command::Thumbnails(
+            paths.iter().filter_map(|p| folders::path(p)).collect(),
+        )),
+        FeatureCommand::FetchFile {
+            path,
+            entry,
+            purpose,
+        } => C::Files(files::Command::Fetch {
+            path: folders::path(&path)?,
+            entry: v1::FileEntry::decode(entry.as_slice()).ok()?,
+            purpose: match purpose {
+                FilePurpose::Open => files::Purpose::Open,
+                FilePurpose::Save => files::Purpose::Save,
+            },
+        }),
+        FeatureCommand::GetFileAnyway { id } => C::Files(files::Command::GetAnyway(id)),
+        FeatureCommand::WaitForWifiForFile { id } => C::Files(files::Command::WaitForWifi(id)),
+        FeatureCommand::RetryFile { id } => C::Files(files::Command::Retry(id)),
+        FeatureCommand::FileDone { id } => C::Files(files::Command::Done(id)),
+        FeatureCommand::CloseFolder => C::Files(files::Command::Close),
     })
 }
 
@@ -478,7 +566,7 @@ impl computer::SameWifi for AppSameWifi {
     }
 }
 
-struct AppListener(Arc<dyn ComputerListener>);
+struct AppListener(Arc<dyn ComputerListener>, Arc<Entries>);
 impl computer::Listener for AppListener {
     fn on_snapshot(&self, s: computer::Snapshot) {
         self.0.on_snapshot(ComputerSnapshot {
@@ -491,6 +579,7 @@ impl computer::Listener for AppListener {
                 notifications: f.notifications.into(),
                 status: f.status.into(),
                 messages: f.messages.into(),
+                files: self.1.view(f.files),
             }),
             tor_state: crate::tor::tor_state(s.tor_state),
         });

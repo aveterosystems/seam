@@ -124,9 +124,23 @@ fn starts_shows_a_code_and_keeps_a_switch_across_a_restart() {
     c.feature(FeatureCommand::ChangeNotificationSettings {
         change: vec![0xFF; 7],
     });
+    // A path that climbs out, and a phone that can't show its files: neither shows a folder
+    let out = seam_core::proto::v1::FilePath {
+        volume: "primary".into(),
+        names: vec!["..".into()],
+    };
+    use prost::Message;
+    c.feature(FeatureCommand::ShowFolder {
+        path: out.encode_to_vec(),
+        order: FileOrder::Name,
+    });
+    assert!(c.thumbnail(out.encode_to_vec()).is_none() && c.file(1).is_none());
     c.set_tor(false); // the last switch stays on
     c.feature(FeatureCommand::SetClipboardSync { on: false });
-    until(&rx, |s| !s.features.as_ref().unwrap().clipboard.sync_on);
+    let s = until(&rx, |s| !s.features.as_ref().unwrap().clipboard.sync_on);
+    let files = s.features.unwrap().files;
+    assert!(!files.available && files.step == crate::FolderStep::Closed);
+    assert!(c.folder_entries(files.entries_version).is_some());
     drop(c);
 
     let (_c, rx) = start(LegacyPreferences {
