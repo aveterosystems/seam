@@ -171,6 +171,11 @@ public enum FilesLooks {
         }
     }
 
+    /// In Privacy, what reaches this Mac: nothing while the phone hasn't said yes, or has turned it off.
+    public static func privacyState(available: Bool, step: FolderStep) -> String {
+        available && !rechecks(step) ? "When you ask" : "Off"
+    }
+
     // MARK: Places and paths
 
     /// The places' names before the phone has listed them.

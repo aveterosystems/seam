@@ -1,6 +1,6 @@
 # Where Seam stands
 
-What Seam does today next to the products people compare it with, and what each of Seam's own apps can do. Checked on 27 December 2026 against Seam 0.6.0 and each product's own pages.
+What Seam does today next to the products people compare it with, and what each of Seam's own apps can do. Checked on 27 December 2026 against Seam 0.7.0 and each product's own pages.
 
 **In short:** Seam is ahead on privacy and on working away from home, and level on notifications, texts and looking through the phone's files. It's behind on sending files, calls, media controls and ringing the phone.
 

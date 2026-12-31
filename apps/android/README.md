@@ -1,6 +1,6 @@
 # Seam for Android
 
-A native Android app in Kotlin and Jetpack Compose (Material 3), for Android 12 (API 31) and later. It mirrors notifications to your computer (a Mac or Linux), shows your texts and chats there, syncs the clipboard, sends the phone's battery and status, and lets the computer look through its files once you allow it.
+A native Android app in Kotlin and Jetpack Compose (Material 3), for Android 12 (API 31) and later. It mirrors notifications to your computer (a Mac or Linux), shows your texts and chats there, syncs the clipboard, sends the phone's battery and status, and lets the computer look through its files once you allow it (the `full` build).
 
 > **Status:** 0.6.0. Pairs with a computer (a Mac or Linux) by scanning its QR code, connects on the same Wi‑Fi or through Tor (Arti, inside the app), syncs the clipboard both ways, sends the battery level, Wi‑Fi or mobile data and Do Not Disturb (and shows the computer's battery), mirrors the notifications of the apps you choose (with reply and dismiss from the computer), shows your texts and chats on the computer once you allow it (Messages, with its own switch), can be paused from the phone, its Quick Settings tile or the computer (for an hour or until tomorrow), has a Reconnect button for when the link is stuck, and connects only when there's something to move. Tested on a Galaxy S25 Ultra running Android 17. Get it from [Releases](https://github.com/aveterosystems/seam/releases/latest).
 
@@ -42,8 +42,8 @@ More `feature/*` modules are added as their milestones start.
 
 | Flavour | Distribution | Differences |
 |---|---|---|
-| `play` | Google Play | No SMS permission: the computer shows only chats from notifications, answered through their reply action |
-| `full` | GitHub Releases (sideloaded) | Automatic phone → Mac clipboard, and texts on the computer (READ_SMS, SEND_SMS, and READ_CONTACTS for names, asked for in "Texts on your computer"). This is the build in each release. |
+| `play` | Google Play | No SMS permission: the computer shows only chats from notifications, answered through their reply action. No Files |
+| `full` | GitHub Releases (sideloaded) | Automatic phone → Mac clipboard, and texts on the computer (READ_SMS, SEND_SMS, and READ_CONTACTS for names, asked for in "Texts on your computer"), and Files (MANAGE_EXTERNAL_STORAGE). This is the build in each release. |
 
 ## Building
 

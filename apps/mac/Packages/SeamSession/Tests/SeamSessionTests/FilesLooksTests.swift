@@ -40,6 +40,16 @@ private func title(_ step: FolderStep, available: Bool = true, capabilities: [St
         #expect(title(.closed, available: false, capabilities: [], connected: false) == "Unlock Pixel 9 to see its files", "just paired: not known yet")
     }
 
+    /// Privacy never says files can come here while the phone says no.
+    @Test func privacySaysOffUnlessThePhoneAllowsIt() {
+        #expect(FilesLooks.privacyState(available: true, step: .ready) == "When you ask")
+        #expect(FilesLooks.privacyState(available: true, step: .closed) == "When you ask")
+        #expect(FilesLooks.privacyState(available: false, step: .closed) == "Off")
+        for why in [FileRefusal.turnedOff, .notAllowed, .noPermission] {
+            #expect(FilesLooks.privacyState(available: true, step: .refused(why: why)) == "Off")
+        }
+    }
+
     @Test func aPhoneThatCannotHearHasNoAskButton() {
         guard case .note(let n) = FilesLooks.page(available: true, capabilities: [], step: .refused(why: .notAllowed), rows: 0, connected: false,
                                                   paused: false, asked: false, phone: "Pixel 9") else { return #expect(Bool(false)) }

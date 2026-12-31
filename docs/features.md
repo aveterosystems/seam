@@ -1,6 +1,6 @@
 # What Seam does, in detail
 
-The [README](../README.md) says what Seam is for. This page says exactly how each feature behaves, for Seam 0.6.0. For what other products do, see [Where Seam stands](parity.md).
+The [README](../README.md) says what Seam is for. This page says exactly how each feature behaves, for Seam 0.7.0. For what other products do, see [Where Seam stands](parity.md).
 
 ## Notifications
 
