@@ -45,6 +45,10 @@ struct Conversation {
     /// When it was deleted (unix ms).
     #[prost(int64, tag = "4")]
     at: i64,
+    /// Deleted while the phone was still sending it: the time of the newest message it said it has.
+    /// What's left of it up to then is deleted too, until a sync is all in, in this run or a later one.
+    #[prost(int64, optional, tag = "5")]
+    arriving: Option<i64>,
 }
 
 /// One deleted message. By its time too: a phone can give a deleted text's id to a new one.
@@ -96,6 +100,7 @@ impl Conversation {
     /// Same id and time, or the same text written here.
     fn hides(&self, m: &TextMessage) -> bool {
         m.at < self.before
+            || self.arriving.is_some_and(|t| m.at <= t)
             || self
                 .known
                 .iter()
@@ -122,9 +127,6 @@ impl Conversation {
 #[derive(Default)]
 pub(super) struct Deleted {
     conversations: BTreeMap<String, Conversation>,
-    /// Conversations deleted while the phone was still sending them, with the time of the newest
-    /// message it said they have: what's left of them is deleted too. Until that sync is all in.
-    arriving: BTreeMap<String, i64>,
     /// Something changed that isn't on disk yet.
     unsaved: bool,
 }
@@ -141,7 +143,7 @@ impl Deleted {
                 .into_iter()
                 .map(|c| (c.id.clone(), c))
                 .collect(),
-            ..Self::default()
+            unsaved: false,
         }
     }
 
@@ -163,16 +165,14 @@ impl Deleted {
         self.conversations
             .get(thread_id)
             .is_some_and(|c| c.hides(m))
-            || self.arriving.get(thread_id).is_some_and(|t| m.at <= *t)
     }
 
     /// All of a sync is in, or of one conversation's older messages (`thread_id`).
     pub(super) fn arrived(&mut self, thread_id: Option<&str>) {
-        match thread_id {
-            Some(id) => {
-                self.arriving.remove(id);
+        for c in self.conversations.values_mut() {
+            if thread_id.is_none_or(|id| id == c.id) && c.arriving.take().is_some() {
+                self.unsaved = true;
             }
-            None => self.arriving.clear(),
         }
     }
 
@@ -189,7 +189,7 @@ impl Deleted {
         }
     }
 
-    fn add(&mut self, id: &str, t: &Thread, now: i64) {
+    fn add(&mut self, id: &str, t: &Thread, arriving: bool, now: i64) {
         let c = self
             .conversations
             .entry(id.to_owned())
@@ -203,6 +203,10 @@ impl Deleted {
         // a message that comes late with an earlier time (a picture message) still shows.
         if t.meta.older && !t.at_deleted {
             c.before = c.before.max(t.messages.first().map_or(now, |m| m.at));
+        }
+        if arriving {
+            let newest = t.messages.last().map_or(i64::MIN, |m| m.at);
+            c.arriving = c.arriving.max(Some(newest.max(t.meta.updated_at)));
         }
         c.known.extend(t.messages.iter().map(Known::of));
         c.bound();
@@ -249,13 +253,7 @@ impl Messages {
             for p in t.messages.iter().flat_map(|m| &m.pictures) {
                 self.pictures.forget(&p.id);
             }
-            self.deleted.add(&id, &t, host.now_ms());
-            if arriving {
-                let newest = t.messages.last().map_or(i64::MIN, |m| m.at);
-                self.deleted
-                    .arriving
-                    .insert(id, newest.max(t.meta.updated_at));
-            }
+            self.deleted.add(&id, &t, arriving, host.now_ms());
             self.deleted.save(host);
         }
     }

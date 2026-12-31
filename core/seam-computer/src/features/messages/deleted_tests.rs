@@ -407,6 +407,30 @@ fn deleting_between_the_pieces_of_a_sync_covers_the_rest() {
     assert_eq!(opened(&mut m, &mut host, "a"), ["4"]);
 }
 
+/// Seam quits before the rest is in: the next run gets it all, and none of it was wanted.
+#[test]
+fn deleting_mid_sync_holds_when_seam_quits_before_the_rest() {
+    let mut m = Messages::new();
+    let mut host = FakeHost::default();
+    let mut first = thread("a", 1, vec![msg("1", 10, false)]);
+    first.updated_at = 30;
+    m.receive(&piece(true, false, first), &mut host);
+    delete(&mut m, &mut host, "a");
+    let all = vec![
+        msg("1", 10, false),
+        msg("2", 20, false),
+        msg("3", 30, false),
+    ];
+    let mut m = restart(&mut host);
+    m.receive(&full(vec![thread("a", 1, all.clone())]), &mut host);
+    assert!(ids(&m).is_empty());
+    // That sync was whole, so from then on only those are deleted: a late one still shows
+    let mut m = restart(&mut host);
+    let late = [all, vec![msg("late", 25, false)]].concat();
+    m.receive(&full(vec![thread("a", 1, late)]), &mut host);
+    assert_eq!(opened(&mut m, &mut host, "a"), ["late"]);
+}
+
 /// The same while a page of older messages is on its way.
 #[test]
 fn deleting_while_older_messages_arrive_covers_them() {

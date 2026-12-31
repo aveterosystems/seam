@@ -759,7 +759,10 @@ impl Messages {
         // The last piece of a full sync, or of a page of older messages, says what it answers
         if let Some(a) = &sync.answers {
             let page = Some(a.thread_id.as_str()).filter(|t| !t.is_empty());
-            self.deleted.arrived(page);
+            // A page's answer doesn't end a full sync that's still coming in
+            if page.is_none() || !self.syncing {
+                self.deleted.arrived(page);
+            }
             if page.is_none() {
                 self.syncing = false;
                 self.more = sync.more;
