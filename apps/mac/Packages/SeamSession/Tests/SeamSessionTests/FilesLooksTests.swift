@@ -42,11 +42,13 @@ private func title(_ step: FolderStep, available: Bool = true, capabilities: [St
 
     /// Privacy never says files can come here while the phone says no.
     @Test func privacySaysOffUnlessThePhoneAllowsIt() {
-        #expect(FilesLooks.privacyState(available: true, step: .ready) == "When you ask")
-        #expect(FilesLooks.privacyState(available: true, step: .closed) == "When you ask")
-        #expect(FilesLooks.privacyState(available: false, step: .closed) == "Off")
+        #expect(FilesLooks.privacyState(available: true, capabilities: ["files.browse.v1"], step: .ready) == "When you ask")
+        #expect(FilesLooks.privacyState(available: true, capabilities: ["files.browse.v1"], step: .closed) == "When you ask")
+        #expect(FilesLooks.privacyState(available: false, capabilities: ["files.browse.v1"], step: .closed) == "Off")
+        #expect(FilesLooks.privacyState(available: true, capabilities: ["files.browse.v1", "files.off"], step: .closed) == "Off",
+                "switched off on the phone, and the Files tab never opened")
         for why in [FileRefusal.turnedOff, .notAllowed, .noPermission] {
-            #expect(FilesLooks.privacyState(available: true, step: .refused(why: why)) == "Off")
+            #expect(FilesLooks.privacyState(available: true, capabilities: ["files.browse.v1"], step: .refused(why: why)) == "Off")
         }
     }
 
