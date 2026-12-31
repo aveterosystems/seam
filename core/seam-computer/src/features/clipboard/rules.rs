@@ -70,6 +70,13 @@ impl<T> ClipQueue<T> {
         self.held = None;
     }
 
+    /// The held copy was deleted before it went.
+    pub fn drop_if(&mut self, deleted: impl FnOnce(&T) -> bool) {
+        if self.held.as_ref().is_some_and(|(item, _)| deleted(item)) {
+            self.held = None;
+        }
+    }
+
     /// What to send now the phone is back, if anything. Always empties the queue.
     pub fn take(&mut self, now_ms: i64, sync_on: bool) -> Option<T> {
         let (item, at) = self.held.take()?;

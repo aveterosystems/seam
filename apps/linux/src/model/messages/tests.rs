@@ -711,3 +711,28 @@ fn a_picture_that_didnt_come_says_what_to_do_without_guessing_why() {
         "Pixel 9 didn't send it. Try again, or open it on Pixel 9."
     );
 }
+
+/// Deleting is for this computer only, and the question says so before it's answered.
+#[test]
+fn deleting_a_conversation_says_what_stays_on_the_phone_and_goes_at_once() {
+    let mut s = summary(sms("1", "Sam", "07700 900111"), None);
+    assert_eq!(delete_title(&s.thread), "Delete “Sam” From This Computer?");
+    let quiet = delete_detail(&s, "Pixel 9");
+    assert!(quiet.contains("stays on Pixel 9") && !quiet.contains("still sent"));
+    s.local = Some(Local::Waiting);
+    assert!(delete_detail(&s, "Pixel 9").contains("still sent"));
+
+    let mut m = Model::default();
+    let other = summary(sms("2", "Jo", "07700 900222"), None);
+    m.messages.threads = vec![s, other];
+    m.messages.open = Some("sms:1".into());
+    m.messages.bubbles = vec![Bubble {
+        message: text("a", NOW, false, "hi"),
+        local: None,
+    }];
+    m.delete_conversation("sms:2");
+    assert_eq!(m.messages.open.as_deref(), Some("sms:1"));
+    m.delete_conversation("sms:1");
+    assert!(m.messages.threads.is_empty());
+    assert!(m.messages.open.is_none() && m.messages.bubbles.is_empty());
+}

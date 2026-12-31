@@ -291,7 +291,7 @@ fn clearing_says_whether_the_phone_clears_too() {
     );
     assert_eq!(
         m.clear_note(),
-        "Notifications you clear here are also cleared on Pixel 9."
+        "Notifications you dismiss here are also dismissed on Pixel 9. Ones you delete go from this computer only."
     );
     let here = NotificationSettings {
         dismiss_both: false,
@@ -311,7 +311,7 @@ fn clearing_says_whether_the_phone_clears_too() {
     );
     assert_eq!(
         m.clear_note(),
-        "Notifications you clear here stay on Pixel 9."
+        "Notifications you dismiss or delete here stay on Pixel 9."
     );
 }
 
@@ -474,6 +474,10 @@ fn edits_show_at_once() {
         at: 0,
         from_phone: true,
     }];
+    let mut deleted = m.clone();
+    let clip = deleted.clips[0].clone();
+    deleted.delete_clip(&clip);
+    assert!(deleted.clips.is_empty());
     m.dismiss("a");
     assert_eq!(
         m.shown.iter().map(|n| n.key.as_str()).collect::<Vec<_>>(),

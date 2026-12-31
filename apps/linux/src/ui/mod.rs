@@ -4,6 +4,7 @@
 //! the status dot). Motion follows docs/design/motion.md, on libadwaita's springs.
 
 pub mod clipboard;
+pub mod deletable;
 pub mod files;
 pub mod messages;
 pub mod notifications;

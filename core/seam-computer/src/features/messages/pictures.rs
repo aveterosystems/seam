@@ -227,6 +227,16 @@ impl Pictures {
         self.version = next_version();
     }
 
+    /// Its conversation was deleted here: nothing of it stays, and nothing more of it is taken.
+    pub(super) fn forget(&mut self, id: &str) {
+        self.drop_request(id);
+        self.failed.retain(|f| f != id);
+        if let Some(c) = self.cache.remove(id) {
+            self.cache_bytes -= c.picture.data.len();
+            self.version = next_version();
+        }
+    }
+
     pub(super) fn get(&self, id: &str) -> Option<&FullPicture> {
         self.cache.get(id).map(|c| &c.picture)
     }

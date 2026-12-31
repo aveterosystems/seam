@@ -12,6 +12,11 @@ pub trait Storage: Send + Sync {
     fn preferences(&self) -> Preferences;
     /// Best effort: a preference that didn't save is only a setting to choose again.
     fn save_preferences(&self, preferences: &Preferences);
+    /// Which conversations were deleted here (`features::messages`), as last saved. None when
+    /// there are none, or they can't be read: the conversations then come back from the phone.
+    fn deleted(&self) -> Option<Vec<u8>>;
+    /// Sealed before it touches the disk; None: nothing of it stays. Best effort, as above.
+    fn save_deleted(&self, deleted: Option<&[u8]>);
 }
 
 /// What the user chose, and when things happened: kept across a restart. Not secrets.

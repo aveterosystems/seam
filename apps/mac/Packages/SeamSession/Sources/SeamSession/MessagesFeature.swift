@@ -130,6 +130,18 @@ public final class MessagesFeature {
         computer?.feature(command: .openPicture(threadId: thread, messageId: message, pictureId: picture))
     }
 
+    /// Deletes a conversation from this Mac, gone at once. The phone keeps it and isn't told; the core
+    /// remembers, so it stays gone until something new arrives in it.
+    public func delete(_ id: String) {
+        threads.removeAll { $0.id == id }
+        if open == id {
+            open = nil
+            bubbles = []
+        }
+        if hiddenOpen == id { hiddenOpen = nil }
+        computer?.feature(command: .deleteThread(threadId: id))
+    }
+
     public func retry(_ clientID: String) { computer?.feature(command: .retryText(clientId: clientID)) }
     public func discard(_ clientID: String) { computer?.feature(command: .discardText(clientId: clientID)) }
     public func loadOlder() { computer?.feature(command: .loadOlderMessages) }

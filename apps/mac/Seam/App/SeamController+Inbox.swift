@@ -62,6 +62,15 @@ extension SeamController {
         InboxLooks.conversation(for: n, in: threadsShown)
     }
 
+    /// Deletes a conversation from this Mac, with its notifications still up here (without it they'd
+    /// move to Notifications) and what was half-written in it. Nothing goes to the phone.
+    func deleteConversation(_ row: ThreadRow) {
+        let gone = notifications.shown.filter { conversation(for: $0) == row.id }.map(\.key)
+        gone.forEach(notifications.delete)
+        main.book.forget(row.id)
+        messages.delete(row.id)
+    }
+
     /// A banner's Mark as Read: its conversation, read here and on the phone, without showing it.
     func markReadFromBanner(_ key: String) {
         guard let n = notifications.shown.first(where: { $0.key == key }), let id = conversation(for: n) else { return }

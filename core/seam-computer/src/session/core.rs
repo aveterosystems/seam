@@ -370,6 +370,7 @@ impl Core {
         self.outbox.clear();
         self.hellos.clear();
         self.storage.outbox().delete();
+        self.storage.save_deleted(None);
         saved
     }
 }

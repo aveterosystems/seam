@@ -77,6 +77,12 @@ pub enum Command {
     /// Puts an earlier clip back on this computer's clipboard ("Copy"), without sending it back.
     CopyAgain(String),
     ClearClips,
+    /// One clip off the list. If it's a copy still held for the phone, it no longer goes.
+    DeleteClip {
+        text: String,
+        /// [`Clip::at`].
+        at: i64,
+    },
     /// "Send clipboard": what's on the clipboard now goes once, even with sync off (the user asked).
     /// The answer comes as `Event::ClipSent`.
     SendNow,
@@ -89,6 +95,7 @@ impl std::fmt::Debug for Command {
             Command::SetSync(on) => f.debug_tuple("SetSync").field(on).finish(),
             Command::CopyAgain(_) => f.write_str("CopyAgain(..)"),
             Command::ClearClips => f.write_str("ClearClips"),
+            Command::DeleteClip { .. } => f.write_str("DeleteClip(..)"),
             Command::SendNow => f.write_str("SendNow"),
         }
     }
@@ -153,11 +160,19 @@ impl Clipboard {
             Command::SetSync(on) => self.set_sync(on, host).await,
             Command::CopyAgain(text) => self.copy_again(text).await,
             Command::ClearClips => self.clips.clear(),
+            Command::DeleteClip { text, at } => self.delete(&text, at),
             Command::SendNow => {
                 let sent = self.send_now(host).await;
                 host.event(crate::Event::ClipSent(sent));
             }
         }
+    }
+
+    fn delete(&mut self, text: &str, at: i64) {
+        self.clips.retain(|c| c.at != at || c.text != text);
+        self.held.drop_if(
+            |p| matches!(&p.body, Some(Body::Clipboard(c)) if c.text == text && c.copied_at == at),
+        );
     }
 
     /// What's on the clipboard now, sent once as the user asked: the same items as a copy would

@@ -540,6 +540,14 @@ impl Controller {
         self.feature(Command::Clipboard(clipboard::Command::ClearClips));
     }
 
+    pub fn delete_clip(&self, clip: &clipboard::Clip) {
+        self.edit(|m| m.delete_clip(clip));
+        self.feature(Command::Clipboard(clipboard::Command::DeleteClip {
+            text: clip.text.clone(),
+            at: clip.at,
+        }));
+    }
+
     /// Send Clipboard: what's on the clipboard now, read while Seam has focus and offered to the
     /// core, whose rules decide (a password or a file never goes). A toast says how it went.
     pub fn send_clipboard(self: &Rc<Self>) {
@@ -607,6 +615,20 @@ impl Controller {
         self.feature(Command::Notifications(notifications::Command::Dismiss(
             key.to_string(),
         )));
+    }
+
+    /// Off this computer only: the phone isn't told, whatever dismissing does.
+    pub fn delete_notification(&self, key: &str) {
+        self.edit(|m| m.dismiss(key));
+        self.feature(Command::Notifications(notifications::Command::Delete(
+            key.to_string(),
+        )));
+    }
+
+    /// Off this computer only. The core remembers, so it stays gone until something new arrives in it.
+    pub fn delete_conversation(&self, id: &str) {
+        self.edit(|m| m.delete_conversation(id));
+        self.messages(messages::Command::Delete(id.to_string()));
     }
 
     pub fn change_notifications(&self, change: NotificationSettingsChange) {

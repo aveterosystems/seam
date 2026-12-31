@@ -45,6 +45,12 @@ public final class ClipboardFeature {
         computer?.feature(command: .clearClips)
     }
 
+    /// Off this Mac's list. A copy still held for the phone no longer goes.
+    public func delete(_ gone: [Clip]) {
+        clips.removeAll { gone.contains($0) }
+        for clip in gone { computer?.feature(command: .deleteClip(text: clip.text, atMs: clip.at.ms)) }
+    }
+
     public func show(_ view: ClipboardView?) {
         let records = view?.clips ?? []
         let new = records.map { Clip(text: $0.text, at: Date(timeIntervalSince1970: TimeInterval($0.atMs) / 1000), fromPhone: $0.fromPhone) }
@@ -87,6 +93,12 @@ public final class NotificationsFeature {
     public func dismiss(key: String) {
         shown.removeAll { $0.key == key }
         computer?.feature(command: .dismissNotification(key: key))
+    }
+
+    /// Off this Mac only, banner and all: the phone isn't told, whatever dismissing does.
+    public func delete(key: String) {
+        shown.removeAll { $0.key == key }
+        computer?.feature(command: .deleteNotification(key: key))
     }
 
     public func show(_ view: NotificationsView?) {

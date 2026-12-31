@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! Messages, the computer's side: the phone's conversations in memory (never saved here), the
-//! one that's open, and texts written here until the phone's sync shows them sent.
+//! one that's open, texts written here until the phone's sync shows them sent, and which
+//! conversations were deleted here (`deleted`).
 
 use std::collections::{BTreeMap, HashMap};
 use std::time::Duration;
@@ -20,6 +21,9 @@ use seam_core::proto::v1::{
 use super::{Host, Reach};
 use crate::timers::{Due, TimerToken};
 
+mod deleted;
+#[cfg(test)]
+mod deleted_tests;
 #[cfg(test)]
 mod picture_tests;
 mod pictures;
@@ -63,6 +67,9 @@ pub enum Command {
     Retry(String),
     /// Forget a text that wasn't sent.
     Discard(String),
+    /// Delete this conversation here. The phone keeps it and isn't told; a new message brings it
+    /// back with only what's new.
+    Delete(String),
     /// The open conversation's older messages, from the phone.
     LoadOlder,
     /// Everything again, from the phone.
@@ -159,6 +166,7 @@ impl std::fmt::Debug for Command {
             Command::OpenPicture { .. } => "OpenPicture(..)",
             Command::Retry(_) => "Retry(..)",
             Command::Discard(_) => "Discard(..)",
+            Command::Delete(_) => "Delete(..)",
             Command::LoadOlder => "LoadOlder",
             Command::Refresh => "Refresh",
             Command::AskAgain => "AskAgain",
@@ -196,6 +204,8 @@ struct Thread {
     /// A page of older messages brought none: more of one moment than a page holds, which a
     /// cursor by time can't get past. Asking again would only bring the same page.
     stuck: bool,
+    /// What's before these was deleted here, so there's nothing older to ask for.
+    at_deleted: bool,
 }
 
 struct Pending {
@@ -208,6 +218,8 @@ struct Pending {
     at: i64,
     local: Local,
     expiry: Option<TimerToken>,
+    /// Its conversation was deleted here while it was on its way: it isn't shown.
+    deleted: bool,
 }
 
 /// An ask for older messages, until its answer is in.
@@ -245,6 +257,7 @@ pub struct Messages {
     /// Conversations started here that the phone has given a thread, by their "new:" id, so a
     /// window still showing the old id sends into the real one. Bounded by [MAX_MOVED].
     moved: BTreeMap<String, String>,
+    deleted: deleted::Deleted,
 }
 
 /// How many started-here conversations' real threads are remembered.
@@ -321,6 +334,7 @@ impl Messages {
                     }
                 }
             }
+            Command::Delete(id) => self.delete(&id, host),
             Command::LoadOlder => {
                 if host.reach() == Reach::Off {
                     return;
@@ -412,6 +426,7 @@ impl Messages {
             Body::MessageSync(sync) => {
                 self.heard_at = host.now_ms();
                 self.apply(sync);
+                self.deleted.save(host);
                 self.mark_read(host);
             }
             Body::PicturePiece(piece) => self.pictures.piece(piece, host),
@@ -449,6 +464,10 @@ impl Messages {
 
     /// A text written here waited its hour.
     pub fn expired(&mut self, client_id: &str) {
+        if self.pending.get(client_id).is_some_and(|p| p.deleted) {
+            self.pending.remove(client_id);
+            return;
+        }
         if let Some(p) = self.pending.get_mut(client_id)
             && matches!(p.local, Local::Waiting | Local::Sending)
         {
@@ -585,7 +604,11 @@ impl Messages {
         let mut here = None;
         let thread_id = match thread_id {
             Some(t) if t.starts_with(NEW_PREFIX) => {
-                if let Some(first) = self.pending.values().find(|p| p.thread_id == t) {
+                if let Some(first) = self
+                    .pending
+                    .values()
+                    .find(|p| p.thread_id == t && !p.deleted)
+                {
                     addresses = first.send.addresses.clone();
                     here = Some(t);
                     None
@@ -697,6 +720,7 @@ impl Messages {
                 at: host.now_ms(),
                 local,
                 expiry,
+                deleted: false,
             },
         );
     }
@@ -748,24 +772,42 @@ impl Messages {
     }
 
     fn take_thread(&mut self, t: &MessageThread) {
+        let mut shown: Vec<&TextMessage> = Vec::new();
+        let mut at_deleted = false;
+        for m in t.messages.iter().filter(|m| m.id.len() <= MAX_ID) {
+            // A text still on its way from here is new, whatever the phone's clock says
+            let ours = !m.client_id.is_empty() && self.pending.contains_key(&m.client_id);
+            if !ours && self.deleted.hides(&t.id, m) {
+                self.deleted.learn(&t.id, m);
+                at_deleted = true;
+            } else {
+                shown.push(m);
+            }
+        }
+        // Deleted here, and nothing new in it
+        if shown.is_empty() && !self.threads.contains_key(&t.id) && self.deleted.remembers(&t.id) {
+            return;
+        }
         let entry = self.threads.entry(t.id.clone()).or_insert_with(|| Thread {
             meta: MessageThread::default(),
             messages: Vec::new(),
             read_here: false,
             preview_bytes: 0,
             stuck: false,
+            at_deleted: false,
         });
         // A new message from the other side is unread again, whatever was read here: one not
         // here yet, from the newest moment on (a sync again of one already here isn't)
         let newest = entry.messages.last().map_or(i64::MIN, |m| m.at);
-        if t.messages
+        if shown
             .iter()
             .any(|m| !m.outgoing && m.at >= newest && !entry.messages.iter().any(|x| x.id == m.id))
         {
             entry.read_here = false;
         }
         entry.meta = capped_thread(t);
-        for m in t.messages.iter().filter(|m| m.id.len() <= MAX_ID) {
+        entry.at_deleted |= at_deleted;
+        for m in shown {
             if !m.client_id.is_empty()
                 && let Some(p) = self.pending.remove(&m.client_id)
             {
@@ -815,6 +857,12 @@ impl Messages {
         if over > 0 {
             entry.messages.drain(..over);
             entry.meta.older = true;
+            entry.at_deleted = false; // what's before these now is what was just let go
+        }
+        // The phone counts unread ones that were deleted here too
+        if entry.at_deleted {
+            let new = entry.messages.iter().filter(|m| !m.outgoing).count();
+            entry.meta.unread = entry.meta.unread.min(new as u32);
         }
         entry.preview_bytes = preview_bytes(&entry.messages);
     }
@@ -910,9 +958,9 @@ impl Messages {
         out
     }
 
-    /// What was written here, in the order it was written.
+    /// What was written here, in the order it was written, but for deleted conversations' texts.
     fn in_order(&self) -> Vec<(&String, &Pending)> {
-        let mut all: Vec<_> = self.pending.iter().collect();
+        let mut all: Vec<_> = self.pending.iter().filter(|(_, p)| !p.deleted).collect();
         all.sort_by_key(|(_, p)| p.order);
         all
     }
@@ -920,7 +968,10 @@ impl Messages {
     /// The most pressing state of what was written here into this thread: not sent beats waiting.
     fn local_for(&self, id: &str) -> Option<Local> {
         let mut found = None;
-        for p in self.pending.values().filter(|p| p.thread_id == id) {
+        for (_, p) in self.in_order() {
+            if p.thread_id != id {
+                continue;
+            }
             match p.local {
                 Local::NotSent(_) => return Some(p.local),
                 l => found = Some(found.unwrap_or(l)),
@@ -989,9 +1040,9 @@ fn preview_bytes(messages: &[TextMessage]) -> usize {
 
 /// Older messages can be had: the phone has them, and this computer has room for them. A thread
 /// kept to the limit goes no further back, or each page would push out the one before; nor does
-/// one whose last page brought nothing new.
+/// one whose last page brought nothing new, or one that has reached what was deleted here.
 fn older(t: &Thread) -> bool {
-    t.meta.older && !t.stuck && t.messages.len() < MAX_MESSAGES_PER_THREAD
+    t.meta.older && !t.stuck && !t.at_deleted && t.messages.len() < MAX_MESSAGES_PER_THREAD
 }
 
 fn updated(s: &Summary) -> i64 {

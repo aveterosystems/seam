@@ -181,6 +181,19 @@ impl Model {
         self.clips.clear();
     }
 
+    pub fn delete_clip(&mut self, clip: &Clip) {
+        self.clips.retain(|c| c != clip);
+    }
+
+    pub fn delete_conversation(&mut self, id: &str) {
+        let v = &mut self.messages;
+        v.threads.retain(|s| s.thread.id != id);
+        if v.open.as_deref() == Some(id) {
+            v.open = None;
+            v.bubbles.clear();
+        }
+    }
+
     /// The window's dismiss, before the phone confirms it.
     pub fn dismiss(&mut self, key: &str) {
         self.shown.retain(|n| n.key != key);
@@ -398,16 +411,16 @@ impl Model {
         }
     }
 
-    /// The note under the notifications: whether clearing here reaches the phone.
+    /// The note over the notifications: what reaches the phone, and what doesn't.
     pub fn clear_note(&self) -> String {
         if self.settings.as_ref().is_some_and(|s| !s.dismiss_both) {
             format!(
-                "Notifications you clear here stay on {}.",
+                "Notifications you dismiss or delete here stay on {}.",
                 self.phone_name(false)
             )
         } else {
             format!(
-                "Notifications you clear here are also cleared on {}.",
+                "Notifications you dismiss here are also dismissed on {}. Ones you delete go from this computer only.",
                 self.phone_name(false)
             )
         }

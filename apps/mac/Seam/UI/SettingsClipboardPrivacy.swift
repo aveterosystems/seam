@@ -67,7 +67,7 @@ struct PrivacyPane: View {
                     RowLabel("Notifications", "Only from the apps you turn on. Apps that are off are filtered on \(controller.phoneName).")
                 }
                 LabeledContent { Text(controller.messages.supported ? "In memory" : "Off").foregroundStyle(.secondary) } label: {
-                    RowLabel("Texts and chats", "Your conversations stay in memory while Seam is open. Only a reply waiting for the phone is kept, encrypted, until it goes or its hour is up.")
+                    RowLabel("Texts and chats", "Your conversations stay in memory while Seam is open. Two things are kept, encrypted: a reply waiting for the phone, until it goes or its hour is up, and which conversations you deleted here, without their words.")
                 }
                 LabeledContent { Text(controller.clipboardSync ? "On" : "Off").foregroundStyle(.secondary) } label: {
                     RowLabel("Copies", "What you copy, except copies a password manager or app marks private")

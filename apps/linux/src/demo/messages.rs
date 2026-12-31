@@ -195,6 +195,10 @@ fn play(m: &mut Model, command: Command, now: i64) -> bool {
             v.bubbles.retain(|b| b.message.client_id != id);
             true
         }
+        Command::Delete(id) => {
+            m.delete_conversation(&id);
+            true
+        }
         Command::OpenPicture { picture_id, .. } => {
             if v.pictures.get(&picture_id) == Some(&PictureState::Ready) {
                 return false;

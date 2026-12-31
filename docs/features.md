@@ -1,10 +1,11 @@
 # What Seam does, in detail
 
-The [README](../README.md) says what Seam is for. This page says exactly how each feature behaves, for Seam 0.7.0. For what other products do, see [Where Seam stands](parity.md).
+The [README](../README.md) says what Seam is for. This page says exactly how each feature behaves, for Seam 0.7.0. Deleting things from the computer came after it: until the next release, only nightly builds have it. For what other products do, see [Where Seam stands](parity.md).
 
 ## Notifications
 
-- Phone notifications arrive as your computer's own. Reply, use their buttons or dismiss them there. Dismiss one on the computer and it's gone from the phone too.
+- Phone notifications arrive as your computer's own. Reply, use their buttons or dismiss them there. Dismiss one on the computer and it's gone from the phone too, unless you turn that off.
+- Delete one on the computer (right-click it, or press Delete) and it goes from the computer only. The phone keeps it.
 - You pick which apps get through. Every app starts off, and the phone filters before anything leaves it.
 - On the Mac, the menu bar is your phone's inbox: new chats and notifications in one list, newest first. Search it, reply right in the list, or start a new message.
 
@@ -16,6 +17,7 @@ Pause Seam on the phone, or from your computer for an hour or until tomorrow. Wh
 
 - Text you copy on your computer arrives on your phone by itself.
 - Text you copy on your phone goes with one tap of **Send clipboard**, or by itself once you've switched on automatic clipboard.
+- What crossed in the last day is listed on the computer. Delete one copy (right-click it, or press Delete), or clear them all. Deleting one that's still waiting for the phone stops it from going.
 - Linux needs a little more on GNOME: see [Install › Linux](../README.md#linux).
 
 ## Files
@@ -49,4 +51,6 @@ The first time your computer asks, your phone asks you to allow it, and nothing 
 
 On Android, RCS and chat apps need Seam to have notification access, since their chats aren't in the phone's SMS store; Messages' settings on the phone ask for it. Seam lists your messaging apps by itself, and you can add any other app or remove one (your texting app can only be switched off). Every messaging app is on to start with (except any you set to Sender only in Computer notifications), and switching one off takes its chats off your computer. After that, Computer notifications' settings don't limit Messages: pausing them, or Quiet while unlocked, doesn't stop chats; only pausing Seam does. RCS messages you send from the phone itself don't show.
 
-Conversations are never saved on your computer: they come from the phone each time Seam starts. Chats are kept only in the phone's memory, so after the phone restarts they begin again from the next notification. Only a reply still waiting for the phone is kept, encrypted, until it goes or its hour is up, then removed from disk.
+Delete a conversation on your computer (right-click it, or press Delete) and it's gone from there, notifications of its messages included on the Mac. The phone keeps it and isn't told. If someone writes again, the conversation comes back with only what's new. A text of yours that was already on its way is still sent.
+
+Conversations are never saved on your computer: they come from the phone each time Seam starts. Chats are kept only in the phone's memory, so after the phone restarts they begin again from the next notification. Two things are kept, encrypted: a reply still waiting for the phone, until it goes or its hour is up, and which conversations you deleted (their ids and times, never their words), until you unpair the phone.

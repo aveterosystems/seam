@@ -129,6 +129,7 @@ impl Session {
         // Anything held for a previous phone goes before the new one can send (SR-29-10)
         self.features.reset().await;
         let c = &mut self.core;
+        c.storage.save_deleted(None);
         let msg_id = envelope.msg_id.clone();
         let sent = c
             .links

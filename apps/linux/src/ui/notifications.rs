@@ -14,6 +14,7 @@ use seam_core::proto::v1::notification_action::Action;
 
 use crate::app::Controller;
 use crate::model::EmptyAction;
+use crate::ui::deletable::deletable;
 use crate::ui::widgets::{arrive, leave, status_page};
 
 struct Row {
@@ -171,10 +172,7 @@ impl Page {
             }
             None => self.banner.set_revealed(false),
         }
-        // Only the surprising case needs saying: clearing here clears the phone too
-        let both = m.settings.as_ref().is_none_or(|s| s.dismiss_both);
-        self.group
-            .set_description(both.then(|| m.clear_note()).as_deref());
+        self.group.set_description(Some(&m.clear_note()));
         let animate = crate::ui::animations() && !self.order.borrow().is_empty();
         let keys: Vec<String> = m.shown.iter().map(|n| n.key.clone()).collect();
         // Leaving: slide out and collapse, then go (catalogue 6)
@@ -211,12 +209,12 @@ impl Page {
                         self.list.remove(&parent);
                     }
                     let fresh = self.row(c, n, false);
-                    self.list.insert(&fresh.revealer, index.unwrap_or(i as i32));
+                    self.insert(&fresh, index.unwrap_or(i as i32));
                     self.rows.borrow_mut().insert(n.key.clone(), fresh);
                 }
                 None => {
                     let row = self.row(c, n, animate);
-                    self.list.insert(&row.revealer, i as i32);
+                    self.insert(&row, i as i32);
                     self.rows.borrow_mut().insert(n.key.clone(), row);
                 }
             }
@@ -227,6 +225,20 @@ impl Page {
                 w.set_sensitive(!paused);
             }
         }
+    }
+
+    /// The row in the list, which has the keyboard, so it's what Delete works on.
+    fn insert(&self, row: &Row, index: i32) {
+        self.list.insert(&row.revealer, index);
+        let Some(in_list) = row.revealer.parent() else {
+            return;
+        };
+        let (weak, key) = (self.controller.clone(), row.notification.key.clone());
+        deletable(&in_list, &self.list, move || {
+            if let Some(c) = weak.upgrade() {
+                c.delete_notification(&key);
+            }
+        });
     }
 
     fn tick(&self) {

@@ -43,6 +43,18 @@ import Testing
         #expect(MessageLooks.initials("Five-a-side group") == "FA")
     }
 
+    /// Deleting is for this Mac only, and the question says so before it's answered.
+    @Test func deletingSaysWhatStaysOnThePhone() {
+        func row(_ local: LocalText?, title: String = "Sam") -> ThreadRow {
+            ThreadRow(thread: .with { $0.title = title; $0.addresses = ["07700 900111"] }, last: nil, unread: 0, local: local)
+        }
+        #expect(MessageLooks.deleteTitle(row(nil)) == "Delete “Sam” from this Mac?")
+        #expect(MessageLooks.deleteTitle(row(nil, title: "")) == "Delete “07700 900111” from this Mac?")
+        let quiet = MessageLooks.deleteDetail(row(nil), phone: "Pixel 9")
+        #expect(quiet.contains("stays on Pixel 9") && !quiet.contains("still sent"))
+        #expect(MessageLooks.deleteDetail(row(.waiting), phone: "Pixel 9").contains("still sent"))
+    }
+
     @Test func colourIsStableForAnId() {
         #expect(MessageLooks.colourIndex("sms:12", count: 8) == MessageLooks.colourIndex("sms:12", count: 8))
         #expect((0..<8).contains(MessageLooks.colourIndex("app:x:y", count: 8)))

@@ -3,10 +3,8 @@
 //! 32-byte storage key. The app keeps that key in the Keychain (Mac) or Android Keystore; the
 //! blob alone is useless without it.
 //!
-//! Blob: version (1) | 12-byte random nonce | AES-256-GCM(state.proto), AAD "seam-state-v1".
+//! The blob is [`crate::at_rest`]'s, holding state.proto.
 
-use aes_gcm::aead::{Aead, KeyInit, Payload as AeadPayload};
-use aes_gcm::{Aes256Gcm, Nonce};
 use ed25519_dalek::SigningKey;
 use futures::executor::block_on;
 use libsignal_protocol::{
@@ -14,13 +12,10 @@ use libsignal_protocol::{
     PreKeyRecord, PreKeyStore, SessionRecord, SessionStore, SignedPreKeyRecord, SignedPreKeyStore,
 };
 use prost::Message;
-use rand::RngCore;
 
+use crate::at_rest::{self, Kind};
 use crate::proto::state;
 use crate::{Device, Error, Peer, Result, peer_address};
-
-const VERSION: u8 = 1;
-const AAD: &[u8] = b"seam-state-v1";
 
 impl Device {
     /// Everything needed to carry on after a restart, sealed under `storage_key`.
@@ -62,34 +57,12 @@ impl Device {
                 .push(block_on(s.kyber_pre_key_store.get_kyber_pre_key(*id))?.serialize()?);
         }
 
-        let mut nonce = [0u8; 12];
-        rand::rng().fill_bytes(&mut nonce);
-        let sealed = Aes256Gcm::new(storage_key.into())
-            .encrypt(
-                Nonce::from_slice(&nonce),
-                AeadPayload {
-                    msg: &out.encode_to_vec(),
-                    aad: AAD,
-                },
-            )
-            .map_err(|_| Error::BadState)?;
-        Ok([&[VERSION][..], &nonce, &sealed].concat())
+        at_rest::seal(Kind::State, storage_key, &out.encode_to_vec())
     }
 
     /// Rebuild a device from `export_state`'s blob. Fails on a wrong key or any tampering.
     pub fn restore(blob: &[u8], storage_key: &[u8; 32]) -> Result<Self> {
-        if blob.len() < 13 || blob[0] != VERSION {
-            return Err(Error::BadState);
-        }
-        let plain = Aes256Gcm::new(storage_key.into())
-            .decrypt(
-                Nonce::from_slice(&blob[1..13]),
-                AeadPayload {
-                    msg: &blob[13..],
-                    aad: AAD,
-                },
-            )
-            .map_err(|_| Error::BadState)?;
+        let plain = at_rest::open(Kind::State, storage_key, blob)?;
         let st = state::State::decode(plain.as_slice())?;
 
         let seed: [u8; 32] = st

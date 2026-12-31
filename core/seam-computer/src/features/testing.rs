@@ -28,6 +28,8 @@ pub struct FakeHost {
     pub timers: Mutex<Vec<(Duration, Due)>>,
     /// What the phone said it can do; None: everything, and nothing is switched off.
     pub phone_can: Option<Vec<String>>,
+    /// Which conversations were deleted, as last saved.
+    pub deleted: Option<Vec<u8>>,
 }
 
 impl Default for FakeHost {
@@ -43,6 +45,7 @@ impl Default for FakeHost {
             events: Vec::new(),
             timers: Mutex::new(Vec::new()),
             phone_can: None,
+            deleted: None,
         }
     }
 }
@@ -90,6 +93,12 @@ impl Host for FakeHost {
     fn after(&self, delay: Duration, due: Due) -> TimerToken {
         crate::lock(&self.timers).push((delay, due));
         TimerToken::new(|| {})
+    }
+    fn deleted(&self) -> Option<Vec<u8>> {
+        self.deleted.clone()
+    }
+    fn save_deleted(&mut self, deleted: &[u8]) {
+        self.deleted = Some(deleted.to_vec());
     }
     fn event(&mut self, event: Event) {
         self.events.push(event);

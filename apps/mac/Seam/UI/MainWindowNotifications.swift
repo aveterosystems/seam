@@ -31,7 +31,7 @@ struct NotificationsPane: View {
                               : "New ones from \(phoneName) show here and in Notification Centre.",
                           action: ("Choose apps", { controller.showSettings(.notifications) }))
             } else {
-                // A section per app; a real list, so rows select, Delete dismisses and a swipe works, as in Mail
+                // A section per app; a real list, so rows select, Delete deletes and a swipe works, as in Mail
                 List(selection: $selected) {
                     ForEach(groups) { group in
                         Section {
@@ -57,8 +57,8 @@ struct NotificationsPane: View {
                         }
                     }
                     Text(controller.notifications.settings?.dismissBoth == false
-                        ? "Notifications you clear here stay on \(lowerName)."
-                        : "Notifications you clear here are also cleared on \(lowerName).")
+                        ? "Notifications you dismiss or delete here stay on \(lowerName)."
+                        : "Notifications you dismiss here are also dismissed on \(lowerName). Ones you delete go from this Mac only.")
                         .font(.callout).foregroundStyle(.secondary)
                         .padding(.top, 6)
                         .readableWidth()
@@ -67,7 +67,7 @@ struct NotificationsPane: View {
                 }
                 .listStyle(.inset(alternatesRowBackgrounds: false))
                 .onDeleteCommand {
-                    groups.flatMap(\.items).filter { selected.contains($0.key) }.forEach { controller.notifications.dismiss($0) }
+                    groups.flatMap(\.items).filter { selected.contains($0.key) }.forEach { controller.notifications.delete(key: $0.key) }
                     selected = []
                 }
             }
@@ -162,6 +162,8 @@ private struct NotificationRow: View {
         .contextMenu {
             if n.canReply { Button("Reply") { replying = true } }
             Button("Dismiss") { controller.notifications.dismiss(n) }
+            Divider()
+            Button("Delete from this Mac", role: .destructive) { controller.notifications.delete(key: n.key) }
         }
         .animation(Motion.spatial(reduce), value: replying)
     }

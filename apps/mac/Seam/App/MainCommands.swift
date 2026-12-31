@@ -54,6 +54,10 @@ private struct ConversationCommands: View {
         Button("Previous conversation") { move(-1) }
             .keyboardShortcut(.tab, modifiers: [.control, .shift])
             .disabled(controller.page.tab == nil || open == nil || WindowLooks.neighbour(of: open, in: ids, step: -1) == nil)
+        Divider()
+        // Only the one on screen, so it's never a surprise which one goes. The window asks first
+        Button("Delete conversation") { controller.main.deleting = controller.messages.openRow }
+            .disabled(!controller.main.windowOpen || controller.page != .tab(.messages) || controller.main.composing || controller.messages.openRow == nil)
     }
 
     private func move(_ step: Int) {

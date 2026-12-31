@@ -213,3 +213,28 @@ async fn forgetting_the_phone_clears_it_all() {
     assert!(lock(&centre.shown).is_empty(), "the banners too");
     assert!(n.icons_version() > before, "the app hears the icons went");
 }
+
+/// Delete is for this computer only, even when dismissing here dismisses on the phone too.
+#[tokio::test]
+async fn deleting_here_never_reaches_the_phone() {
+    let (mut n, centre, mut host) = setup();
+    let both = NotificationSettings {
+        dismiss_both: true,
+        ..Default::default()
+    };
+    n.receive(&Body::NotificationSettings(both), &mut host)
+        .await;
+    n.receive(&Body::Notification(note("a")), &mut host).await;
+    n.receive(&Body::Notification(note("b")), &mut host).await;
+    host.sent.clear();
+    n.command(Command::Delete("a".into()), &mut host).await;
+    assert!(host.sent.is_empty());
+    assert_eq!(*lock(&centre.dismissed), ["a"], "its banner goes too");
+    let left: Vec<_> = n.shown().iter().map(|s| s.key.as_str()).collect();
+    assert_eq!(left, ["b"]);
+    assert_eq!(
+        format!("{:?}", Command::Delete("a".into())),
+        "Delete(..)",
+        "a key names the app and chat"
+    );
+}

@@ -47,6 +47,10 @@ pub trait Host: Send {
     fn send_window(&mut self, path: Path, window: FileWindow) -> bool;
     fn now_ms(&self) -> i64;
     fn after(&self, delay: Duration, due: Due) -> TimerToken;
+    /// Which conversations were deleted here, as Messages last saved them.
+    fn deleted(&self) -> Option<Vec<u8>>;
+    /// Kept across a restart, sealed. Best effort: what didn't save comes back from the phone.
+    fn save_deleted(&mut self, deleted: &[u8]);
     fn event(&mut self, event: crate::Event);
 }
 
@@ -82,6 +86,7 @@ pub struct Features {
 impl Features {
     pub async fn start(&mut self, host: &mut dyn Host) {
         self.clipboard.start(host).await;
+        self.messages.start(host);
     }
 
     /// Each feature picks out the payloads it handles and ignores the rest.

@@ -40,7 +40,8 @@ flowchart LR
 | `envelope.rs` | Seals a payload into an `Envelope` and opens one, with every routing field bound inside the encryption; refuses unknown senders and other devices' envelopes, and reports duplicates |
 | `lan.rs` | `LanChannel`, the direct link over any byte stream (Same Wi‑Fi or Tor): Noise NN, then each side signs the handshake hash; a pairing phone proves the token instead |
 | `links.rs` | Which path may carry a message (Same Wi‑Fi first, then Tor, only paths on at both ends), applying a Hello, and the app's saved data (the Tor secret and onion address, Hello counters). Older relay-era data isn't read, so those devices pair again |
-| `state.rs` | Saves and restores a device, sealed with AES-256-GCM under the app's storage key |
+| `at_rest.rs` | Seals what a device keeps on its own disk (its state, and which conversations were deleted on a computer) with AES-256-GCM under the app's storage key, each kind bound to its own label |
+| `state.rs` | Saves and restores a device, sealed by `at_rest.rs` |
 | `relay.rs` | Each device's Ed25519 key, which addresses envelopes and signs the direct link. The name, and its login signature, are left from the relay |
 | `padding.rs` | Pads every message to a fixed bucket (1 KB · 16 KB · 256 KB · 1 MB) so sizes give nothing away |
 | `bundle.rs` | A versioned byte format for prekey bundles. libsignal re-verifies every signature when a session starts |

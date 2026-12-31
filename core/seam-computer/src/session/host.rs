@@ -72,6 +72,14 @@ impl Host for Core {
         self.timers.after(delay, due)
     }
 
+    fn deleted(&self) -> Option<Vec<u8>> {
+        self.storage.deleted()
+    }
+
+    fn save_deleted(&mut self, deleted: &[u8]) {
+        self.storage.save_deleted(Some(deleted));
+    }
+
     fn event(&mut self, event: Event) {
         self.events.push(event);
     }

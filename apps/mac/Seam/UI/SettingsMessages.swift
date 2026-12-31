@@ -28,7 +28,7 @@ struct MessagesSettingsPane: View {
                         RowLabel("Chat apps", "Choose which apps' chats show here in Seam on \(name)")
                     }
                 } footer: {
-                    Text("Conversations are kept in memory only, and come from \(name) again each time Seam opens.")
+                    Text("Conversations are kept in memory only, and come from \(name) again each time Seam opens. Ones you delete here stay deleted on this Mac, and stay on \(name).")
                 }
                 Section {
                     Button { controller.main.settings = .notifications } label: {

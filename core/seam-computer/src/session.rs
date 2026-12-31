@@ -151,6 +151,7 @@ impl Session {
             c.outbox.requeue_sent(); // sent directly before a restart and never acked: goes again
         } else {
             c.storage.outbox().delete(); // a reset, or the phone went while Seam was closed
+            c.storage.save_deleted(None);
         }
         self.features.start(&mut self.core).await;
         if let Some(until) = self.core.paused_until {

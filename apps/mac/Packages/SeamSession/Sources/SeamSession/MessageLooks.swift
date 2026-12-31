@@ -204,6 +204,23 @@ public enum MessageLooks {
         return "Allow Seam to send texts on your phone first"
     }
 
+    /// Asked before a conversation is deleted here. Nil only while the question closes.
+    public static func deleteTitle(_ row: ThreadRow?) -> String {
+        guard let thread = row?.thread else { return "Delete this conversation from this Mac?" }
+        let name = thread.title.isEmpty ? thread.addresses.joined(separator: ", ") : thread.title
+        return "Delete “\(name)” from this Mac?"
+    }
+
+    /// What deleting does and doesn't: the phone keeps it, and a new message brings it back.
+    public static func deleteDetail(_ row: ThreadRow, phone: String) -> String {
+        let kept = "The conversation stays on \(phone). If a new message arrives, it shows here again with only what's new."
+        switch row.local {
+        // It can't be called back, so it's said
+        case .sending, .waiting: return kept + " Your text that's on its way is still sent."
+        default: return kept
+        }
+    }
+
     /// One item in the thread: a time separator, or a bubble with what's drawn around it.
     public enum Item: Identifiable, Equatable, Sendable {
         case time(id: String, words: String)
