@@ -43,7 +43,10 @@ import Testing
         #expect(InboxLooks.conversation(for: note("App:Wa:1", app: "wa", at: 1, conversation: "2"), in: [sam]) == nil)
         #expect(InboxLooks.conversation(for: note("App:Wa:1", app: "wa", at: 1, conversation: "1"), in: [sam]) == "app:wa:1")
         let long = String(repeating: "x", count: 501)
-        #expect(InboxLooks.conversation(for: note("App:Wa:1", app: "wa", at: 1, conversation: long), in: [sam]) == "app:wa:1",
+        #expect(InboxLooks.conversation(for: note("App:Wa:1", app: "wa", at: 1, conversation: long), in: [sam]) == nil,
+                "its own conversation isn't here, and Sam's has a whole id, so it's another one")
+        let digest = chat("app:wa:#" + String(repeating: "a", count: 64), unread: 1, at: 1, app: "wa")
+        #expect(InboxLooks.conversation(for: note(digest.thread.title, app: "wa", at: 1, conversation: long), in: [sam, digest]) == digest.id,
                 "too long for a thread's id: the phone gave the thread a digest of it")
     }
 

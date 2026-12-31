@@ -5,7 +5,7 @@ use seam_core::proto::v1::{MessageThread, TextMessage, payload::Body};
 
 use super::deleted::{MAX_DELETED, MAX_KNOWN};
 use super::tests::{change, full, msg, requests, send, sends, thread};
-use super::{Command, Local, Messages};
+use super::{Command, Local, MAX_TEXT, Messages, NotSent};
 use crate::features::Reach;
 use crate::features::testing::FakeHost;
 
@@ -237,6 +237,23 @@ fn a_text_on_its_way_still_goes_and_brings_its_conversation_back() {
     let page = vec![msg("2", 20, false), ours("s9", 20, &client_id)];
     m.receive(&change(vec![thread("a", 0, page)]), &mut host);
     assert_eq!(opened(&mut m, &mut host, "a"), ["s9"]);
+}
+
+/// Why the question before deleting mentions texts on their way whenever any was written here: the
+/// list shows only the most pressing, "not sent", and the other still goes.
+#[test]
+fn a_text_on_its_way_goes_even_behind_one_that_wasnt_sent() {
+    let mut m = Messages::new();
+    let mut host = FakeHost::default();
+    m.receive(&two(), &mut host);
+    send(&mut m, &mut host, Some("a"), "on my way");
+    send(&mut m, &mut host, Some("a"), &"x".repeat(MAX_TEXT + 1));
+    let a = m.view().threads.into_iter().find(|t| t.thread.id == "a");
+    assert_eq!(a.unwrap().local, Some(Local::NotSent(NotSent::TooLong)));
+    delete(&mut m, &mut host, "a");
+    assert_eq!(sends(&host), ["on my way"]);
+    let left: Vec<_> = m.pending.values().map(|p| p.send.text.as_str()).collect();
+    assert_eq!(left, ["on my way"], "kept, to know the phone's copy of it");
 }
 
 #[test]
