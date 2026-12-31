@@ -41,6 +41,19 @@
     <color type="primary" scheme_preference="dark">#005047</color>
   </branding>
   <releases>
+    <release version="0.7.0" date="2026-12-31">
+      <url type="details">https://github.com/aveterosystems/seam/releases/tag/v0.7.0</url>
+      <description>
+        <ul>
+          <li>Files: look through your phone's folders from the Mac and Linux apps, with thumbnails, open pictures, text and other files, and save copies. The computer can only read: nothing on the phone is changed</li>
+          <li>You allow Files on the phone first, in Seam and in Android's own settings, and can turn it off there at any time</li>
+          <li>On the same Wi‑Fi, files come straight from the phone. Through Tor, Seam asks before a large one, and a file carries on from where it was if the connection drops</li>
+          <li>The Mac is really one window now: Settings and pairing open inside it instead of in windows of their own</li>
+          <li>Mac: the arrow keys, Delete, ⌘C and typing a reply work again after clicking a row on macOS 27</li>
+          <li>Mac: an empty Clipboard tab is centred, and no grey slab shows behind the Clipboard and Notifications lists</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.6.0" date="2026-12-13">
       <url type="details">https://github.com/aveterosystems/seam/releases/tag/v0.6.0</url>
       <description>
