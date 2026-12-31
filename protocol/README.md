@@ -31,7 +31,7 @@ Every envelope also travels inside the direct link's own encryption (below), so 
 | `seam/v1/control.proto` | `Hello` (capabilities, allowed transports, open links and the phone's pause), `Ack`, `Ping`, `Unpair`, `PairRequest`, `PairAccept` |
 | `seam/v1/relay.proto` | `ClientFrame` and `ServerFrame`, the frames inside a direct link. The relay's own messages (`Login`, `Challenge` and the rest) are no longer used by the apps |
 | `seam/v1/clipboard.proto` | `Clipboard` |
-| `seam/v1/files.proto` | `FileBrowse`: looking through the phone's files from the computer, with `FileChunk` and `FileWindow` for the data (in nightly and debug builds only, for now). `FileOffer`, `FileAnswer`, `FileChunkRef`, `FileDone`: for sending files, unused |
+| `seam/v1/files.proto` | `FileBrowse`: looking through the phone's files from the computer, with `FileChunk` and `FileWindow` for the data. `FileOffer`, `FileAnswer`, `FileChunkRef`, `FileDone`: for sending files, unused |
 | `seam/v1/notifications.proto` | `Notification`, `NotificationButton`, `NotificationAction`, and the phone-owned settings: `NotificationSettings`, `NotificationApp`, `NotificationMode`, `NotificationSettingsChange` |
 | `seam/v1/messages.proto` | `MessageSync`, `MessageThread`, `TextMessage`, `MessageSend` |
 | `seam/v1/status.proto` | `Status` |
@@ -67,7 +67,7 @@ sequenceDiagram
 
 ## File data
 
-Defined here and in `core/seam-core` (`file`, `features/files`); the Mac, Linux and Android `full` apps have it, in nightly and debug builds only for now. The Android `play` app never does. The computer asks with a sealed `FileRead`, and the phone answers with a sealed `FileStart` that carries a new key. The data itself then goes in `FileChunk` frames on the direct link, not in envelopes, so a large file never fills an outbox or holds up a text:
+Defined here and in `core/seam-core` (`file`, `features/files`); the Mac, Linux and Android `full` apps have it. The Android `play` app never does. The computer asks with a sealed `FileRead`, and the phone answers with a sealed `FileStart` that carries a new key. The data itself then goes in `FileChunk` frames on the direct link, not in envelopes, so a large file never fills an outbox or holds up a text:
 
 - **Sealed by the core first.** Each chunk is up to 256 KiB, padded, encrypted with AES-256-GCM and bound to its transfer, its index and whether it's the last. So a file can't be cut short, reordered or mixed with another.
 - **A new key for every read,** including one that goes on after a break, so no chunk is ever sealed twice under one key.

@@ -1,6 +1,6 @@
 # What Seam does, in detail
 
-The [README](../README.md) says what Seam is for. This page says exactly how each feature behaves, for Seam 0.6.0. For what other products do, see [Where Seam stands](parity.md).
+The [README](../README.md) says what Seam is for. This page says exactly how each feature behaves, for Seam 0.7.0. For what other products do, see [Where Seam stands](parity.md).
 
 ## Notifications
 
@@ -20,7 +20,7 @@ Pause Seam on the phone, or from your computer for an hour or until tomorrow. Wh
 
 ## Files
 
-In nightly builds only, for now. The phone and the computer both need one.
+Update Seam on the phone and the computer, then open **Files** on the computer and allow it on the phone.
 
 - Files on your computer shows the phone's Camera, Screenshots, Downloads and Documents, its internal storage and any SD card, as thumbnails or a list. Sort by newest, name or size.
 - **It only reads.** Nothing on the phone can be changed, moved or deleted from the computer.

@@ -1,6 +1,6 @@
 # Seam for Linux
 
-A native GTK 4 and libadwaita app in Rust, for GNOME and KDE Plasma on Wayland. It shows your phone's texts and chats (Messages), your phone's notifications (reply, buttons, dismiss on both) and its folders (Files, not in a release yet), syncs the clipboard both ways and shows the phone's battery, like the Mac app. It follows the GNOME Human Interface Guidelines and keeps running in the background when its window closes.
+A native GTK 4 and libadwaita app in Rust, for GNOME and KDE Plasma on Wayland. It shows your phone's texts and chats (Messages), your phone's notifications (reply, buttons, dismiss on both) and its folders (Files), syncs the clipboard both ways and shows the phone's battery, like the Mac app. It follows the GNOME Human Interface Guidelines and keeps running in the background when its window closes.
 
 > **Status:** 0.6.0. Pairs with an Android phone by QR code, connects on the same Wi‑Fi or through Tor, shows the phone's notifications as banners with reply, buttons and dismiss, syncs the clipboard both ways (automatically with the GNOME extension or Klipper, otherwise with Send Clipboard), shows the phone's texts and chats in Messages and its battery, sends this computer's battery, can pause the phone for an hour or until tomorrow (Preferences › Phone; you resume on the phone), and opens at login if you ask. Tested on Fedora 45 with GNOME 51 and Plasma 6.8. Install it from Seam's own signed Flatpak repo, not Flathub: see [Install › Linux](../../README.md#linux).
 
@@ -43,7 +43,7 @@ Messages is first in the sidebar once the phone says it speaks `messages.v1`; a 
 
 ## Files
 
-Files shows the phone's folders, to look through, open and save from. Nothing there changes the phone. It's being built (issue #125): only a debug `full` build of the phone app answers it so far. The phone has to allow it once, and says while a computer is looking.
+Files shows the phone's folders, to look through, open and save from. Nothing there changes the phone. It needs the phone app from GitHub (`full`). The phone has to allow it once, and says while a computer is looking.
 
 - It asks the phone for something only while it's on screen. Listings and thumbnails are kept in memory, never saved.
 - Pictures and text open in Seam's own viewer, from memory. Anything else is handed to the desktop's app for it (inside Flatpak, through the portal) from a copy in Seam's cache, which the core clears.

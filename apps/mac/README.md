@@ -1,6 +1,6 @@
 # Seam for Mac
 
-A native macOS menu bar app in Swift 6 and SwiftUI, for macOS 14 and later. It shows your phone's notifications and texts, syncs the clipboard, and shows the phone's battery and status; files are planned. It follows macOS's own design and lives in the menu bar, with no Dock icon.
+A native macOS menu bar app in Swift 6 and SwiftUI, for macOS 14 and later. It shows your phone's notifications, texts and files, syncs the clipboard, and shows the phone's battery and status. It follows macOS's own design and lives in the menu bar, with no Dock icon.
 
 > **Status:** 0.6.0. Pairs with a phone by QR code, connects on the same Wi‑Fi or through Tor (a private onion service only the paired phone can find), syncs the clipboard both ways, shows the phone's notifications as banners with reply and dismiss (settings in Settings › Notifications), can pause the phone for an hour or until tomorrow (you resume on the phone), has a Reconnect button for when the link is stuck, and keeps its keys sealed on disk under a Keychain key. Has one window, with Messages, Notifications and Clipboard as tabs, the phone in the toolbar, and a button that turns it to Settings and back; with no phone paired it shows the pairing code. It shows the phone's texts and chat apps' conversations in Messages (M04), and sends texts from the phone's number or replies through a chat's notification; conversations are kept in memory only. The menu bar popover (board M01) is the phone's inbox: new chats and notifications in one list, with search, replies in the list, a new message started from the search field, Send clipboard and the phone's battery and state; the menu bar icon, the system's laptop-and-phone glyph, lights the phone when something is new (the count is in the list and what VoiceOver reads). The popover, pairing (M02) and Settings with About (M03) follow the designs. Get it from [Releases](https://github.com/aveterosystems/seam/releases/latest).
 
@@ -102,7 +102,7 @@ Don't edit these by hand. CI fails if they drift from their sources.
 
 ## Planned
 
-The Files window, the Share extension and a Finder File Provider, each as a feature in `core/seam-computer` with its screens here (see [Adding a feature](../../CONTRIBUTING.md#adding-a-feature)). Moving the storage key to the data-protection keychain, wrapped by a Secure Enclave key, which needs an Apple Developer signature. Releases are signed with Seam's own certificate but not notarized, so the first download needs Open Anyway once; notarization comes with an Apple Developer account.
+The Share extension and a Finder File Provider, each as a feature in `core/seam-computer` with its screens here (see [Adding a feature](../../CONTRIBUTING.md#adding-a-feature)). Moving the storage key to the data-protection keychain, wrapped by a Secure Enclave key, which needs an Apple Developer signature. Releases are signed with Seam's own certificate but not notarized, so the first download needs Open Anyway once; notarization comes with an Apple Developer account.
 
 ## Updates
 
