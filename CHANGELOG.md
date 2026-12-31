@@ -2,6 +2,15 @@
 
 What changed in each release. `scripts/release.sh` drafts the next section from the merged PR titles and opens it for you to edit; the release, the Mac update window and the Android update card show that section.
 
+## 0.7.0
+
+- Files: look through your phone's folders from the Mac and Linux apps, with thumbnails, open pictures, text and other files, and save copies. The computer can only read: nothing on the phone is changed
+- You allow Files on the phone first, in Seam and in Android's own settings, and can turn it off there at any time
+- On the same Wi‑Fi, files come straight from the phone. Through Tor, Seam asks before a large one, and a file carries on from where it was if the connection drops
+- The Mac is really one window now: Settings and pairing open inside it instead of in windows of their own
+- Mac: the arrow keys, Delete, ⌘C and typing a reply work again after clicking a row on macOS 27
+- Mac: an empty Clipboard tab is centred, and no grey slab shows behind the Clipboard and Notifications lists
+
 ## 0.6.0
 
 - Seam for Linux: a native GNOME and KDE app with notifications, clipboard and pairing, installed from Seam's own signed Flatpak repo
