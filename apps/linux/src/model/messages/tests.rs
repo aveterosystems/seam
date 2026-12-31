@@ -721,6 +721,10 @@ fn deleting_a_conversation_says_what_stays_on_the_phone_and_goes_at_once() {
     assert!(quiet.contains("stays on Pixel 9") && !quiet.contains("still sent"));
     s.local = Some(Local::Waiting);
     assert!(delete_detail(&s, "Pixel 9").contains("still sent"));
+    // One wasn't sent, which is what the list shows, and another can still be on its way
+    s.local = Some(Local::NotSent(NotSent::TimedOut));
+    assert!(delete_detail(&s, "Pixel 9").contains("still sent"));
+    s.local = Some(Local::Waiting);
 
     let mut m = Model::default();
     let other = summary(sms("2", "Jo", "07700 900222"), None);

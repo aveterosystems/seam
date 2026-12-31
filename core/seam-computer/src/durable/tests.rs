@@ -36,6 +36,17 @@ fn only_a_missing_file_looks_like_first_launch() {
     assert!(DurableFile::new(dir.path()).read().is_err());
 }
 
+/// A crash between the write and the rename leaves a temp: what's deleted is gone from there too.
+#[test]
+fn deleting_takes_a_half_written_temp_with_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = DurableFile::new(dir.path().join("deleted.bin"));
+    file.write(&[1]).unwrap();
+    fs::write(dir.path().join("deleted.bin.tmp"), [2]).unwrap();
+    file.delete();
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+}
+
 /// SR-2-11: a write is complete when it returns, and a failed write keeps the old state.
 #[test]
 fn a_failed_write_keeps_the_old_state() {

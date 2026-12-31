@@ -570,9 +570,10 @@ pub fn delete_detail(s: &Summary, phone: &str) -> String {
     let mut out = format!(
         "The conversation stays on {phone}. If a new message arrives, it shows here again with only what's new."
     );
-    // It can't be called back, so it's said
-    if matches!(s.local, Some(Local::Sending | Local::Waiting)) {
-        out.push_str(" Your text that's on its way is still sent.");
+    // One on its way can't be called back, so it's said. `local` is the most pressing of its texts
+    // written here: "not sent" can hide another that's on its way
+    if s.local.is_some() {
+        out.push_str(" Any text of yours that's on its way is still sent.");
     }
     out
 }

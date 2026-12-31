@@ -7,7 +7,8 @@ use std::rc::Rc;
 use adw::prelude::*;
 use gtk::{gio, glib};
 
-/// `list` holds the row, and the menu: a row can go while its menu is open.
+/// `list` holds the row, and the menu: a row can go while its menu is open. So the list's children
+/// aren't all rows: empty it with `row_at_index`, never `first_child`.
 pub fn deletable(
     row: &impl IsA<gtk::Widget>,
     list: &impl IsA<gtk::Widget>,

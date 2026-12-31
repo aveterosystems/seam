@@ -53,6 +53,8 @@ import Testing
         let quiet = MessageLooks.deleteDetail(row(nil), phone: "Pixel 9")
         #expect(quiet.contains("stays on Pixel 9") && !quiet.contains("still sent"))
         #expect(MessageLooks.deleteDetail(row(.waiting), phone: "Pixel 9").contains("still sent"))
+        #expect(MessageLooks.deleteDetail(row(.notSentTooLong), phone: "Pixel 9").contains("still sent"),
+                "one wasn't sent, which is what the list shows, and another can still be on its way")
     }
 
     @Test func colourIsStableForAnId() {

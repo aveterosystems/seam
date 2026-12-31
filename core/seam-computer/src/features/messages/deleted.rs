@@ -25,6 +25,9 @@ pub(super) const MAX_KNOWN: usize = 50;
 struct Saved {
     #[prost(message, repeated, tag = "1")]
     conversations: Vec<Conversation>,
+    /// The phone they were deleted from: another one's ids mean other conversations.
+    #[prost(string, tag = "2")]
+    phone: String,
 }
 
 #[derive(Clone, PartialEq, Message)]
@@ -32,9 +35,10 @@ struct Saved {
 struct Conversation {
     #[prost(string, tag = "1")]
     id: String,
-    /// Everything up to here is deleted (unix ms): older messages the phone still has.
+    /// Everything before this is deleted (unix ms): older messages the phone still has. One at this
+    /// very time that isn't `known` is new.
     #[prost(int64, tag = "2")]
-    through: i64,
+    before: i64,
     /// Oldest first.
     #[prost(message, repeated, tag = "3")]
     known: Vec<Known>,
@@ -91,19 +95,26 @@ impl Known {
 impl Conversation {
     /// Same id and time, or the same text written here.
     fn hides(&self, m: &TextMessage) -> bool {
-        m.at <= self.through
+        m.at < self.before
             || self
                 .known
                 .iter()
                 .any(|k| k.is(m) || (!m.client_id.is_empty() && k.client_id == m.client_id))
     }
 
-    /// Only the newest are remembered one by one; the time covers the rest.
+    /// Only the newest are remembered one by one, with any at the same time as the oldest of them;
+    /// the time covers the rest.
     fn bound(&mut self) {
         self.known.sort_by_key(|k| k.at);
-        let over = self.known.len().saturating_sub(MAX_KNOWN);
-        for k in self.known.drain(..over) {
-            self.through = self.through.max(k.at);
+        let Some(over) = self.known.len().checked_sub(MAX_KNOWN).filter(|o| *o > 0) else {
+            return;
+        };
+        self.before = self.before.max(self.known[over].at);
+        self.known.retain(|k| k.at >= self.before);
+        // More at one moment than anyone writes: then the time covers those too
+        if self.known.len() > 2 * MAX_KNOWN {
+            self.before = self.before.saturating_add(1);
+            self.known.retain(|k| k.at >= self.before);
         }
     }
 }
@@ -111,14 +122,18 @@ impl Conversation {
 #[derive(Default)]
 pub(super) struct Deleted {
     conversations: BTreeMap<String, Conversation>,
+    /// Conversations deleted while the phone was still sending them, with the time of the newest
+    /// message it said they have: what's left of them is deleted too. Until that sync is all in.
+    arriving: BTreeMap<String, i64>,
     /// Something changed that isn't on disk yet.
     unsaved: bool,
 }
 
 impl Deleted {
-    fn load(bytes: Option<Vec<u8>>) -> Self {
+    fn load(bytes: Option<Vec<u8>>, phone: Option<String>) -> Self {
         let saved = bytes
             .and_then(|b| Saved::decode(b.as_slice()).ok())
+            .filter(|s| Some(&s.phone) == phone.as_ref())
             .unwrap_or_default();
         Self {
             conversations: saved
@@ -126,7 +141,7 @@ impl Deleted {
                 .into_iter()
                 .map(|c| (c.id.clone(), c))
                 .collect(),
-            unsaved: false,
+            ..Self::default()
         }
     }
 
@@ -134,6 +149,7 @@ impl Deleted {
         if std::mem::take(&mut self.unsaved) {
             let saved = Saved {
                 conversations: self.conversations.values().cloned().collect(),
+                phone: host.phone_id().unwrap_or_default(),
             };
             host.save_deleted(&saved.encode_to_vec());
         }
@@ -147,13 +163,24 @@ impl Deleted {
         self.conversations
             .get(thread_id)
             .is_some_and(|c| c.hides(m))
+            || self.arriving.get(thread_id).is_some_and(|t| m.at <= *t)
+    }
+
+    /// All of a sync is in, or of one conversation's older messages (`thread_id`).
+    pub(super) fn arrived(&mut self, thread_id: Option<&str>) {
+        match thread_id {
+            Some(id) => {
+                self.arriving.remove(id);
+            }
+            None => self.arriving.clear(),
+        }
     }
 
     /// A deleted text written here now has the phone's own id for it. That's remembered too: after
     /// the phone restarts, it no longer says which text it was.
     pub(super) fn learn(&mut self, thread_id: &str, m: &TextMessage) {
         if let Some(c) = self.conversations.get_mut(thread_id)
-            && m.at > c.through
+            && m.at >= c.before
             && !c.known.iter().any(|k| k.is(m))
         {
             c.known.push(Known::of(m));
@@ -168,14 +195,14 @@ impl Deleted {
             .entry(id.to_owned())
             .or_insert_with(|| Conversation {
                 id: id.to_owned(),
-                through: i64::MIN,
+                before: i64::MIN,
                 ..Default::default()
             });
         c.at = now;
         // The phone has older ones that never came here: they go by their time. Where it has none,
         // a message that comes late with an earlier time (a picture message) still shows.
         if t.meta.older && !t.at_deleted {
-            c.through = c.through.max(t.messages.first().map_or(now, |m| m.at));
+            c.before = c.before.max(t.messages.first().map_or(now, |m| m.at));
         }
         c.known.extend(t.messages.iter().map(Known::of));
         c.bound();
@@ -195,12 +222,13 @@ impl Deleted {
 impl Messages {
     /// What was deleted in earlier runs, before the phone sends anything.
     pub fn start(&mut self, host: &mut dyn Host) {
-        self.deleted = Deleted::load(host.deleted());
+        self.deleted = Deleted::load(host.deleted(), host.phone_id());
     }
 
     /// The conversation goes from this computer, and the phone isn't told anything.
     pub(super) fn delete(&mut self, id: &str, host: &mut dyn Host) {
         let id = self.moved.get(id).cloned().unwrap_or_else(|| id.to_owned());
+        let arriving = self.syncing || self.loading_older.as_ref().is_some_and(|o| o.thread == id);
         if self.open.as_ref() == Some(&id) {
             self.open = None;
             self.loading_older = None;
@@ -222,6 +250,12 @@ impl Messages {
                 self.pictures.forget(&p.id);
             }
             self.deleted.add(&id, &t, host.now_ms());
+            if arriving {
+                let newest = t.messages.last().map_or(i64::MIN, |m| m.at);
+                self.deleted
+                    .arriving
+                    .insert(id, newest.max(t.meta.updated_at));
+            }
             self.deleted.save(host);
         }
     }

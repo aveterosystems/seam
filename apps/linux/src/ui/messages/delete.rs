@@ -39,6 +39,8 @@ impl Page {
         let Some(c) = self.controller.upgrade() else {
             return;
         };
+        // The phone may have given it its real thread while the question was up
+        let id = &self.opening.borrow().now(id).to_owned();
         if self.opening.borrow().wanted() == Some(id) {
             self.opening.borrow_mut().choose(None);
             self.composer.clear(); // what was half-written in it goes with it

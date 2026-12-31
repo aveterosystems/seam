@@ -45,12 +45,19 @@ public enum InboxLooks {
     }
 
     /// The conversation a chat app's notification belongs to: its own id ("app:<app>:<conversation>"),
-    /// else that app's newest conversation by the same title.
+    /// and only that one, since two people can have one name. That app's newest conversation by the
+    /// same title when it names none, or when its id is too long for a thread's: the phone then uses a
+    /// digest of it there (`ChatReader.conversation`).
     public static func conversation(for n: Seam_V1_Notification, in threads: [ThreadRow]) -> String? {
         let own = "app:\(n.appID):\(n.conversationID)"
-        if !n.conversationID.isEmpty, threads.contains(where: { $0.id == own }) { return own }
+        if threads.contains(where: { $0.id == own }) { return own }
+        let named = !n.conversationID.trimmingCharacters(in: .whitespaces).isEmpty
+        if named, n.conversationID.utf8.count <= longestConversationID { return nil }
         return threads.first { !n.appID.isEmpty && $0.thread.appID == n.appID && $0.thread.title == n.title }?.id
     }
+
+    /// The phone's `ChatReader.MAX_CONVERSATION`.
+    private static let longestConversationID = 500
 
     /// Search: the name and the line, ignoring case and accents.
     public static func matches(_ item: InboxItem, _ query: String) -> Bool {

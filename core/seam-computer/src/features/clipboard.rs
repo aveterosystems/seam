@@ -122,6 +122,9 @@ pub struct Clipboard {
     rules: ClipRules,
     last_change: Option<i64>,
     held: ClipQueue<Payload>,
+    /// The copies in `clips` that were sent, by the id they went under: the phone may not have one
+    /// yet, and deleting it takes it back.
+    sent: Vec<(String, Vec<u8>)>,
     poll: Option<TimerToken>,
     stopped: bool,
     /// Shared with the app, so turning sync off takes effect at once, even mid-read (SR-29-05).
@@ -139,6 +142,7 @@ impl Clipboard {
             rules: ClipRules::new(),
             last_change: None,
             held: ClipQueue::default(),
+            sent: Vec::new(),
             poll: None,
             stopped: false,
             told: sync_on.load(Ordering::SeqCst),
@@ -159,8 +163,11 @@ impl Clipboard {
         match command {
             Command::SetSync(on) => self.set_sync(on, host).await,
             Command::CopyAgain(text) => self.copy_again(text).await,
-            Command::ClearClips => self.clips.clear(),
-            Command::DeleteClip { text, at } => self.delete(&text, at),
+            Command::ClearClips => {
+                self.clips.clear();
+                self.sent.clear();
+            }
+            Command::DeleteClip { text, at } => self.delete(&text, at, host),
             Command::SendNow => {
                 let sent = self.send_now(host).await;
                 host.event(crate::Event::ClipSent(sent));
@@ -168,8 +175,14 @@ impl Clipboard {
         }
     }
 
-    fn delete(&mut self, text: &str, at: i64) {
+    fn delete(&mut self, text: &str, at: i64, host: &mut dyn Host) {
+        let had = self.clips.len();
         self.clips.retain(|c| c.at != at || c.text != text);
+        if self.clips.len() != had {
+            for (_, id) in self.sent.extract_if(.., |(t, _)| t == text) {
+                host.take_back(&id);
+            }
+        }
         self.held.drop_if(
             |p| matches!(&p.body, Some(Body::Clipboard(c)) if c.text == text && c.copied_at == at),
         );
@@ -223,7 +236,7 @@ impl Clipboard {
             self.held.hold(payload, now_ms);
             return ClipSent::Waiting;
         }
-        host.send(payload);
+        self.send(payload, host);
         ClipSent::Sent
     }
 
@@ -256,6 +269,7 @@ impl Clipboard {
         if !on {
             self.held.clear(); // nor does turning it off let a held copy go later
             self.clips.clear(); // and it takes the clips off the screen (SR-10-04)
+            self.sent.clear();
         }
         host.set_withheld(CAPABILITY, !on);
         if changed {
@@ -273,7 +287,7 @@ impl Clipboard {
         self.expire(host.now_ms());
         let reach = host.reach();
         if let Some(payload) = self.capture(reach, host.now_ms()).await {
-            host.send(payload);
+            self.send(payload, host);
         }
         self.poll_later(host);
     }
@@ -352,6 +366,8 @@ impl Clipboard {
     fn expire(&mut self, now_ms: i64) {
         let day_ago = now_ms - DAY_MS;
         self.clips.retain(|c| c.at > day_ago);
+        self.sent
+            .retain(|(t, _)| self.clips.iter().any(|c| c.text == *t));
     }
 
     /// The same text again moves to the top with its new time and direction, rather than
@@ -366,12 +382,30 @@ impl Clipboard {
     /// A copy held while the phone was away goes now, unless it's too old.
     pub fn connected(&mut self, host: &mut dyn Host) {
         if let Some(payload) = self.held.take(host.now_ms(), self.sync_on()) {
-            host.send(payload);
+            self.send(payload, host);
+        }
+    }
+
+    fn send(&mut self, payload: Payload, host: &mut dyn Host) {
+        let text = match &payload.body {
+            Some(Body::Clipboard(c)) => c.text.clone(),
+            _ => return,
+        };
+        // Only for copies still listed: no other can be deleted
+        self.sent
+            .retain(|(t, _)| self.clips.iter().any(|c| c.text == *t));
+        if let Some(id) = host.send(payload)
+            && self.clips.iter().any(|c| c.text == text)
+        {
+            self.sent.push((text, id));
+            let over = self.sent.len().saturating_sub(crate::outbox::CAP);
+            self.sent.drain(..over); // the outbox let go of those too
         }
     }
 
     pub fn reset(&mut self) {
         self.held.clear();
+        self.sent.clear();
         self.rules.reset(); // nothing the old phone sent counts as an echo
         self.clips.clear();
     }

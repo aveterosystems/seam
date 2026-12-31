@@ -20,29 +20,28 @@ const FILES: &[&str] = &[];
 
 impl Core {
     /// Sealed, saved, then sent: never sends what a failed save would forget (SR-2-11). How long
-    /// it may wait, and whether it waits out the phone's pause, is the core's catalogue.
-    pub(super) fn send_to_phone(&mut self, payload: Payload, hello: bool) {
-        let Some(phone) = self.phone.clone() else {
-            return;
-        };
+    /// it may wait, and whether it waits out the phone's pause, is the core's catalogue. Returns
+    /// its id when it's in the outbox.
+    pub(super) fn send_to_phone(&mut self, payload: Payload, hello: bool) -> Option<Vec<u8>> {
+        let phone = self.phone.clone()?;
         let rules = catalogue::rules_from_computer(&payload);
         // Paused on the phone: nothing but control goes, and nothing is kept for later
         if self.paused() && rules.paused {
-            return;
+            return None;
         }
         let sealed = self
             .dev()
             .seal(&phone.id, &payload.encode_to_vec(), rules.ttl_s);
         let Ok(sealed) = sealed else {
             self.events.push(Event::Problem(Problem::SealFailed));
-            return;
+            return None;
         };
         if !self.save_state() {
-            return;
+            return None;
         }
         let Ok(envelope) = Envelope::decode(sealed.as_slice()) else {
             self.events.push(Event::Problem(Problem::SealFailed));
-            return;
+            return None;
         };
         if hello {
             self.hellos.insert(envelope.msg_id.clone()); // may take any path this computer allows
@@ -52,6 +51,19 @@ impl Core {
         if self.save_outbox() {
             self.attempt(&envelope, true);
         } // else it stays in memory; the next flush tries again
+        Some(envelope.msg_id)
+    }
+
+    /// Out of the outbox, so it never goes, or never again if the phone hasn't said it has it.
+    pub(super) fn take_back(&mut self, msg_id: &[u8]) {
+        if !self.outbox.contains(msg_id) {
+            return;
+        }
+        self.outbox.remove(msg_id);
+        self.save_outbox();
+        if let Some((_, t)) = self.ack_waits.remove(msg_id) {
+            t.cancel();
+        }
     }
 
     /// Never a disallowed path, and never a path before it's on disk. Kept in the outbox until the

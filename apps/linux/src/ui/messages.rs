@@ -737,8 +737,9 @@ impl Page {
         };
         if changed {
             self.quiet.set(true);
-            while let Some(child) = self.list.first_child() {
-                self.list.remove(&child);
+            // By row: an open row menu is a child of the list too, and `remove` leaves it there
+            while let Some(row) = self.list.row_at_index(0) {
+                self.list.remove(&row);
             }
             // The search filters each row as it's added, by these: they're in place first
             *self.rows.borrow_mut() = rows;

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! Conversations deleted here: gone and staying gone, the phone never told, and nothing new hidden.
 
-use seam_core::proto::v1::{TextMessage, payload::Body};
+use seam_core::proto::v1::{MessageThread, TextMessage, payload::Body};
 
 use super::deleted::{MAX_DELETED, MAX_KNOWN};
 use super::tests::{change, full, msg, requests, send, sends, thread};
@@ -310,6 +310,131 @@ fn what_is_remembered_is_bounded_and_still_covers_everything() {
         &mut host,
     );
     assert_eq!(ids(&m), ["t0"], "the longest-deleted is forgotten first");
+}
+
+/// A picture message can arrive late with exactly the time everything older was deleted up to.
+#[test]
+fn a_new_message_at_the_very_time_deleted_up_to_shows() {
+    // Where the phone has older ones than the page that was here
+    let mut m = Messages::new();
+    let mut host = FakeHost::default();
+    m.receive(&two(), &mut host);
+    delete(&mut m, &mut host, "a");
+    let page = vec![msg("1", 10, false), msg("late", 10, false)];
+    m.receive(&change(vec![thread("a", 1, page)]), &mut host);
+    assert_eq!(opened(&mut m, &mut host, "a"), ["late"]);
+
+    // And where there were more than are remembered one by one, two of them at that time
+    let mut m = Messages::new();
+    let mut host = FakeHost::default();
+    let mut many: Vec<_> = (0..MAX_KNOWN as i64 * 2)
+        .map(|i| msg(&format!("m{i}"), 100 + i, false))
+        .collect();
+    let edge = 100 + MAX_KNOWN as i64;
+    many.push(msg("twin", edge, false));
+    let mut long = thread("a", 0, many);
+    long.older = false;
+    m.receive(&full(vec![long.clone()]), &mut host);
+    delete(&mut m, &mut host, "a");
+    let mut m = restart(&mut host);
+    m.receive(&full(vec![long.clone()]), &mut host);
+    assert!(ids(&m).is_empty(), "both at that time stay gone");
+    let late = |at| change(vec![thread("a", 1, vec![msg("late", at, false)])]);
+    m.receive(&late(edge), &mut host);
+    assert_eq!(opened(&mut m, &mut host, "a"), ["late"]);
+}
+
+/// A phone that gives everything one time can't make what's remembered grow without end.
+#[test]
+fn messages_all_at_one_time_are_bounded_too() {
+    let mut m = Messages::new();
+    let mut host = FakeHost::default();
+    let same: Vec<_> = (0..MAX_KNOWN * 3)
+        .map(|i| msg(&format!("m{i}"), 10, false))
+        .collect();
+    let sync = full(vec![thread("a", 0, same)]);
+    m.receive(&sync, &mut host);
+    delete(&mut m, &mut host, "a");
+    assert!(host.deleted.as_ref().unwrap().len() < MAX_KNOWN * 40);
+    m.receive(&sync, &mut host);
+    assert!(ids(&m).is_empty());
+}
+
+/// One piece of a full sync: only the last says what it answers.
+fn piece(first: bool, last: bool, t: MessageThread) -> Body {
+    let Body::MessageSync(mut s) = full(vec![t]) else {
+        unreachable!()
+    };
+    s.full = first;
+    if !first {
+        s.source = None;
+    }
+    if !last {
+        s.answers = None;
+    }
+    Body::MessageSync(s)
+}
+
+/// A long conversation comes in pieces, oldest first. Deleted after the first, the rest of what
+/// the phone already had is deleted too; what's written after that is new.
+#[test]
+fn deleting_between_the_pieces_of_a_sync_covers_the_rest() {
+    let mut m = Messages::new();
+    let mut host = FakeHost::default();
+    let part = |id: &str, at| {
+        let mut t = thread("a", 1, vec![msg(id, at, false)]);
+        t.updated_at = 30;
+        t
+    };
+    m.receive(&piece(true, false, part("1", 10)), &mut host);
+    delete(&mut m, &mut host, "a");
+    m.receive(&piece(false, false, part("2", 20)), &mut host);
+    m.receive(&piece(false, true, part("3", 30)), &mut host);
+    assert!(ids(&m).is_empty());
+    let whole = |last: Vec<TextMessage>| {
+        let mut all = vec![
+            msg("1", 10, false),
+            msg("2", 20, false),
+            msg("3", 30, false),
+        ];
+        all.extend(last);
+        full(vec![thread("a", 1, all)])
+    };
+    let mut m = restart(&mut host);
+    m.receive(&whole(Vec::new()), &mut host);
+    assert!(ids(&m).is_empty(), "nor after a restart");
+    m.receive(&whole(vec![msg("4", 25, false)]), &mut host);
+    assert_eq!(opened(&mut m, &mut host, "a"), ["4"]);
+}
+
+/// The same while a page of older messages is on its way.
+#[test]
+fn deleting_while_older_messages_arrive_covers_them() {
+    let mut m = Messages::new();
+    let mut host = FakeHost::default();
+    let page = vec![msg("8", 80, false), msg("9", 90, false)];
+    m.receive(&full(vec![thread("a", 0, page)]), &mut host);
+    m.command(Command::Open(Some("a".into())), &mut host);
+    m.command(Command::LoadOlder, &mut host);
+    let first = change(vec![thread("a", 0, vec![msg("1", 10, false)])]);
+    m.receive(&first, &mut host);
+    delete(&mut m, &mut host, "a");
+    let rest = change(vec![thread("a", 0, vec![msg("2", 20, false)])]);
+    m.receive(&rest, &mut host);
+    assert!(ids(&m).is_empty());
+}
+
+/// Two phones can both have a conversation 1.
+#[test]
+fn what_was_deleted_from_one_phone_hides_nothing_of_another() {
+    let mut m = Messages::new();
+    let mut host = FakeHost::default();
+    m.receive(&two(), &mut host);
+    delete(&mut m, &mut host, "a");
+    host.phone = Some("another".into());
+    let mut m = restart(&mut host);
+    m.receive(&two(), &mut host);
+    assert_eq!(ids(&m), ["b", "a"]);
 }
 
 /// Damaged or from another version: the conversations come back, and Seam goes on.

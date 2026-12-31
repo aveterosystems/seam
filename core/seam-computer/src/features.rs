@@ -32,7 +32,10 @@ pub enum Reach {
 /// What a feature can ask of the session hosting it.
 pub trait Host: Send {
     /// Sealed, saved, then sent; dropped with no phone, or while it has Seam paused (except control).
-    fn send(&mut self, payload: Payload);
+    /// Returns its id while it's kept until the phone has it.
+    fn send(&mut self, payload: Payload) -> Option<Vec<u8>>;
+    /// One sent before, by its id, isn't wanted any more: if the phone doesn't have it, it won't.
+    fn take_back(&mut self, msg_id: &[u8]);
     fn reach(&self) -> Reach;
     /// Something a feature says in the Hello changed: the phone hears now.
     fn send_hello(&mut self);
@@ -47,6 +50,8 @@ pub trait Host: Send {
     fn send_window(&mut self, path: Path, window: FileWindow) -> bool;
     fn now_ms(&self) -> i64;
     fn after(&self, delay: Duration, due: Due) -> TimerToken;
+    /// The paired phone.
+    fn phone_id(&self) -> Option<String>;
     /// Which conversations were deleted here, as Messages last saved them.
     fn deleted(&self) -> Option<Vec<u8>>;
     /// Kept across a restart, sealed. Best effort: what didn't save comes back from the phone.

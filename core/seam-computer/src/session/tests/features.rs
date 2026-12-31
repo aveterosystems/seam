@@ -5,14 +5,15 @@
 use std::sync::atomic::Ordering;
 
 use prost::Message;
+use seam_core::links::Path;
 use seam_core::proto::v1::{
     self, Notification, NotificationSettings, Payload, control, payload::Body,
 };
 
 use super::rig::*;
 use crate::Event;
-#[allow(unused_imports)]
-use crate::features::{clipboard, messages, notifications};
+use crate::features::{clipboard, messages};
+use crate::lan::LanEvent;
 
 fn note(key: &str) -> Notification {
     Notification {
@@ -438,7 +439,57 @@ async fn deleting_an_older_copy_leaves_the_one_waiting() {
     assert_eq!(clips(&rig.on_tor()), ["waiting"]);
 }
 
-fn conversation() -> Payload {
+/// Handed to a link that died: it waits in the outbox, on disk too. Deleting it takes it back.
+#[tokio::test]
+async fn a_deleted_copy_whose_send_failed_never_goes() {
+    let mut rig = Rig::new().await;
+    rig.tor_up().await;
+    rig.on_tor();
+    rig.tor.failing.store(true, Ordering::SeqCst);
+    for text in ["typed by mistake", "kept"] {
+        rig.pasteboard.copy(text);
+        rig.advance(1.0).await;
+    }
+    let waiting = rig.session.state().waiting;
+    let clip = rig.session.features.clipboard.clips()[1].clone();
+    assert_eq!(clip.text, "typed by mistake");
+    rig.clipboard(clipboard::Command::DeleteClip {
+        text: clip.text,
+        at: clip.at,
+    })
+    .await;
+    assert_eq!(rig.session.state().waiting, waiting - 1);
+    assert_eq!(
+        rig.outbox.load(rig.now()).len(),
+        waiting - 1,
+        "nor is it on disk"
+    );
+    rig.tor.failing.store(false, Ordering::SeqCst);
+    rig.phone_connects(Path::Tor).await;
+    assert_eq!(clips(&rig.on_tor()), ["kept"]);
+}
+
+/// Sent, but the link dropped before the phone said it has it: it doesn't go a second time.
+#[tokio::test]
+async fn a_deleted_copy_never_acked_isnt_sent_again() {
+    let mut rig = Rig::new().await;
+    rig.tor_up().await;
+    rig.pasteboard.copy("typed by mistake");
+    rig.advance(1.0).await;
+    assert_eq!(clips(&rig.on_tor()), ["typed by mistake"]);
+    let at = rig.session.features.clipboard.clips()[0].at;
+    rig.clipboard(clipboard::Command::DeleteClip {
+        text: "typed by mistake".into(),
+        at,
+    })
+    .await;
+    let phone = rig.phone_id();
+    rig.event(LanEvent::Closed(phone), Path::Tor).await;
+    rig.tor_up().await;
+    assert_eq!(clips(&rig.on_tor()), ["typed by mistake"], "once");
+}
+
+pub(super) fn conversation() -> Payload {
     body(Body::MessageSync(v1::MessageSync {
         threads: vec![v1::MessageThread {
             id: "a".into(),

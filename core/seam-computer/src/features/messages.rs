@@ -465,7 +465,13 @@ impl Messages {
     /// A text written here waited its hour.
     pub fn expired(&mut self, client_id: &str) {
         if self.pending.get(client_id).is_some_and(|p| p.deleted) {
-            self.pending.remove(client_id);
+            if self
+                .pending
+                .remove(client_id)
+                .is_some_and(|p| p.picture.is_some())
+            {
+                self.local_pictures = pictures::next_version(); // the app lets go of its copy
+            }
             return;
         }
         if let Some(p) = self.pending.get_mut(client_id)
@@ -752,7 +758,9 @@ impl Messages {
         self.shed_previews();
         // The last piece of a full sync, or of a page of older messages, says what it answers
         if let Some(a) = &sync.answers {
-            if a.thread_id.is_empty() {
+            let page = Some(a.thread_id.as_str()).filter(|t| !t.is_empty());
+            self.deleted.arrived(page);
+            if page.is_none() {
                 self.syncing = false;
                 self.more = sync.more;
             } else if let Some(o) = self

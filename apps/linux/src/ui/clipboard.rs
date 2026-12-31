@@ -200,7 +200,8 @@ impl Page {
         let fresh = m.clips.len().saturating_sub(old.len());
         let only_new = m.clips[fresh..] == old[..];
         if !only_new {
-            while let Some(row) = self.list.first_child() {
+            // By row: an open row menu is a child of the list too, and `remove` leaves it there
+            while let Some(row) = self.list.row_at_index(0) {
                 self.list.remove(&row);
             }
         }
