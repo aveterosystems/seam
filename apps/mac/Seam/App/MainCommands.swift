@@ -14,11 +14,9 @@ struct MainCommands: Commands {
             Divider()
         }
         CommandGroup(before: .saveItem) {
-            if FilesLooks.inBuild(version: Bundle.main.shortVersion) {
-                Button("Save a copy") { controller.saveCopy(of: controller.files.selectedRow) }
-                    .keyboardShortcut("s")
-                    .disabled(!controller.canSaveCopy)
-            }
+            Button("Save a copy") { controller.saveCopy(of: controller.files.selectedRow) }
+                .keyboardShortcut("s")
+                .disabled(!controller.canSaveCopy)
         }
         CommandMenu("Conversation") { ConversationCommands(controller: controller) }
         CommandGroup(after: .textEditing) { FindCommand(controller: controller) }
@@ -32,7 +30,7 @@ private struct TabCommands: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        ForEach(MainTab.shown(version: Bundle.main.shortVersion), id: \.self) { tab in
+        ForEach(MainTab.allCases, id: \.self) { tab in
             Button(tab.title) { controller.open(.tab(tab), openWindow) }
                 .keyboardShortcut(KeyEquivalent(tab.key))
         }

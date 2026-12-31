@@ -81,9 +81,6 @@ impl Window {
         nav.append(&clipboard_row);
         let files_row = nav_row("folder-symbolic", "Files", None);
         files_row.set_widget_name("files");
-        files_row.set_visible(crate::model::files::in_this_build(env!(
-            "CARGO_PKG_VERSION"
-        )));
         nav.append(&files_row);
         let card = phone::card(c);
         card.set_margin_start(8);

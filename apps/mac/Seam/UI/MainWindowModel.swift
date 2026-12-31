@@ -9,7 +9,7 @@ import SwiftUI
 @MainActor @Observable
 final class MainWindowModel {
     /// Nil until the user picks one: then Messages if the phone speaks it, else Notifications.
-    var chosen: MainTab? = MainTab.saved(UserDefaults.standard.string(forKey: "mainTab"), version: Bundle.main.shortVersion) {
+    var chosen: MainTab? = UserDefaults.standard.string(forKey: "mainTab").flatMap(MainTab.init) {
         didSet { UserDefaults.standard.set(chosen?.rawValue, forKey: "mainTab") }
     }
     /// Settings, open at this section, in place of the tab. Nil shows the tab, or pairing with no phone.

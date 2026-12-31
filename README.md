@@ -59,8 +59,6 @@ Look through your phone's photos, downloads and documents, open one, or save a c
   <img src="assets/readme/files.png" width="49%" alt="The same folder in Seam's Files on Linux">
 </p>
 
-> **New:** Files is in [nightly builds](#try-whats-coming) while we test it. It isn't in the latest release yet.
-
 You also see your phone's battery and storage on your computer, and your computer's on your phone. [What Seam does, in detail](docs/features.md) covers exactly how each part behaves.
 
 ## Private, and you can check
@@ -77,7 +75,7 @@ Your texts and codes are the last things you'd hand to a stranger's server, so S
 | | **Seam** | Bounce Connect | KDE Connect | Phone Link |
 |---|---|---|---|---|
 | **Your computer** | [Mac and Linux today; Windows next](#get-started) | [Mac](https://bounceconnect.app) | [Linux, Windows, Mac](https://kdeconnect.kde.org/download.html) | [Windows](https://www.microsoft.com/en-us/windows/sync-across-your-devices) |
-| **Phone's files on the computer** | [In nightly builds](#try-whats-coming) | [Yes](https://bounceconnect.app) | [Yes](https://userbase.kde.org/KDEConnect) | [In File Explorer](https://support.microsoft.com/en-us/windows/experience/fileexplorer/setting-up-and-using-your-phone-in-file-explorer) |
+| **Phone's files on the computer** | ✅ [Look through, open and save](#get-to-your-files-without-a-cable) | [Yes](https://bounceconnect.app) | [Yes](https://userbase.kde.org/KDEConnect) | [In File Explorer](https://support.microsoft.com/en-us/windows/experience/fileexplorer/setting-up-and-using-your-phone-in-file-explorer) |
 | **Works away from home** | ✅ [Through Tor](#private-and-you-can-check) | [Same Wi‑Fi only](https://bounceconnect.app) | [Same network, or through your own VPN](https://userbase.kde.org/KDEConnect) | [Over Wi‑Fi or mobile data](https://www.microsoft.com/en-us/windows/sync-across-your-devices) |
 | **Encryption** | [Signal Protocol, end-to-end, post-quantum](#private-and-you-can-check) | [AES-256](https://bounceconnect.app) | [TLS](https://invent.kde.org/network/kdeconnect-kde/-/blob/master/README.md) | [Not published](https://support.microsoft.com/en-us/windows/apps/phonelink/frequently-asked-questions-about-the-phone-link) |
 | **Account** | [None](#get-started) | [None](https://bounceconnect.app/privacy) | [None](https://userbase.kde.org/KDEConnect) | [Microsoft account](https://support.microsoft.com/en-us/windows/apps/phonelink/frequently-asked-questions-about-the-phone-link) |
@@ -115,12 +113,10 @@ Seam is an early release. Expect rough edges, and [tell us about them](https://g
 
 ### Try what's coming
 
-Nightly builds have the newest work, Files included, and are tested less than a release. They install over Seam and keep your pairing.
+Nightly builds have the newest work and are tested less than a release. They install over Seam and keep your pairing.
 
 - **Mac and Android:** turn on **Settings › Updates › Nightly builds**, on both, then check for updates.
 - **Linux:** download the `.flatpak` for your computer from the newest nightly on the [releases page](https://github.com/aveterosystems/seam/releases), and open it.
-
-For Files, put the nightly on your phone and your computer. Then open **Files** on the computer and allow it on the phone.
 
 ### Linux
 
@@ -145,7 +141,6 @@ Seam keeps running when you close its window, so notifications still arrive. Tur
 
 ## What's next
 
-- **Files in a release**, once it's been well tested: [#125](https://github.com/aveterosystems/seam/issues/125).
 - **Sending files to the phone**, and **ringing a lost one**, even on silent.
 - **Windows**, on the same core as the Mac and Linux apps.
 

@@ -20,7 +20,7 @@ Pause Seam on the phone, or from your computer for an hour or until tomorrow. Wh
 
 ## Files
 
-In nightly builds only, for now. The phone and the computer both need one.
+Update Seam on the phone and the computer, then open **Files** on the computer and allow it on the phone.
 
 - Files on your computer shows the phone's Camera, Screenshots, Downloads and Documents, its internal storage and any SD card, as thumbnails or a list. Sort by newest, name or size.
 - **It only reads.** Nothing on the phone can be changed, moved or deleted from the computer.

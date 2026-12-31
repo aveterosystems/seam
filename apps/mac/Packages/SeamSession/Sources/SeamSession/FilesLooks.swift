@@ -85,17 +85,6 @@ public enum FilesLooks {
     /// Said by a phone app that can never show files (the one from Google Play).
     static let unavailable = "files.unavailable.v1"
 
-    /// Files is only in nightly and debug builds until it's in a release.
-    public static func inBuild(version: String, debug: Bool = debugBuild) -> Bool { debug || version.contains("-nightly.") }
-
-    public static var debugBuild: Bool {
-        #if DEBUG
-        true
-        #else
-        false
-        #endif
-    }
-
     /// The most of a text that's drawn, and its longest line: laying out more would freeze the window.
     static let maxShown = 1_000_000
     static let maxLine = 4_000
