@@ -49,6 +49,8 @@ pub enum Command {
     Act(NotificationAction),
     /// The main window's dismiss: the banner goes too.
     Dismiss(String),
+    /// Off this computer only, whatever dismissing does: the phone isn't told.
+    Delete(String),
 }
 
 #[derive(Clone, PartialEq)]
@@ -70,6 +72,7 @@ impl std::fmt::Debug for Command {
             Command::Change(_) => "Change(..)",
             Command::Act(_) => "Act(..)",
             Command::Dismiss(_) => "Dismiss(..)",
+            Command::Delete(_) => "Delete(..)",
         })
     }
 }
@@ -138,6 +141,10 @@ impl Notifications {
             Command::Change(c) => self.change(c, host),
             Command::Act(a) => self.act(a, host),
             Command::Dismiss(key) => self.dismiss(key, host).await,
+            Command::Delete(key) => {
+                self.shown.retain(|s| s.key != key);
+                self.centre.dismiss(key).await;
+            }
         }
     }
 

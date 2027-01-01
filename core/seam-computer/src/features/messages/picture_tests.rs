@@ -517,6 +517,22 @@ fn what_isnt_a_picture_sends_nothing_at_all() {
     assert!(m.view().bubbles.iter().all(|b| b.local.is_none()));
 }
 
+/// Its conversation was deleted while it was on its way, and then its hour was up.
+#[test]
+fn a_deleted_picture_that_expires_leaves_memory() {
+    let mut host = FakeHost::default();
+    let mut m = Messages::new();
+    let to = ["+447700900123"];
+    send_picture(&mut m, &mut host, None, &to, outgoing(1_000));
+    let id = m.view().threads[0].thread.id.clone();
+    m.command(Command::Delete(id), &mut host);
+    let before = m.view().pictures_version;
+    let client_id = m.pending.keys().next().unwrap().clone();
+    m.expired(&client_id);
+    assert!(m.all_pictures().is_empty());
+    assert_ne!(m.view().pictures_version, before, "the app drops its copy");
+}
+
 #[test]
 fn a_picture_needs_no_words_but_still_one_number() {
     let mut host = FakeHost::default();

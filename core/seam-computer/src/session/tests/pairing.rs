@@ -11,6 +11,7 @@ use seam_core::{Device, PairingRequest};
 use seam_tor::DiscoveryKey;
 
 use super::rig::*;
+use crate::features::{Command, messages};
 use crate::lan::{LanEvent, PAIRING};
 use crate::pairing::qr::PairingQr;
 use crate::pairing::{PairingFailure, PairingState};
@@ -241,6 +242,48 @@ async fn a_pair_accept_never_acked_is_undone_and_the_old_data_put_back() {
         rig.session.state().phone.map(|p| p.id),
         Some(rig.phone_id())
     );
+}
+
+/// Which conversations were deleted belongs to the phone from before until a new one has answered.
+#[tokio::test]
+async fn deleted_conversations_outlast_a_failed_pairing_but_not_a_new_phone() {
+    use super::features::conversation;
+    let mut rig = Rig::new().await;
+    rig.tor_up().await;
+    rig.receive(conversation()).await;
+    let delete = messages::Command::Delete("a".into());
+    rig.session.feature(Command::Messages(delete)).await;
+
+    let qr = show_code(&mut rig).await;
+    let mut new_phone = Device::generate().unwrap();
+    scan(&mut rig, &qr, Path::Tor, Some(&mut new_phone)).await;
+    confirm(&mut rig, Path::Tor, Some(&mut new_phone)).await;
+    rig.receive(conversation()).await;
+    assert!(rig.session.features.messages.view().threads.is_empty());
+    rig.advance(ACCEPT_DEADLINE.as_secs_f64()).await;
+    rig.receive(conversation()).await;
+    assert!(rig.session.features.messages.view().threads.is_empty());
+    rig.restart().await;
+    rig.tor_up().await;
+    rig.receive(conversation()).await;
+    assert!(rig.session.features.messages.view().threads.is_empty());
+
+    let qr = show_code(&mut rig).await;
+    let mut new_phone = Device::generate().unwrap();
+    scan(&mut rig, &qr, Path::Tor, Some(&mut new_phone)).await;
+    let accept = confirm(&mut rig, Path::Tor, Some(&mut new_phone)).await;
+    rig.event(
+        LanEvent::Delivered(PAIRING.into(), accept.msg_id),
+        Path::Tor,
+    )
+    .await;
+    assert!(lock(&rig.saved.deleted).is_none());
+    let core = &mut rig.session.core;
+    let Some(sync) = conversation().body else {
+        unreachable!()
+    };
+    rig.session.features.messages.receive(&sync, core);
+    assert_eq!(rig.session.features.messages.view().threads.len(), 1);
 }
 
 #[tokio::test]

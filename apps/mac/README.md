@@ -59,6 +59,7 @@ Without a phone, a debug build shows made-up state: `SEAM_DEMO=online` (or `tor`
 |---|---|
 | Identity, peers, Signal sessions, prekeys, the onion service's secret | `~/Library/Application Support/Seam/state.bin`, sealed with AES-256-GCM by the Rust core, file mode 0600 |
 | Messages not yet delivered to the phone | `outbox.bin` next to it, sealed for the phone |
+| Which conversations were deleted on this Mac: ids and times, never their words | `deleted.bin` next to it, sealed like `state.bin`. It goes when the phone is unpaired. If it can't be read, the conversations come back from the phone |
 | The connection switches, the clipboard setting, the phone's pause and when it was paired | `preferences` next to it (not secrets). The first launch after 0.2.4 copies them across from the app's old preferences once |
 | Tor's own state (directory cache, no keys) | `tor/` in the same folder |
 | The key that seals it | The login Keychain, service `com.avetero.seam` (local to this Mac) |

@@ -12,8 +12,12 @@ use crate::features::{Host, Reach};
 use crate::timers::{Due, TimerToken};
 
 impl Host for Core {
-    fn send(&mut self, payload: Payload) {
-        self.send_to_phone(payload, false);
+    fn send(&mut self, payload: Payload) -> Option<Vec<u8>> {
+        self.send_to_phone(payload, false)
+    }
+
+    fn take_back(&mut self, msg_id: &[u8]) {
+        Core::take_back(self, msg_id);
     }
 
     fn reach(&self) -> Reach {
@@ -70,6 +74,18 @@ impl Host for Core {
 
     fn after(&self, delay: Duration, due: Due) -> TimerToken {
         self.timers.after(delay, due)
+    }
+
+    fn phone_id(&self) -> Option<String> {
+        self.phone.as_ref().map(|p| p.id.clone())
+    }
+
+    fn deleted(&self) -> Option<Vec<u8>> {
+        self.storage.deleted()
+    }
+
+    fn save_deleted(&mut self, deleted: &[u8]) {
+        self.storage.save_deleted(Some(deleted));
     }
 
     fn event(&mut self, event: Event) {

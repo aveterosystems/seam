@@ -2,9 +2,11 @@
 //! Messages (board M04): the phone's conversations, a list beside the open one, as GNOME's chat
 //! apps lay them out (an inner `AdwNavigationSplitView` that collapses to one pane when narrow).
 //! The list has search and New Message; the conversation has its header line, bubbles and the
-//! composer, or why there's none. Nothing here is saved: it all comes from the phone each run.
+//! composer, or why there's none. Nothing here is saved but which conversations were deleted (the
+//! core's): the rest comes from the phone each run.
 
 pub mod composer;
+mod delete;
 pub mod new;
 pub mod thread;
 pub mod viewer;
@@ -22,6 +24,7 @@ use crate::model::messages::pictures::Prepared;
 use crate::model::messages::{
     self as looks, AvatarLook, Composer, Item, Opening, PictureLook, RowLook, Screen,
 };
+use crate::ui::deletable::deletable;
 use crate::ui::widgets::status_page;
 
 pub struct Page {
@@ -734,13 +737,21 @@ impl Page {
         };
         if changed {
             self.quiet.set(true);
-            while let Some(child) = self.list.first_child() {
-                self.list.remove(&child);
+            // By row: an open row menu is a child of the list too, and `remove` leaves it there
+            while let Some(row) = self.list.row_at_index(0) {
+                self.list.remove(&row);
             }
             // The search filters each row as it's added, by these: they're in place first
             *self.rows.borrow_mut() = rows;
             for (look, _) in self.rows.borrow().iter() {
-                self.list.append(&row(c, look));
+                let row = row(c, look);
+                let (weak, id) = (Rc::downgrade(self), look.id.clone());
+                deletable(&row, &self.list, move || {
+                    if let Some(p) = weak.upgrade() {
+                        p.ask_to_delete(&id);
+                    }
+                });
+                self.list.append(&row);
             }
             self.quiet.set(false);
             self.show_results();

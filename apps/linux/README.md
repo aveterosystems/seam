@@ -33,11 +33,12 @@ flowchart TB
 
 ## Messages
 
-Messages is first in the sidebar once the phone says it speaks `messages.v1`; a phone with an older Seam gets a page asking to update it. It shows the phone's SMS threads (the `full` Android flavour, with SMS access allowed) and chat apps' conversations built from their notifications, whose history starts when Seam saw them. Nothing is saved on this computer: the conversations come from the phone each run (`core/seam-computer`'s `features::messages`).
+Messages is first in the sidebar once the phone says it speaks `messages.v1`; a phone with an older Seam gets a page asking to update it. It shows the phone's SMS threads (the `full` Android flavour, with SMS access allowed) and chat apps' conversations built from their notifications, whose history starts when Seam saw them. The conversations come from the phone each run and aren't saved on this computer (`core/seam-computer`'s `features::messages`).
 
 - Until the phone allows it, the page says **Allow Messages on Your Phone**, with **Ask on Phone**. Once pressed it says to tap Allow on the phone and offers **Ask Again**, which shows the phone's Allow notification again (the phone spaces the asks out). It's off while paused or away.
 - A conversation open on screen is read, and only while it's on screen: going back to the list, another page, or closing the window tells the core none is open.
 - A reply goes at once while the phone is connected. Otherwise it waits ("Will send when your phone is back") and after an hour shows as not sent, with Retry and Delete. While Seam is paused on the phone, nothing is sent and Retry waits for the resume.
+- **Delete From This Computer** (right click, long press, the Menu key, or Delete) asks first, then takes a conversation off this computer. The phone isn't told. Which ones were deleted (ids and times, never words) is kept in `deleted.bin` in Seam's data folder, sealed by the core, so they stay gone; a new message brings a conversation back with only what's new.
 - Search looks at names, numbers and each conversation's latest text: the computer only has a conversation's messages while it's open.
 - Incoming texts already arrive as the phone's mirrored notifications, so Messages adds none of its own.
 

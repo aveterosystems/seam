@@ -16,6 +16,14 @@ import Testing
         #expect(book.draft("sms:1") == "", "sent or emptied: gone")
     }
 
+    @Test func aDeletedConversationsDraftGoesWithIt() {
+        var book = DraftBook()
+        book.setDraft("see you at 8", for: "sms:1")
+        book.setDraft("ok", for: "sms:2")
+        book.forget("sms:1")
+        #expect(book.draft("sms:1") == "" && book.draft("sms:2") == "ok")
+    }
+
     @Test func lettersTypedWhereNoReplyCanGoAreNeverKept() {
         var book = DraftBook()
         let ignored = !book.type("call me", canReply: false)

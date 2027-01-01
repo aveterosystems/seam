@@ -13,7 +13,7 @@ use crate::features::testing::FakeHost;
 use crate::lock;
 use crate::timers::Due;
 
-fn msg(id: &str, at: i64, outgoing: bool) -> TextMessage {
+pub(super) fn msg(id: &str, at: i64, outgoing: bool) -> TextMessage {
     TextMessage {
         id: id.into(),
         text: format!("text {id}"),
@@ -23,7 +23,7 @@ fn msg(id: &str, at: i64, outgoing: bool) -> TextMessage {
     }
 }
 
-fn thread(id: &str, unread: u32, messages: Vec<TextMessage>) -> MessageThread {
+pub(super) fn thread(id: &str, unread: u32, messages: Vec<TextMessage>) -> MessageThread {
     MessageThread {
         id: id.into(),
         title: format!("title {id}"),
@@ -36,7 +36,7 @@ fn thread(id: &str, unread: u32, messages: Vec<TextMessage>) -> MessageThread {
     }
 }
 
-fn full(threads: Vec<MessageThread>) -> Body {
+pub(super) fn full(threads: Vec<MessageThread>) -> Body {
     Body::MessageSync(MessageSync {
         threads,
         full: true,
@@ -51,14 +51,14 @@ fn full(threads: Vec<MessageThread>) -> Body {
     })
 }
 
-fn change(threads: Vec<MessageThread>) -> Body {
+pub(super) fn change(threads: Vec<MessageThread>) -> Body {
     Body::MessageSync(MessageSync {
         threads,
         ..Default::default()
     })
 }
 
-fn sends(host: &FakeHost) -> Vec<String> {
+pub(super) fn sends(host: &FakeHost) -> Vec<String> {
     host.bodies()
         .into_iter()
         .filter_map(|b| match b {
@@ -68,7 +68,7 @@ fn sends(host: &FakeHost) -> Vec<String> {
         .collect()
 }
 
-fn requests(host: &FakeHost) -> Vec<MessageRequest> {
+pub(super) fn requests(host: &FakeHost) -> Vec<MessageRequest> {
     host.bodies()
         .into_iter()
         .filter_map(|b| match b {
@@ -78,7 +78,7 @@ fn requests(host: &FakeHost) -> Vec<MessageRequest> {
         .collect()
 }
 
-fn send(m: &mut Messages, host: &mut FakeHost, thread: Option<&str>, text: &str) {
+pub(super) fn send(m: &mut Messages, host: &mut FakeHost, thread: Option<&str>, text: &str) {
     m.command(
         Command::Send {
             thread_id: thread.map(Into::into),

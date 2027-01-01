@@ -5,14 +5,15 @@
 use std::sync::atomic::Ordering;
 
 use prost::Message;
+use seam_core::links::Path;
 use seam_core::proto::v1::{
     self, Notification, NotificationSettings, Payload, control, payload::Body,
 };
 
 use super::rig::*;
 use crate::Event;
-#[allow(unused_imports)]
-use crate::features::{clipboard, notifications};
+use crate::features::{clipboard, messages};
+use crate::lan::LanEvent;
 
 fn note(key: &str) -> Notification {
     Notification {
@@ -394,4 +395,131 @@ fn feature_commands_and_views_never_print_contents() {
         arrivals: 1,
     };
     assert!(!format!("{view:?}").contains(secret));
+}
+
+/// A copy deleted while it waited for the phone doesn't go when the phone is back.
+#[tokio::test]
+async fn a_deleted_copy_goes_from_the_list_and_isnt_sent_later() {
+    let mut rig = Rig::new().await;
+    rig.pasteboard.copy("typed by mistake");
+    rig.advance(1.0).await;
+    let at = rig.session.features.clipboard.clips()[0].at;
+    let delete = |text: &str, at| clipboard::Command::DeleteClip {
+        text: text.into(),
+        at,
+    };
+    rig.clipboard(delete("typed by mistake", at + 1)).await;
+    assert_eq!(clip_texts(&rig).len(), 1, "another time is another copy");
+    rig.clipboard(delete("typed by mistake", at)).await;
+    assert!(clip_texts(&rig).is_empty());
+    rig.tor_up().await;
+    rig.advance(1.0).await;
+    assert!(clips(&rig.on_tor()).is_empty());
+    assert_eq!(
+        format!("{:?}", delete("typed by mistake", at)),
+        "DeleteClip(..)"
+    );
+}
+
+/// Deleting one copy leaves another that's waiting for the phone alone.
+#[tokio::test]
+async fn deleting_an_older_copy_leaves_the_one_waiting() {
+    let mut rig = Rig::new().await;
+    rig.pasteboard.copy("older");
+    rig.advance(1.0).await;
+    let at = rig.session.features.clipboard.clips()[0].at;
+    rig.pasteboard.copy("waiting");
+    rig.advance(1.0).await;
+    rig.clipboard(clipboard::Command::DeleteClip {
+        text: "older".into(),
+        at,
+    })
+    .await;
+    rig.tor_up().await;
+    assert_eq!(clips(&rig.on_tor()), ["waiting"]);
+}
+
+/// Handed to a link that died: it waits in the outbox, on disk too. Deleting it takes it back.
+#[tokio::test]
+async fn a_deleted_copy_whose_send_failed_never_goes() {
+    let mut rig = Rig::new().await;
+    rig.tor_up().await;
+    rig.on_tor();
+    rig.tor.failing.store(true, Ordering::SeqCst);
+    for text in ["typed by mistake", "kept"] {
+        rig.pasteboard.copy(text);
+        rig.advance(1.0).await;
+    }
+    let waiting = rig.session.state().waiting;
+    let clip = rig.session.features.clipboard.clips()[1].clone();
+    assert_eq!(clip.text, "typed by mistake");
+    rig.clipboard(clipboard::Command::DeleteClip {
+        text: clip.text,
+        at: clip.at,
+    })
+    .await;
+    assert_eq!(rig.session.state().waiting, waiting - 1);
+    assert_eq!(
+        rig.outbox.load(rig.now()).len(),
+        waiting - 1,
+        "nor is it on disk"
+    );
+    rig.tor.failing.store(false, Ordering::SeqCst);
+    rig.phone_connects(Path::Tor).await;
+    assert_eq!(clips(&rig.on_tor()), ["kept"]);
+}
+
+/// Sent, but the link dropped before the phone said it has it: it doesn't go a second time.
+#[tokio::test]
+async fn a_deleted_copy_never_acked_isnt_sent_again() {
+    let mut rig = Rig::new().await;
+    rig.tor_up().await;
+    rig.pasteboard.copy("typed by mistake");
+    rig.advance(1.0).await;
+    assert_eq!(clips(&rig.on_tor()), ["typed by mistake"]);
+    let at = rig.session.features.clipboard.clips()[0].at;
+    rig.clipboard(clipboard::Command::DeleteClip {
+        text: "typed by mistake".into(),
+        at,
+    })
+    .await;
+    let phone = rig.phone_id();
+    rig.event(LanEvent::Closed(phone), Path::Tor).await;
+    rig.tor_up().await;
+    assert_eq!(clips(&rig.on_tor()), ["typed by mistake"], "once");
+}
+
+pub(super) fn conversation() -> Payload {
+    body(Body::MessageSync(v1::MessageSync {
+        threads: vec![v1::MessageThread {
+            id: "a".into(),
+            messages: vec![v1::TextMessage {
+                id: "1".into(),
+                at: 10,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        full: true,
+        ..Default::default()
+    }))
+}
+
+/// Which conversations were deleted survives a restart, and goes with the phone.
+#[tokio::test]
+async fn deleted_conversations_stay_gone_until_the_phone_is_forgotten() {
+    let mut rig = Rig::new().await;
+    rig.tor_up().await;
+    rig.receive(conversation()).await;
+    let delete = messages::Command::Delete("a".into());
+    rig.session
+        .feature(crate::features::Command::Messages(delete))
+        .await;
+    assert!(lock(&rig.saved.deleted).is_some());
+    rig.restart().await;
+    rig.tor_up().await;
+    rig.receive(conversation()).await;
+    assert!(rig.session.features.messages.view().threads.is_empty());
+    rig.session.unpair_phone().await;
+    assert!(lock(&rig.saved.deleted).is_none());
 }

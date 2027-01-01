@@ -10,6 +10,7 @@ use adw::prelude::*;
 use seam_computer::features::clipboard::{Clip, openable_url};
 
 use crate::app::Controller;
+use crate::ui::deletable::deletable;
 
 pub struct Page {
     /// The banner over the list or its empty states.
@@ -185,12 +186,22 @@ impl Page {
         if *self.shown.borrow() == m.clips {
             return;
         }
-        let old = self.shown.borrow().clone();
-        // Clips only ever arrive at the top, or all go at once (cleared, sync off)
+        // Ones deleted (or a day old) go by themselves, so the keyboard keeps its place in the rest
+        let mut old = self.shown.borrow().clone();
+        for i in (0..old.len()).rev() {
+            if !m.clips.contains(&old[i]) {
+                if let Some(row) = self.list.row_at_index(i as i32) {
+                    self.list.remove(&row);
+                }
+                old.remove(i);
+            }
+        }
+        // The rest only ever arrive at the top
         let fresh = m.clips.len().saturating_sub(old.len());
         let only_new = m.clips[fresh..] == old[..];
         if !only_new {
-            while let Some(row) = self.list.first_child() {
+            // By row: an open row menu is a child of the list too, and `remove` leaves it there
+            while let Some(row) = self.list.row_at_index(0) {
                 self.list.remove(&row);
             }
         }
@@ -257,6 +268,12 @@ impl Page {
             }
         });
         row.add_suffix(&copy);
+        let (weak, clip) = (self.controller.clone(), clip.clone());
+        deletable(&row, &self.list, move || {
+            if let Some(c) = weak.upgrade() {
+                c.delete_clip(&clip);
+            }
+        });
         row
     }
 }

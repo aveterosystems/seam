@@ -241,6 +241,14 @@ impl Storage for MemoryStorage {
     fn save_preferences(&self, p: &Preferences) {
         *lock(&self.saved.prefs) = p.clone();
     }
+
+    fn deleted(&self) -> Option<Vec<u8>> {
+        lock(&self.saved.deleted).clone()
+    }
+
+    fn save_deleted(&self, deleted: Option<&[u8]>) {
+        *lock(&self.saved.deleted) = deleted.map(<[u8]>::to_vec);
+    }
 }
 
 /// The core state as last saved, in memory; a save can be made to fail.
@@ -249,6 +257,8 @@ pub struct Saved {
     pub blob: Mutex<Option<Vec<u8>>>,
     pub failing: AtomicBool,
     pub prefs: Mutex<Preferences>,
+    /// Which conversations were deleted here.
+    pub deleted: Mutex<Option<Vec<u8>>>,
     /// This computer's battery, as the session reads it.
     pub own_status: Mutex<Option<v1::Status>>,
 }

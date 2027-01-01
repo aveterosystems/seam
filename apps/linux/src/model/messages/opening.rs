@@ -18,12 +18,23 @@ pub struct Opening {
     /// What the core was asked to have open since it last caught up, the latest last. Until it
     /// shows the latest, a snapshot can still show any of them.
     asked: Vec<Option<String>>,
+    /// The last one started here that got its real thread: its id then, and now.
+    followed: Option<(String, String)>,
 }
 
 impl Opening {
     /// The conversation the user has open here (None: the list, New Message, or none chosen).
     pub fn wanted(&self) -> Option<&str> {
         self.wanted.as_deref()
+    }
+
+    /// Where conversation `id` is now: a question asked about one started here can be answered
+    /// after it got its real thread.
+    pub fn now<'a>(&'a self, id: &'a str) -> &'a str {
+        match &self.followed {
+            Some((then, now)) if then == id => now,
+            _ => id,
+        }
     }
 
     /// A text just went to new numbers, and the core hasn't opened its conversation yet.
@@ -91,7 +102,9 @@ impl Opening {
             }
         };
         if moved {
-            self.wanted = Some(id.to_string());
+            if let Some(then) = self.wanted.replace(id.to_string()) {
+                self.followed = Some((then, id.to_string()));
+            }
             self.confirmed = true;
             self.starting = None;
         }
@@ -118,6 +131,15 @@ mod tests {
         assert_eq!(o.wanted(), None);
         assert!(!o.core(None));
         assert_eq!(o.wanted(), None);
+    }
+
+    #[test]
+    fn one_started_here_is_still_found_by_its_first_id() {
+        let mut o = open("new:a");
+        assert_eq!(o.now("new:a"), "new:a");
+        o.core(Some("sms:7"));
+        assert_eq!(o.now("new:a"), "sms:7");
+        assert_eq!(o.now("sms:2"), "sms:2");
     }
 
     #[test]

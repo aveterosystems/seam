@@ -31,6 +31,8 @@ final class MainWindowModel {
     var replyAsked = 0
     /// Bumped by ⌘F: the conversation search takes the keyboard.
     var findAsked = 0
+    /// The conversation Delete was chosen for, while the window asks if it's sure.
+    var deleting: ThreadRow?
     /// Each conversation's unsent words and what was typed in the list: memory only, and forgotten
     /// with the phone.
     var book = DraftBook()

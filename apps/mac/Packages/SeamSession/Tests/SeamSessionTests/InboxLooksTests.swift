@@ -37,6 +37,19 @@ import Testing
                 "found by its title when the phone gave no conversation id")
     }
 
+    /// Deleting a conversation takes its notifications with it: never another person's of the same name.
+    @Test func aNotificationThatNamesItsConversationIsOnlyThatOnes() {
+        let sam = chat("app:wa:1", unread: 1, at: 1, app: "wa")
+        #expect(InboxLooks.conversation(for: note("App:Wa:1", app: "wa", at: 1, conversation: "2"), in: [sam]) == nil)
+        #expect(InboxLooks.conversation(for: note("App:Wa:1", app: "wa", at: 1, conversation: "1"), in: [sam]) == "app:wa:1")
+        let long = String(repeating: "x", count: 501)
+        #expect(InboxLooks.conversation(for: note("App:Wa:1", app: "wa", at: 1, conversation: long), in: [sam]) == nil,
+                "its own conversation isn't here, and Sam's has a whole id, so it's another one")
+        let digest = chat("app:wa:#" + String(repeating: "a", count: 64), unread: 1, at: 1, app: "wa")
+        #expect(InboxLooks.conversation(for: note(digest.thread.title, app: "wa", at: 1, conversation: long), in: [sam, digest]) == digest.id,
+                "too long for a thread's id: the phone gave the thread a digest of it")
+    }
+
     @Test func withoutMessagesAChatNotificationStaysAndCanBeAnswered() {
         let items = InboxLooks.items(threads: [], notifications: [note("wa1", app: "wa", at: 300, reply: true)])
         #expect(items.count == 1 && items[0].canReply && !items[0].isChat)

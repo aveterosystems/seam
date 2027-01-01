@@ -46,6 +46,9 @@ public struct DraftBook: Equatable, Sendable {
         newMessages += 1
     }
 
+    /// Its conversation was deleted here.
+    public mutating func forget(_ key: String) { drafts[key] = nil }
+
     /// The phone was forgotten or replaced: its conversations' ids mean nothing now.
     public mutating func forget() { self = DraftBook() }
 }

@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! Where Seam keeps things on this computer, in the app's private folder: the sealed core state
 //! (keys, peers, and the onion service secret in its app data), sealed with a key only the OS's
-//! secret store holds; the outbox; the phone's pause; and Tor's own state in `tor/`. The files are
-//! the Swift app's, unchanged, so an update and a downgrade both read them.
+//! secret store holds; the outbox; which conversations were deleted here (sealed with the same
+//! key); the phone's pause; and Tor's own state in `tor/`. The state, outbox and preferences files
+//! are the Swift app's, unchanged, so an update and a downgrade both read them.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use seam_core::Device;
+use seam_core::at_rest::{self, Kind};
 
 use crate::durable::DurableFile;
 use crate::outbox::OutboxFile;
@@ -87,6 +89,7 @@ impl Store {
         if relay_era {
             store.save().map_err(failed)?;
             store.outbox.delete(); // sealed for the forgotten phone
+            store.save_deleted(None);
         }
         Ok(store)
     }
@@ -98,6 +101,7 @@ impl Store {
         let state = state_file(folder)?;
         state.move_aside(stamp).map_err(failed)?;
         outbox_at(folder).delete(); // sealed for the old identity
+        deleted_file(folder).delete(); // the old phone's conversations
         let store = Self::create(folder, state, keys, Legacy::default())?;
         let kept = store.preferences();
         store.save_preferences(&Preferences {
@@ -174,6 +178,23 @@ impl Storage for Store {
     fn save_preferences(&self, p: &Preferences) {
         let _ = preferences_file(&self.folder).write(&format_preferences(p));
     }
+
+    fn deleted(&self) -> Option<Vec<u8>> {
+        let blob = deleted_file(&self.folder).read().ok()??;
+        at_rest::open(Kind::DeletedConversations, &self.key, &blob).ok()
+    }
+
+    fn save_deleted(&self, deleted: Option<&[u8]>) {
+        let file = deleted_file(&self.folder);
+        match deleted {
+            Some(d) => {
+                if let Ok(blob) = at_rest::seal(Kind::DeletedConversations, &self.key, d) {
+                    let _ = file.write(&blob);
+                }
+            }
+            None => file.delete(),
+        }
+    }
 }
 
 /// What the Swift app kept in its own preferences, copied across once.
@@ -247,6 +268,10 @@ fn state_file(folder: &Path) -> Result<DurableFile, StoreError> {
 
 fn outbox_at(folder: &Path) -> OutboxFile {
     OutboxFile::new(DurableFile::new(folder.join("outbox.bin")))
+}
+
+fn deleted_file(folder: &Path) -> DurableFile {
+    DurableFile::new(folder.join("deleted.bin"))
 }
 
 fn preferences_file(folder: &Path) -> DurableFile {

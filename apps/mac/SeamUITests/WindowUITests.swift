@@ -209,15 +209,33 @@ final class WindowUITests: XCTestCase {
         snap("new recipient, empty body")
     }
 
-    func testDeleteDismissesANotification() {
+    /// Delete asks first, Cancel keeps it, and the conversation then goes.
+    func testDeleteAsksThenRemovesAConversation() {
+        _ = openWindow()
+        row("Jo Lee").click()
+        app.typeKey(.delete, modifierFlags: [])
+        let ask = app.sheets.firstMatch
+        XCTAssertTrue(ask.waitForExistence(timeout: 3), "it asks first")
+        snap("asked")
+        ask.buttons["Cancel"].click()
+        XCTAssertTrue(row("Jo Lee").exists, "Cancel keeps it")
+        app.typeKey(.delete, modifierFlags: [])
+        XCTAssertTrue(ask.waitForExistence(timeout: 3))
+        ask.buttons["Delete"].click()
+        XCTAssertTrue(row("Jo Lee").waitForNonExistence(timeout: 3), "gone")
+        XCTAssertTrue(row("Sam Carter").exists, "and only that one")
+        snap("deleted")
+    }
+
+    func testDeleteRemovesANotification() {
         _ = openWindow()
         app.typeKey("2", modifierFlags: .command)
         let review = row("Design review")
         XCTAssertTrue(review.waitForExistence(timeout: 2))
         review.click()
         app.typeKey(.delete, modifierFlags: [])
-        XCTAssertTrue(review.waitForNonExistence(timeout: 3), "Delete dismissed it")
-        snap("dismissed")
+        XCTAssertTrue(review.waitForNonExistence(timeout: 3), "Delete removed it")
+        snap("removed")
     }
 
     func testCommandCCopiesAClipboardRow() throws {

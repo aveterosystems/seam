@@ -204,8 +204,8 @@ impl Core {
         }
     }
 
-    /// Step 5: the phone has the PairAccept.
-    pub(super) fn pairing_acked(&mut self, msg_id: Vec<u8>, path: Path) {
+    /// Step 5: the phone has the PairAccept. True if this was the ack that finished the pairing.
+    pub(super) fn pairing_acked(&mut self, msg_id: Vec<u8>, path: Path) -> bool {
         if self.pairing.path != Some(path)
             || self
                 .pairing
@@ -213,12 +213,14 @@ impl Core {
                 .as_ref()
                 .is_none_or(|p| p.msg_id != msg_id)
         {
-            return;
+            return false;
         }
-        if let Some(pending) = self.pairing.pending.take() {
-            seam_diagnostics::record("pairing", "pairing accept acked");
-            self.finish_pairing(pending.request);
-        }
+        let Some(pending) = self.pairing.pending.take() else {
+            return false;
+        };
+        seam_diagnostics::record("pairing", "pairing accept acked");
+        self.finish_pairing(pending.request);
+        true
     }
 
     pub(super) fn accept_overdue(&mut self, msg_id: &[u8]) {

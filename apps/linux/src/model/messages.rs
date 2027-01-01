@@ -555,6 +555,29 @@ pub fn avatar(t: &MessageThread) -> AvatarLook {
     }
 }
 
+/// Asked before a conversation is deleted here.
+pub fn delete_title(t: &MessageThread) -> String {
+    let name = if t.title.trim().is_empty() {
+        t.addresses.join(", ")
+    } else {
+        t.title.clone()
+    };
+    format!("Delete “{name}” From This Computer?")
+}
+
+/// What deleting does and doesn't: the phone keeps it, and a new message brings it back.
+pub fn delete_detail(s: &Summary, phone: &str) -> String {
+    let mut out = format!(
+        "The conversation stays on {phone}. If a new message arrives, it shows here again with only what's new."
+    );
+    // One on its way can't be called back, so it's said. `local` is the most pressing of its texts
+    // written here: "not sent" can hide another that's on its way
+    if s.local.is_some() {
+        out.push_str(" Any text of yours that's on its way is still sent.");
+    }
+    out
+}
+
 fn row(s: &Summary, now_ms: i64, time: &dyn Calendar) -> RowLook {
     let t = &s.thread;
     let title = if t.title.trim().is_empty() {

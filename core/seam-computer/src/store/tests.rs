@@ -162,3 +162,36 @@ fn a_damaged_preferences_file_falls_back_to_defaults_and_one_switch_stays_on() {
     assert!(p.wifi && !p.tor);
     assert_eq!(p.paused_until, None);
 }
+
+/// Which conversations were deleted is sealed like the state, and goes with the phone or a reset.
+#[test]
+fn deleted_conversations_are_sealed_and_go_with_a_reset() {
+    let dir = tempfile::tempdir().unwrap();
+    let keys = Keys::default();
+    let store = open(dir.path(), &keys).unwrap();
+    assert_eq!(store.deleted(), None);
+    store.save_deleted(Some(b"sms:7"));
+    let file = dir.path().join("deleted.bin");
+    let on_disk = std::fs::read(&file).unwrap();
+    assert!(!on_disk.windows(5).any(|w| w == b"sms:7"));
+    let again = open(dir.path(), &keys).unwrap();
+    assert_eq!(again.deleted().as_deref(), Some(&b"sms:7"[..]));
+
+    again.save_deleted(None);
+    assert!(!file.exists());
+    again.save_deleted(Some(b"sms:7"));
+    let fresh = Store::reset(dir.path(), &keys, 1).unwrap();
+    assert!(!file.exists());
+    assert_eq!(fresh.deleted(), None);
+}
+
+/// Damaged, or sealed with another key: nothing is taken from it, and the next save replaces it.
+#[test]
+fn an_unreadable_deleted_file_is_none_and_replaced() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = open(dir.path(), &Keys::default()).unwrap();
+    std::fs::write(dir.path().join("deleted.bin"), b"damaged").unwrap();
+    assert_eq!(store.deleted(), None);
+    store.save_deleted(Some(b"x"));
+    assert_eq!(store.deleted().as_deref(), Some(&b"x"[..]));
+}

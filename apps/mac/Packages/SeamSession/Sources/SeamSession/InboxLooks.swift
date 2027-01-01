@@ -45,11 +45,27 @@ public enum InboxLooks {
     }
 
     /// The conversation a chat app's notification belongs to: its own id ("app:<app>:<conversation>"),
-    /// else that app's newest conversation by the same title.
+    /// and only that one, since two people can have one name. When it names none, that app's newest
+    /// conversation by the same title. When its id is too long for a thread's, the phone uses a digest
+    /// of it there (`ChatReader.conversation`): then the title, among the threads with such an id.
     public static func conversation(for n: Seam_V1_Notification, in threads: [ThreadRow]) -> String? {
         let own = "app:\(n.appID):\(n.conversationID)"
-        if !n.conversationID.isEmpty, threads.contains(where: { $0.id == own }) { return own }
-        return threads.first { !n.appID.isEmpty && $0.thread.appID == n.appID && $0.thread.title == n.title }?.id
+        if threads.contains(where: { $0.id == own }) { return own }
+        let named = !n.conversationID.trimmingCharacters(in: .whitespaces).isEmpty
+        if named, n.conversationID.utf8.count <= longestConversationID { return nil }
+        return threads.first {
+            !n.appID.isEmpty && $0.thread.appID == n.appID && $0.thread.title == n.title
+                && (!named || isDigest($0.id, app: n.appID))
+        }?.id
+    }
+
+    /// The phone's `ChatReader.MAX_CONVERSATION`.
+    private static let longestConversationID = 500
+
+    /// "#" and a SHA-256 in hex, in place of an id too long to use whole.
+    private static func isDigest(_ thread: String, app: String) -> Bool {
+        let start = "app:\(app):#"
+        return thread.hasPrefix(start) && thread.utf8.count == start.utf8.count + 64
     }
 
     /// Search: the name and the line, ignoring case and accents.

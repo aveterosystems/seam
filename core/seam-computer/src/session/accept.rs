@@ -46,6 +46,7 @@ impl Core {
         self.phone = Some(peer);
         self.paired_at = Some(self.timers.now_ms());
         self.save_preferences();
+        self.storage.save_deleted(None); // the old phone's conversations
         self.flow.finish(request.device_name);
         self.close_pairing(); // the phone comes back as itself, on the same service
         self.send_hello();
@@ -128,6 +129,9 @@ impl Session {
         };
         // Anything held for a previous phone goes before the new one can send (SR-29-10)
         self.features.reset().await;
+        // Which of its conversations were deleted stays until the new one has answered: if it never
+        // does, the previous phone is still the one paired
+        self.features.messages.start(&mut self.core);
         let c = &mut self.core;
         let msg_id = envelope.msg_id.clone();
         let sent = c
@@ -154,6 +158,8 @@ impl Session {
     }
 
     pub(super) fn pairing_acked(&mut self, msg_id: Vec<u8>, path: Path) {
-        self.core.pairing_acked(msg_id, path);
+        if self.core.pairing_acked(msg_id, path) {
+            self.features.messages.start(&mut self.core); // nothing was deleted from this phone
+        }
     }
 }

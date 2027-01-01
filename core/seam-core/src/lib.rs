@@ -5,6 +5,7 @@
 //! - [`Device`]: identity, peers and Signal sessions (PQXDH setup, triple ratchet).
 //! - [`envelope`]: sealing and opening what travels between devices, with the binding checks.
 //! - [`pairing`]: both sides of QR pairing and the 6-digit safety code.
+//! - [`at_rest`]: sealing what a device keeps on its own disk under the app's storage key.
 //! - [`state`]: saving and restoring a device, sealed under the app's storage key.
 //! - [`relay`]: the Ed25519 key a device logs in to the relay with.
 //! - [`lan`]: the encrypted, mutually authenticated direct link (same Wi-Fi).
@@ -15,6 +16,7 @@
 //! - [`picture`]: a picture's kind and size from its header, checked before anything decodes it.
 //! - [`padding`], [`bundle`], [`file`]: size buckets, prekey bundle bytes, file chunks.
 
+pub mod at_rest;
 pub mod bundle;
 pub mod catalogue;
 mod device;

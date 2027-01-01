@@ -8913,6 +8913,12 @@ public enum FeatureCommand: Equatable, Hashable {
     )
     case clearClips
     /**
+     * One clip off the list (`ClipRecord.text` and `at_ms`). If it's a copy still held for the
+     * phone, it no longer goes.
+     */
+    case deleteClip(text: String, atMs: Int64
+    )
+    /**
      * "Send clipboard": what's on the clipboard now, once, even with sync off. Answered by
      * `Event::ClipSent`.
      */
@@ -8928,6 +8934,11 @@ public enum FeatureCommand: Equatable, Hashable {
     case actOnNotification(action: Data
     )
     case dismissNotification(key: String
+    )
+    /**
+     * Off this computer only: the phone isn't told, whatever dismissing does.
+     */
+    case deleteNotification(key: String
     )
     case batteryChanged
     /**
@@ -8947,6 +8958,12 @@ public enum FeatureCommand: Equatable, Hashable {
     case retryText(clientId: String
     )
     case discardText(clientId: String
+    )
+    /**
+     * Delete this conversation here, for good: the phone keeps it and isn't told. A new message
+     * brings it back with only what's new.
+     */
+    case deleteThread(threadId: String
     )
     /**
      * A picture, with or without words, into a thread or (with no thread) to one new number.
@@ -9047,71 +9064,80 @@ public struct FfiConverterTypeFeatureCommand: FfiConverterRustBuffer {
         
         case 3: return .clearClips
         
-        case 4: return .sendClipboard
-        
-        case 5: return .changeNotificationSettings(change: try FfiConverterData.read(from: &buf)
+        case 4: return .deleteClip(text: try FfiConverterString.read(from: &buf), atMs: try FfiConverterInt64.read(from: &buf)
         )
         
-        case 6: return .actOnNotification(action: try FfiConverterData.read(from: &buf)
+        case 5: return .sendClipboard
+        
+        case 6: return .changeNotificationSettings(change: try FfiConverterData.read(from: &buf)
         )
         
-        case 7: return .dismissNotification(key: try FfiConverterString.read(from: &buf)
+        case 7: return .actOnNotification(action: try FfiConverterData.read(from: &buf)
         )
         
-        case 8: return .batteryChanged
-        
-        case 9: return .askPhoneStatus
-        
-        case 10: return .openThread(threadId: try FfiConverterOptionString.read(from: &buf)
+        case 8: return .dismissNotification(key: try FfiConverterString.read(from: &buf)
         )
         
-        case 11: return .sendText(threadId: try FfiConverterOptionString.read(from: &buf), addresses: try FfiConverterSequenceString.read(from: &buf), text: try FfiConverterString.read(from: &buf)
+        case 9: return .deleteNotification(key: try FfiConverterString.read(from: &buf)
         )
         
-        case 12: return .retryText(clientId: try FfiConverterString.read(from: &buf)
+        case 10: return .batteryChanged
+        
+        case 11: return .askPhoneStatus
+        
+        case 12: return .openThread(threadId: try FfiConverterOptionString.read(from: &buf)
         )
         
-        case 13: return .discardText(clientId: try FfiConverterString.read(from: &buf)
+        case 13: return .sendText(threadId: try FfiConverterOptionString.read(from: &buf), addresses: try FfiConverterSequenceString.read(from: &buf), text: try FfiConverterString.read(from: &buf)
         )
         
-        case 14: return .sendPicture(threadId: try FfiConverterOptionString.read(from: &buf), addresses: try FfiConverterSequenceString.read(from: &buf), text: try FfiConverterString.read(from: &buf), picture: try FfiConverterData.read(from: &buf), mime: try FfiConverterString.read(from: &buf), width: try FfiConverterUInt32.read(from: &buf), height: try FfiConverterUInt32.read(from: &buf)
+        case 14: return .retryText(clientId: try FfiConverterString.read(from: &buf)
         )
         
-        case 15: return .openPicture(threadId: try FfiConverterString.read(from: &buf), messageId: try FfiConverterString.read(from: &buf), pictureId: try FfiConverterString.read(from: &buf)
+        case 15: return .discardText(clientId: try FfiConverterString.read(from: &buf)
         )
         
-        case 16: return .loadOlderMessages
-        
-        case 17: return .refreshMessages
-        
-        case 18: return .askToAllowMessages
-        
-        case 19: return .showFolder(path: try FfiConverterData.read(from: &buf), order: try FfiConverterTypeFileOrder.read(from: &buf)
+        case 16: return .deleteThread(threadId: try FfiConverterString.read(from: &buf)
         )
         
-        case 20: return .moreFiles
-        
-        case 21: return .askToAllowFiles
-        
-        case 22: return .wantThumbnails(paths: try FfiConverterSequenceData.read(from: &buf)
+        case 17: return .sendPicture(threadId: try FfiConverterOptionString.read(from: &buf), addresses: try FfiConverterSequenceString.read(from: &buf), text: try FfiConverterString.read(from: &buf), picture: try FfiConverterData.read(from: &buf), mime: try FfiConverterString.read(from: &buf), width: try FfiConverterUInt32.read(from: &buf), height: try FfiConverterUInt32.read(from: &buf)
         )
         
-        case 23: return .fetchFile(path: try FfiConverterData.read(from: &buf), entry: try FfiConverterData.read(from: &buf), purpose: try FfiConverterTypeFilePurpose.read(from: &buf)
+        case 18: return .openPicture(threadId: try FfiConverterString.read(from: &buf), messageId: try FfiConverterString.read(from: &buf), pictureId: try FfiConverterString.read(from: &buf)
         )
         
-        case 24: return .getFileAnyway(id: try FfiConverterUInt64.read(from: &buf)
+        case 19: return .loadOlderMessages
+        
+        case 20: return .refreshMessages
+        
+        case 21: return .askToAllowMessages
+        
+        case 22: return .showFolder(path: try FfiConverterData.read(from: &buf), order: try FfiConverterTypeFileOrder.read(from: &buf)
         )
         
-        case 25: return .waitForWifiForFile(id: try FfiConverterUInt64.read(from: &buf)
+        case 23: return .moreFiles
+        
+        case 24: return .askToAllowFiles
+        
+        case 25: return .wantThumbnails(paths: try FfiConverterSequenceData.read(from: &buf)
         )
         
-        case 26: return .retryFile(id: try FfiConverterUInt64.read(from: &buf)
+        case 26: return .fetchFile(path: try FfiConverterData.read(from: &buf), entry: try FfiConverterData.read(from: &buf), purpose: try FfiConverterTypeFilePurpose.read(from: &buf)
         )
         
-        case 27: return .fileDone(id: try FfiConverterUInt64.read(from: &buf)
+        case 27: return .getFileAnyway(id: try FfiConverterUInt64.read(from: &buf)
         )
         
-        case 28: return .closeFolder
+        case 28: return .waitForWifiForFile(id: try FfiConverterUInt64.read(from: &buf)
+        )
+        
+        case 29: return .retryFile(id: try FfiConverterUInt64.read(from: &buf)
+        )
+        
+        case 30: return .fileDone(id: try FfiConverterUInt64.read(from: &buf)
+        )
+        
+        case 31: return .closeFolder
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -9135,57 +9161,73 @@ public struct FfiConverterTypeFeatureCommand: FfiConverterRustBuffer {
             writeInt(&buf, Int32(3))
         
         
-        case .sendClipboard:
+        case let .deleteClip(text,atMs):
             writeInt(&buf, Int32(4))
+            FfiConverterString.write(text, into: &buf)
+            FfiConverterInt64.write(atMs, into: &buf)
+            
+        
+        case .sendClipboard:
+            writeInt(&buf, Int32(5))
         
         
         case let .changeNotificationSettings(change):
-            writeInt(&buf, Int32(5))
+            writeInt(&buf, Int32(6))
             FfiConverterData.write(change, into: &buf)
             
         
         case let .actOnNotification(action):
-            writeInt(&buf, Int32(6))
+            writeInt(&buf, Int32(7))
             FfiConverterData.write(action, into: &buf)
             
         
         case let .dismissNotification(key):
-            writeInt(&buf, Int32(7))
+            writeInt(&buf, Int32(8))
+            FfiConverterString.write(key, into: &buf)
+            
+        
+        case let .deleteNotification(key):
+            writeInt(&buf, Int32(9))
             FfiConverterString.write(key, into: &buf)
             
         
         case .batteryChanged:
-            writeInt(&buf, Int32(8))
+            writeInt(&buf, Int32(10))
         
         
         case .askPhoneStatus:
-            writeInt(&buf, Int32(9))
+            writeInt(&buf, Int32(11))
         
         
         case let .openThread(threadId):
-            writeInt(&buf, Int32(10))
+            writeInt(&buf, Int32(12))
             FfiConverterOptionString.write(threadId, into: &buf)
             
         
         case let .sendText(threadId,addresses,text):
-            writeInt(&buf, Int32(11))
+            writeInt(&buf, Int32(13))
             FfiConverterOptionString.write(threadId, into: &buf)
             FfiConverterSequenceString.write(addresses, into: &buf)
             FfiConverterString.write(text, into: &buf)
             
         
         case let .retryText(clientId):
-            writeInt(&buf, Int32(12))
+            writeInt(&buf, Int32(14))
             FfiConverterString.write(clientId, into: &buf)
             
         
         case let .discardText(clientId):
-            writeInt(&buf, Int32(13))
+            writeInt(&buf, Int32(15))
             FfiConverterString.write(clientId, into: &buf)
             
         
+        case let .deleteThread(threadId):
+            writeInt(&buf, Int32(16))
+            FfiConverterString.write(threadId, into: &buf)
+            
+        
         case let .sendPicture(threadId,addresses,text,picture,mime,width,height):
-            writeInt(&buf, Int32(14))
+            writeInt(&buf, Int32(17))
             FfiConverterOptionString.write(threadId, into: &buf)
             FfiConverterSequenceString.write(addresses, into: &buf)
             FfiConverterString.write(text, into: &buf)
@@ -9196,72 +9238,72 @@ public struct FfiConverterTypeFeatureCommand: FfiConverterRustBuffer {
             
         
         case let .openPicture(threadId,messageId,pictureId):
-            writeInt(&buf, Int32(15))
+            writeInt(&buf, Int32(18))
             FfiConverterString.write(threadId, into: &buf)
             FfiConverterString.write(messageId, into: &buf)
             FfiConverterString.write(pictureId, into: &buf)
             
         
         case .loadOlderMessages:
-            writeInt(&buf, Int32(16))
+            writeInt(&buf, Int32(19))
         
         
         case .refreshMessages:
-            writeInt(&buf, Int32(17))
+            writeInt(&buf, Int32(20))
         
         
         case .askToAllowMessages:
-            writeInt(&buf, Int32(18))
+            writeInt(&buf, Int32(21))
         
         
         case let .showFolder(path,order):
-            writeInt(&buf, Int32(19))
+            writeInt(&buf, Int32(22))
             FfiConverterData.write(path, into: &buf)
             FfiConverterTypeFileOrder.write(order, into: &buf)
             
         
         case .moreFiles:
-            writeInt(&buf, Int32(20))
+            writeInt(&buf, Int32(23))
         
         
         case .askToAllowFiles:
-            writeInt(&buf, Int32(21))
+            writeInt(&buf, Int32(24))
         
         
         case let .wantThumbnails(paths):
-            writeInt(&buf, Int32(22))
+            writeInt(&buf, Int32(25))
             FfiConverterSequenceData.write(paths, into: &buf)
             
         
         case let .fetchFile(path,entry,purpose):
-            writeInt(&buf, Int32(23))
+            writeInt(&buf, Int32(26))
             FfiConverterData.write(path, into: &buf)
             FfiConverterData.write(entry, into: &buf)
             FfiConverterTypeFilePurpose.write(purpose, into: &buf)
             
         
         case let .getFileAnyway(id):
-            writeInt(&buf, Int32(24))
-            FfiConverterUInt64.write(id, into: &buf)
-            
-        
-        case let .waitForWifiForFile(id):
-            writeInt(&buf, Int32(25))
-            FfiConverterUInt64.write(id, into: &buf)
-            
-        
-        case let .retryFile(id):
-            writeInt(&buf, Int32(26))
-            FfiConverterUInt64.write(id, into: &buf)
-            
-        
-        case let .fileDone(id):
             writeInt(&buf, Int32(27))
             FfiConverterUInt64.write(id, into: &buf)
             
         
-        case .closeFolder:
+        case let .waitForWifiForFile(id):
             writeInt(&buf, Int32(28))
+            FfiConverterUInt64.write(id, into: &buf)
+            
+        
+        case let .retryFile(id):
+            writeInt(&buf, Int32(29))
+            FfiConverterUInt64.write(id, into: &buf)
+            
+        
+        case let .fileDone(id):
+            writeInt(&buf, Int32(30))
+            FfiConverterUInt64.write(id, into: &buf)
+            
+        
+        case .closeFolder:
+            writeInt(&buf, Int32(31))
         
         }
     }

@@ -73,6 +73,15 @@ struct MessagesPane: View {
             }
         }
         .animation(Motion.fade, value: messages.source == nil)
+        // Deleting can't be undone here, so it asks first and says what the phone keeps
+        .alert(MessageLooks.deleteTitle(controller.main.deleting), isPresented: Binding(
+            get: { controller.main.deleting != nil }, set: { if !$0 { controller.main.deleting = nil } }
+        ), presenting: controller.main.deleting) { row in
+            Button("Cancel", role: .cancel) {}
+            Button("Delete", role: .destructive) { controller.deleteConversation(row) }
+        } message: { row in
+            Text(MessageLooks.deleteDetail(row, phone: phoneName))
+        }
         .onAppear {
             // Under New Message nothing opens (it would be read unseen): closing New Message opens it
             if !composing { messages.paneShown() }
@@ -142,11 +151,14 @@ private struct ConversationList: View {
                     ForEach(rows) { row in
                         ConversationRow(row: row, icon: controller.notifications.images[row.thread.appID])
                             .tag(row.id)
-                            .contextMenu { RowMenu(thread: row.thread) }
+                            .contextMenu { RowMenu(thread: row.thread) { controller.main.deleting = row } }
                             .transition(.arrive(reduce))
                     }
                 }
                 .listStyle(.sidebar)
+                .onDeleteCommand {
+                    if !composing { controller.main.deleting = messages.openRow }
+                }
                 // Typing while the list has the keyboard starts a reply, as in Messages, where one can go
                 .onKeyPress(phases: .down) { press in
                     guard press.modifiers.isDisjoint(with: [.command, .control, .option]), !composing, let row = messages.openRow,
@@ -179,15 +191,18 @@ extension ConversationList {
     }
 }
 
-/// A conversation's right-click menu: its name and number, to paste elsewhere.
+/// A conversation's right-click menu: its name and number, to paste elsewhere, and Delete.
 private struct RowMenu: View {
     let thread: Seam_V1_MessageThread
+    let delete: () -> Void
 
     var body: some View {
         Button("Copy name") { copy(thread.title) }
         if !thread.addresses.isEmpty {
             Button(thread.addresses.count == 1 ? "Copy number" : "Copy numbers") { copy(thread.addresses.joined(separator: ", ")) }
         }
+        Divider()
+        Button("Delete from this Mac", role: .destructive, action: delete)
     }
 
     private func copy(_ text: String) {

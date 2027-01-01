@@ -62,9 +62,11 @@ impl DurableFile {
         Ok(())
     }
 
-    /// Gone, if it was there.
+    /// Gone, if it was there, with any half-written temp a crash left.
     pub fn delete(&self) {
-        let _ = fs::remove_file(&self.path);
+        for file in [self.path.clone(), self.tmp()] {
+            let _ = fs::remove_file(file);
+        }
     }
 }
 

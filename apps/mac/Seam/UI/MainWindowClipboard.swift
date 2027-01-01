@@ -76,8 +76,11 @@ struct ClipboardPane: View {
             if let clip = WindowLooks.chosenClip(ids, in: controller.clipboard.clips) {
                 Button("Copy") { copy(ids) }
                 if let url = clip.openableURL { Button("Open") { NSWorkspace.shared.open(url) } }
+                Divider()
+                Button("Delete from this Mac", role: .destructive) { delete(ids) }
             }
         } primaryAction: { ids in copy(ids) }
+        .onDeleteCommand { delete(selected) }
         // ⌘C the same way as a double-click: through Seam, which knows it's its own write and
         // neither sends it back to the phone nor lists it again
         .onCopyCommand {
@@ -97,6 +100,11 @@ struct ClipboardPane: View {
         controller.copyAgain(clip.text)
     }
 
+    /// Every chosen copy, off the list. The clipboard itself keeps what's on it.
+    private func delete(_ ids: Set<String>) {
+        controller.clipboard.delete(controller.clipboard.clips.filter { ids.contains($0.id) })
+        selected.subtract(ids)
+    }
 }
 
 /// One copy, drawn like the popover's: a link or text icon, the copy, where it came from and when,

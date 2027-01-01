@@ -24,6 +24,23 @@ import Testing
         #expect(f.open == "a")
     }
 
+    @Test func aDeletedConversationGoesAtOnceAndClosesIfItWasOpen() {
+        let f = feature(open: "a")
+        f.bubbles = [MessageBubble(message: .with { $0.id = "m" }, local: nil)]
+        f.delete("b")
+        #expect(f.threads.map(\.id) == ["a"])
+        #expect(f.open == "a" && f.bubbles.count == 1, "another one being deleted changes nothing here")
+        f.delete("a")
+        #expect(f.threads.isEmpty && f.open == nil && f.bubbles.isEmpty)
+    }
+
+    @Test func aConversationDeletedWhileMessagesIsHiddenDoesntReopen() {
+        let f = feature(open: "a")
+        f.paneHidden()
+        f.delete("a")
+        #expect(f.lastOpen == nil)
+    }
+
     @Test func aResetForgetsTheConversationToReopen() {
         let f = feature(open: "a")
         f.bubbles = [MessageBubble(message: .with { $0.id = "m" }, local: nil)]

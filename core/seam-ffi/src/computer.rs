@@ -223,6 +223,12 @@ pub enum FeatureCommand {
         text: String,
     },
     ClearClips,
+    /// One clip off the list (`ClipRecord.text` and `at_ms`). If it's a copy still held for the
+    /// phone, it no longer goes.
+    DeleteClip {
+        text: String,
+        at_ms: i64,
+    },
     /// "Send clipboard": what's on the clipboard now, once, even with sync off. Answered by
     /// `Event::ClipSent`.
     SendClipboard,
@@ -235,6 +241,10 @@ pub enum FeatureCommand {
         action: Vec<u8>,
     },
     DismissNotification {
+        key: String,
+    },
+    /// Off this computer only: the phone isn't told, whatever dismissing does.
+    DeleteNotification {
         key: String,
     },
     BatteryChanged,
@@ -255,6 +265,11 @@ pub enum FeatureCommand {
     },
     DiscardText {
         client_id: String,
+    },
+    /// Delete this conversation here, for good: the phone keeps it and isn't told. A new message
+    /// brings it back with only what's new.
+    DeleteThread {
+        thread_id: String,
     },
     /// A picture, with or without words, into a thread or (with no thread) to one new number.
     /// `picture`: already prepared by the app, a JPEG at most `PictureLimits.send_side` on its
@@ -456,6 +471,9 @@ fn feature_command(c: FeatureCommand) -> Option<seam_computer::features::Command
         FeatureCommand::SetClipboardSync { on } => C::Clipboard(clipboard::Command::SetSync(on)),
         FeatureCommand::CopyAgain { text } => C::Clipboard(clipboard::Command::CopyAgain(text)),
         FeatureCommand::ClearClips => C::Clipboard(clipboard::Command::ClearClips),
+        FeatureCommand::DeleteClip { text, at_ms } => {
+            C::Clipboard(clipboard::Command::DeleteClip { text, at: at_ms })
+        }
         FeatureCommand::SendClipboard => C::Clipboard(clipboard::Command::SendNow),
         FeatureCommand::ChangeNotificationSettings { change } => {
             C::Notifications(notifications::Command::Change(
@@ -467,6 +485,9 @@ fn feature_command(c: FeatureCommand) -> Option<seam_computer::features::Command
         ),
         FeatureCommand::DismissNotification { key } => {
             C::Notifications(notifications::Command::Dismiss(key))
+        }
+        FeatureCommand::DeleteNotification { key } => {
+            C::Notifications(notifications::Command::Delete(key))
         }
         FeatureCommand::BatteryChanged => C::Status(status::Command::BatteryChanged),
         FeatureCommand::AskPhoneStatus => C::Status(status::Command::AskPhone),
@@ -483,6 +504,9 @@ fn feature_command(c: FeatureCommand) -> Option<seam_computer::features::Command
         FeatureCommand::RetryText { client_id } => C::Messages(messages::Command::Retry(client_id)),
         FeatureCommand::DiscardText { client_id } => {
             C::Messages(messages::Command::Discard(client_id))
+        }
+        FeatureCommand::DeleteThread { thread_id } => {
+            C::Messages(messages::Command::Delete(thread_id))
         }
         FeatureCommand::SendPicture {
             thread_id,
